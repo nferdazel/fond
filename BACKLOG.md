@@ -3,10 +3,14 @@
 > Dibuat 2026-10-02. Loop mandiri: kerjakan item → audit/review → fix → micro-commit → lanjut.
 > **Tidak push** (repo GitHub belum ada). Tanda status: [ ] todo · [~] dikerjakan · [x] selesai.
 >
-> **Status 2026-10-02:** kerangka selesai (B1–B12). 9 commit lokal. Audit 18 putaran:
-> 0 masalah kritis tersisa, hanya item lanjutan (A1–A10) yang butuh CI/repo untuk lanjut.
-> **Tidak bisa diverifikasi di mesin ini:** build Java (JDK 21/Gradle tidak ada),
-> `npm install` (menggantung). Verifikasi sebenarnya = CI saat repo dibuat.
+> **Status 2026-10-02:** kerangka + fondasi auth selesai (B1–B12, A1–A2, A4,
+> A6–A7). 14 commit lokal. **Tidak bisa diverifikasi di mesin ini:** build Java
+> (JDK 21/Gradle tidak ada), `npm install` (menggantung). Verifikasi sebenarnya =
+> CI saat repo dibuat.
+>
+> **Item tersisa (A3, A5, A8–A10, Open) semuanya butuh repo GitHub / CI / akses
+> server.** Loop berhenti di sini karena tidak ada lagi yang bisa dikerjakan tanpa
+> menebak. Lanjutkan setelah repo dibuat.
 
 ## Aturan loop
 1. Ambil item teratas yang belum selesai.
