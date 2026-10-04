@@ -28,17 +28,14 @@ dependencies {
     implementation("io.quarkus:quarkus-jdbc-postgresql")
     implementation("io.quarkus:quarkus-flyway")
 
-    // --- Security (auth multi-user) ---
+    // --- Security ---
+    // Untuk Fase 1: session/DB-backed auth ditambahkan saat modul auth dikerjakan.
+    // Hanya paket dasar; JANGAN tambah OIDC/JWT sebelum benar-benar dipakai
+    // (menambah konfigurasi wajib & membebani native build).
     implementation("io.quarkus:quarkus-security")
-    implementation("io.quarkus:quarkus-elytron-security-properties-file") // sementara; ganti ke DB-backed
-    implementation("io.quarkus:quarkus-oidc")                              // opsional: SSO
-    implementation("io.quarkus:quarkus-smallrye-jwt")                      // token
 
     // --- PDF (invoice) ---
     implementation("com.github.librepdf:openpdf:1.3.39")
-
-    // --- Template server-rendered (halaman minimal, bila perlu) ---
-    implementation("io.quarkus:quarkus-qute")
 
     // --- Test ---
     testImplementation("io.quarkus:quarkus-junit5")

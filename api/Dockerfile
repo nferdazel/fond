@@ -27,4 +27,4 @@ COPY --from=build /project/build/*-runner /work/application
 RUN chmod 775 /work/application
 EXPOSE 8099
 USER 1001
-ENTRYPOINT ["/work/application", "-Dquarkus.http.host=0.0.0.0"]
+ENTRYPOINT ["/work/application"]

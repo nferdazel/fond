@@ -26,6 +26,20 @@
 - [x] **B11** — `api/Dockerfile` (JVM mode, fallback bila native gagal di CI)
 - [x] **B12** — Audit akhir menyeluruh + fix
 
+## Temuan audit & follow-up (loop berikutnya)
+
+- [ ] **A1** — jOOQ codegen belum disiapkan. Quarkus jOOQ butuh generated classes
+  dari skema. Tambah plugin `jooq-codegen` (Gradle) atau tulis query via `DSL.using`
+  manual. Blocking saat modul freelance mulai.
+- [ ] **A2** — Auth belum diimplementasi (hanya `quarkus-security` dasar). Perlu
+  skema user + hashing + session saat modul dikerjakan.
+- [ ] **A3** — `web/package-lock.json` (lihat Open).
+- [x] **A4** — Tambah test nyata. `PingResourceTest` + `application.properties` test
+  (Dev Services untuk DB). ⚠️ Catatan: Dev Services butuh container runtime di CI
+  (GitHub runner punya Docker → aman).
+- [ ] **A5** — Caddy `fond.qouver.com` (blok server, belum ditambah).
+- [ ] **A6** — Dependabot / Renovate config.
+
 ## Open (butuh repo GitHub / keputusan lain)
 - Push ke GitHub + branch protection + Dependabot.
 - Uji CI build native di Actions (belum ada repo).
