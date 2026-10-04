@@ -33,9 +33,12 @@
 
 ## Temuan audit & follow-up (loop berikutnya)
 
-- [ ] **A1** — jOOQ codegen belum disiapkan. Quarkus jOOQ butuh generated classes
-  dari skema. Tambah plugin `jooq-codegen` (Gradle) atau tulis query via `DSL.using`
-  manual. Blocking saat modul freelance mulai.
+- [x] **A1** — jOOQ codegen disiapkan (plugin `nu.studer.jooq` + `DDLDatabase`
+  membaca `V1__init.sql`; tanpa DB hidup). Output: `build/generated-sources/jooq`.
+  ⚠️ **RISIKO:** `DDLDatabase` (jooq-meta-extensions) parsing SQL via H2 dan dikenal
+  rewel pada beberapa dialek. **Belum diuji** (tidak bisa build di mesin ini).
+  Jika gagal di CI, alternatif: (a) codegen dari DB hidup di CI (service postgres),
+  atau (b) buang codegen, pakai `DSL.field(...)` manual. Keputusan ditunda sampai CI.
 - [ ] **A2** — Auth belum diimplementasi (hanya `quarkus-security` dasar). Perlu
   skema user + hashing + session saat modul dikerjakan.
 - [ ] **A3** — `web/package-lock.json` (lihat Open).

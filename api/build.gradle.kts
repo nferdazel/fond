@@ -1,6 +1,8 @@
 plugins {
     java
     id("io.quarkus") version "3.15.1"
+    // jOOQ codegen: men-generate kelas dari skema SQL (tanpa DB hidup).
+    id("nu.studer.jooq") version "9.0"
 }
 
 group = "com.qouver"
@@ -13,6 +15,7 @@ repositories {
 val quarkusPlatformGroupId = "io.quarkus.platform"
 val quarkusPlatformArtifactId = "quarkus-bom"
 val quarkusPlatformVersion = "3.15.1"
+val jooqVersion = "3.19.15"
 
 dependencies {
     implementation(enforcedPlatform("$quarkusPlatformGroupId:$quarkusPlatformArtifactId:$quarkusPlatformVersion"))
@@ -27,6 +30,12 @@ dependencies {
     implementation("io.quarkus:quarkus-jooq")
     implementation("io.quarkus:quarkus-jdbc-postgresql")
     implementation("io.quarkus:quarkus-flyway")
+
+    // --- jOOQ codegen (generate dari migration SQL; tanpa DB) ---
+    jooqGenerator("org.jooq:jooq-meta:$jooqVersion")
+    jooqGenerator("org.jooq:jooq-codegen:$jooqVersion")
+    jooqGenerator("org.jooq:jooq-meta-extensions:$jooqVersion")
+    jooqGenerator("org.postgresql:postgresql:42.7.4")
 
     // --- Security ---
     // Untuk Fase 1: session/DB-backed auth ditambahkan saat modul auth dikerjakan.
@@ -48,6 +57,63 @@ java {
     }
 }
 
+// ── jOOQ codegen dari SQL migration (DDLDatabase, tanpa koneksi DB) ──
+// DDLDatabase membaca file DDL (Flyway migration) dan men-generate kelas jOOQ.
+// Tidak butuh PostgreSQL hidup saat build — aman untuk CI.
+jooq {
+    version.set(jooqVersion)
+    configurations {
+        create("main") {
+            generateSchemaSourceOnCompilation.set(false)
+            generationTool {
+                logging.set(org.jooq.meta.jaxb.Logging.WARN)
+                // Tak dipakai di mode DDLDatabase, tapi wajib diisi oleh plugin.
+                jdbc {
+                    driver.set("org.postgresql.Driver")
+                    url.set("jdbc:postgresql://localhost:5432/unused")
+                    user.set("unused")
+                    password.set("unused")
+                }
+                generator {
+                    name.set("org.jooq.codegen.JavaGenerator")
+                    database {
+                        name.set("org.jooq.meta.extensions.ddl.DDLDatabase")
+                        properties {
+                            property {
+                                key.set("scripts")
+                                value.set("src/main/resources/db/migration/V1__init.sql")
+                            }
+                            property {
+                                key.set("dialect")
+                                value.set("POSTGRES")
+                            }
+                            property {
+                                key.set("sort")
+                                value.set("semantic")
+                            }
+                        }
+                    }
+                    target {
+                        packageName.set("com.qouver.fond.jooq")
+                        directory.set("build/generated-sources/jooq")
+                    }
+                }
+            }
+        }
+    }
+}
+
+// jOOQ codegen menghasilkan sumber; pastikan ikut dikompilasi.
+sourceSets {
+    main {
+        java {
+            srcDir("build/generated-sources/jooq")
+        }
+    }
+}
+
+
 tasks.test {
     systemProperty("java.util.logging.manager", "org.jboss.logmanager.LogManager")
 }
+
