@@ -36,7 +36,7 @@ com.qouver.fond.server      Dashboard (read-only)
 ## Integrasi blog ke qouver.com
 
 `fond` menulis markdown + commit ke repo `qouver_web`; push memicu CI situs.
-Situs tetap statis. Detail: `PLAN_FOND.md` §6 (opsi C).
+Situs tetap statis.
 
 ## Perbedaan dari project lain
 

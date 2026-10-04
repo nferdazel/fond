@@ -15,7 +15,7 @@ Perlakukan sebagai permukaan serangan setara produksi.
 
 Mulai **tanpa** Podman socket. Status diambil dari health endpoint, API Uptime Kuma,
 `systemctl --user`, dan log deploy. Socket hanya bila benar-benar butuh detail
-container — dan hanya read-only (lihat `PLAN_FOND.md` §5.3).
+container — dan hanya read-only.
 
 ## Pelaporan
 
