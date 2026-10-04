@@ -1,0 +1,32 @@
+# Contoh blok Caddy untuk fond.qouver.com.
+# Salin ke /etc/caddy/Caddyfile di server (edit manual + `caddy validate` +
+# `systemctl reload caddy`). File Caddyfile server adalah sumber kebenaran.
+#
+# API di-reverse-proxy; sisanya file statis dari hasil build web.
+
+fond.qouver.com {
+	encode gzip
+
+	# API
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8099
+	}
+
+	# Health (opsional, untuk Uptime Kuma internal)
+	handle /q/health/* {
+		reverse_proxy 127.0.0.1:8099
+	}
+
+	# Web statis (SPA fallback ditangani index.html hasil adapter-static)
+	handle {
+		root * /srv/qouver/apps/fond/web
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}
