@@ -1,15 +1,14 @@
 package com.qouver.fond.auth;
 
-import at.favre.lib.crypto.bcrypt.BCrypt;
+import io.quarkus.elytron.security.common.BcryptUtil;
 
 /**
- * Hashing & verifikasi password (bcrypt).
+ * Hashing & verifikasi password (bcrypt via BcryptUtil Quarkus).
  *
- * Cost 12: kompromi wajar antara keamanan dan waktu verifikasi di VPS kecil.
+ * Memakai BcryptUtil bawaan Quarkus (bukan library pihak ketiga) agar
+ * teruji untuk GraalVM native image dan tidak menambah dependency eksternal.
  */
 public final class PasswordHasher {
-
-    private static final int COST = 12;
 
     private PasswordHasher() {
     }
@@ -18,13 +17,13 @@ public final class PasswordHasher {
         if (plain == null || plain.isBlank()) {
             throw new IllegalArgumentException("password kosong");
         }
-        return BCrypt.withDefaults().hashToString(COST, plain.toCharArray());
+        return BcryptUtil.bcryptHash(plain);
     }
 
     public static boolean verify(String plain, String hash) {
         if (plain == null || hash == null) {
             return false;
         }
-        return BCrypt.verifyer().verify(plain.toCharArray(), hash).verified;
+        return BcryptUtil.matches(plain, hash);
     }
 }

@@ -41,7 +41,10 @@
   atau (b) buang codegen, pakai `DSL.field(...)` manual. Keputusan ditunda sampai CI.
 - [~] **A2** — Auth: **fondasi selesai, integrasi HTTP belum.**
   - Sudah: `V2__user_auth.sql` (app_user, user_session), `PasswordHasher` (bcrypt
-    cost 12), `SessionTokens` (generate + SHA-256), test unit.
+    via `BcryptUtil` Quarkus — bukan library pihak ketiga), `SessionTokens`
+    (generate + SHA-256), test unit.
+  - ⚠️ Test `PasswordHasherTest`/`SessionTokensTest` tidak `@QuarkusTest`; jika
+    `BcryptUtil` ternyata butuh runtime Quarkus, ubah ke `@QuarkusTest`.
   - Belum: `IdentityProvider`/filter Quarkus, endpoint login/logout, cookie,
     seed user owner, proteksi route `/api/*`.
   - Keputusan tertunda: session berbasis DB (dipilih) — perlu middleware
