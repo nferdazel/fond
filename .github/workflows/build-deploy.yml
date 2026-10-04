@@ -1,0 +1,53 @@
+# Build native image + push ke GHCR, lalu deploy ke VPS via webhook.
+# Hanya jalan di main. Build native dilakukan di runner GitHub (bukan VPS).
+name: Build & Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: build-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}/fond-api
+
+jobs:
+  build-native:
+    name: Build native image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Build native dijalankan oleh Dockerfile (satu sumber kebenaran).
+      # GraalVM build berat — karena itu di CI, bukan VPS.
+      - name: Build container image (native)
+        working-directory: api
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+          podman build -t "$IMAGE:main" -t "$IMAGE:${{ github.sha }}" .
+
+      - name: Push to registry
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+          podman push "$IMAGE:main"
+          podman push "$IMAGE:${{ github.sha }}"
+
+  deploy:
+    name: Deploy to VPS
+    needs: build-native
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger webhook deploy
+        run: |
+          curl -fsS -X POST "https://api.qouver.com/hooks/fond" \
+            -H "Content-Type: application/json" \
+            -H "X-Hub-Signature: sha1=${{ secrets.FOND_WEBHOOK_SIGNATURE }}" \
+            -d '{"repository":{"name":"fond"},"ref":"refs/heads/main"}'

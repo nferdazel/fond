@@ -1,0 +1,14 @@
+# Konfigurasi gitleaks — cegah secret masuk repo.
+# Jalankan: gitleaks detect --source . --config .gitleaks.toml
+
+title = "fond gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Contoh env & placeholder"
+paths = [
+  '''deploy/env/.*\.env\.example$''',
+  '''\.gitleaks\.toml$'''
+]

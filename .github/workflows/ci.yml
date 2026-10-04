@@ -1,0 +1,63 @@
+# CI fond — test & pemeriksaan statis. Cepat, tanpa build native.
+# Build native ada di build-deploy.yml (hanya main).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API (test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Test (JVM mode)
+        run: gradle test --no-daemon
+
+  web:
+    name: Web (check + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Catatan: `npm ci` membutuhkan package-lock.json yang belum di-commit
+      # (dibuat dengan `npm install`). Sampai lockfile ada, pakai `npm install`.
+      # Ganti ke `npm ci` begitu lockfile tersedia.
+      - name: Install
+        run: npm install --no-audit --no-fund
+
+      - name: Check (svelte-check)
+        run: npm run check
+
+      - name: Build
+        run: npm run build

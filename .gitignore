@@ -1,0 +1,54 @@
+# ── Java / Gradle ──
+build/
+.gradle/
+!gradle/wrapper/gradle-wrapper.jar
+*.class
+*.jar
+!gradle-wrapper.jar
+hs_err_pid*
+replay_pid*
+
+# Quarkus
+.quarkus/
+quarkus-app/
+*-runner
+*-runner.jar
+*.war
+
+# ── Node / Svelte ──
+node_modules/
+web/.svelte-kit/
+web/build/
+web/dist/
+web/.vercel/
+web/.netlify/
+
+# ── Env & rahasia ──
+.env
+.env.*
+!.env.example
+*.env
+!*.env.example
+deploy/env/*.env
+!deploy/env/*.env.example
+*.pem
+*.key
+!*.pub
+
+# ── Editor / OS ──
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# ── Log & tmp ──
+*.log
+logs/
+tmp/
+*.tmp
+*.bak
+
+# ── Dokumen internal ──
+_PERSONAL/
+*.local.md
