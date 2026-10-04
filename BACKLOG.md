@@ -39,8 +39,14 @@
   rewel pada beberapa dialek. **Belum diuji** (tidak bisa build di mesin ini).
   Jika gagal di CI, alternatif: (a) codegen dari DB hidup di CI (service postgres),
   atau (b) buang codegen, pakai `DSL.field(...)` manual. Keputusan ditunda sampai CI.
-- [ ] **A2** — Auth belum diimplementasi (hanya `quarkus-security` dasar). Perlu
-  skema user + hashing + session saat modul dikerjakan.
+- [~] **A2** — Auth: **fondasi selesai, integrasi HTTP belum.**
+  - Sudah: `V2__user_auth.sql` (app_user, user_session), `PasswordHasher` (bcrypt
+    cost 12), `SessionTokens` (generate + SHA-256), test unit.
+  - Belum: `IdentityProvider`/filter Quarkus, endpoint login/logout, cookie,
+    seed user owner, proteksi route `/api/*`.
+  - Keputusan tertunda: session berbasis DB (dipilih) — perlu middleware
+    Quarkus yang memvalidasi cookie → cari `user_session`. Dikerjakan saat modul
+    pertama (freelance) yang butuh proteksi.
 - [ ] **A3** — `web/package-lock.json` (lihat Open).
 - [x] **A4** — Tambah test nyata. `PingResourceTest` + `application.properties` test
   (Dev Services untuk DB). ⚠️ Catatan: Dev Services butuh container runtime di CI

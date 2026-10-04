@@ -42,6 +42,8 @@ dependencies {
     // Hanya paket dasar; JANGAN tambah OIDC/JWT sebelum benar-benar dipakai
     // (menambah konfigurasi wajib & membebani native build).
     implementation("io.quarkus:quarkus-security")
+    // Hashing password (bcrypt). Ringan & native-friendly.
+    implementation("at.favre.lib:bcrypt:0.10.2")
 
     // --- PDF (invoice) ---
     implementation("com.github.librepdf:openpdf:1.3.39")
@@ -81,7 +83,8 @@ jooq {
                         properties {
                             property {
                                 key.set("scripts")
-                                value.set("src/main/resources/db/migration/V1__init.sql")
+                                // Baca SEMUA migration (urutan semantik V1, V2, ...).
+                                value.set("src/main/resources/db/migration/*.sql")
                             }
                             property {
                                 key.set("dialect")
