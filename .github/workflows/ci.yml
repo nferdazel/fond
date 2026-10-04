@@ -31,7 +31,9 @@ jobs:
           java-version: "21"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.10"
 
       - name: Test (JVM mode)
         run: gradle test --no-daemon
