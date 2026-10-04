@@ -42,6 +42,24 @@ Situs tetap statis. Detail: `PLAN_FOND.md` §6 (opsi C).
 
 | | project lain | fond |
 |---|---|---|
-| Build | di VPS (webhook) | di CI (Java native terlalu berat untuk VPS) |
+| Build API | di VPS (webhook) | di CI (Java native terlalu berat untuk VPS) |
 | Runtime | Go | Java native |
 | Web | campur (statis/Next.js) | statis (Svelte) |
+
+## Jalur deploy (dua lintasan)
+
+Karena API dibangun di CI sementara webhook GitHub terpicu saat push (sebelum
+image siap), deploy dipisah:
+
+```
+push main
+   ├─► GitHub webhook ──► deploy-vps.sh ──► build+deploy WEB (di VPS)
+   │
+   └─► Actions "Build & Deploy API"
+         ├─ build native image (Dockerfile)
+         ├─ push ke ghcr.io
+         └─ job deploy-api: SSH ke VPS ──► podman pull + tag + restart fond-api
+```
+
+- **Web**: `deploy/deploy-vps.sh` (build di VPS, swap atomik `web.new` → `web`).
+- **API**: `.github/workflows/build-deploy.yml` job `deploy-api` (SSH, setelah push image).

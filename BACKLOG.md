@@ -39,6 +39,15 @@
   (GitHub runner punya Docker → aman).
 - [ ] **A5** — Caddy `fond.qouver.com` (blok server, belum ditambah).
 - [ ] **A6** — Dependabot / Renovate config.
+- [x] **A7** — Pisahkan jalur deploy API vs WEB:
+  - **WEB** dibangun+deploy oleh `deploy-vps.sh` (webhook GitHub, saat push).
+  - **API** dibangun di CI lalu di-roll oleh job `deploy-api` (SSH) SETELAH image
+    ter-push — karena webhook terpicu sebelum image siap.
+  - Sebelumnya rancangan men-deploy API dengan image lama / salah. **Fixed.**
+- [ ] **A8** — Webhook GitHub untuk repo `fond` belum dikonfigurasi (butuh repo).
+- [ ] **A9** — `deploy-vps.sh` bergantung pada `npm install` (lockfile belum ada).
+  Setelah lockfile ada → ganti ke `npm ci`.
+- [ ] **A10** — Pastikan `PingResourceTest` hijau (belum dijalankan; butuh CI).
 
 ## Open (butuh repo GitHub / keputusan lain)
 - Push ke GitHub + branch protection + Dependabot.
@@ -48,5 +57,5 @@
 - **`web/package-lock.json` belum ada** — `npm install` menggantung di mesin
   pengembangan (jaringan). Hasilkan dari CI atau mesin lain, lalu ganti
   `npm install` → `npm ci` di `ci.yml`. **(blocker untuk reproducibility web)**
-- **Secrets GitHub** yang perlu diisi: `FOND_WEBHOOK_SIGNATURE` (untuk trigger deploy).
-- **Env server** untuk webhook: `FOND_GIT_URL`, `FOND_API_IMAGE`.
+- **Secrets GitHub**: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` (deploy API via SSH).
+- **Env server** untuk webhook: `FOND_GIT_URL`.

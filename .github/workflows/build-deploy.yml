@@ -1,6 +1,9 @@
-# Build native image + push ke GHCR, lalu deploy ke VPS via webhook.
-# Hanya jalan di main. Build native dilakukan di runner GitHub (bukan VPS).
-name: Build & Deploy
+# Build native image + push ke GHCR (hanya main).
+#
+# Deploy API dilakukan SETELAH image ter-push, dari job ini (via SSH ke VPS),
+# karena webhook GitHub terpicu saat push — sebelum image siap. Webhook GitHub
+# menangani build+deploy WEB (lihat deploy/deploy-vps.sh); API di-roll di sini.
+name: Build & Deploy API
 
 on:
   push:
@@ -12,7 +15,7 @@ permissions:
   packages: write
 
 concurrency:
-  group: build-deploy-${{ github.ref }}
+  group: build-deploy-api-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -20,8 +23,10 @@ env:
 
 jobs:
   build-native:
-    name: Build native image
+    name: Build & push native image
     runs-on: ubuntu-latest
+    outputs:
+      image: ${{ env.IMAGE }}
     steps:
       - uses: actions/checkout@v4
 
@@ -40,14 +45,22 @@ jobs:
           podman push "$IMAGE:main"
           podman push "$IMAGE:${{ github.sha }}"
 
-  deploy:
-    name: Deploy to VPS
+  deploy-api:
+    name: Deploy API (pull + restart)
     needs: build-native
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger webhook deploy
-        run: |
-          curl -fsS -X POST "https://api.qouver.com/hooks/fond" \
-            -H "Content-Type: application/json" \
-            -H "X-Hub-Signature: sha1=${{ secrets.FOND_WEBHOOK_SIGNATURE }}" \
-            -d '{"repository":{"name":"fond"},"ref":"refs/heads/main"}'
+      - name: SSH deploy API
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            set -e
+            export XDG_RUNTIME_DIR=/run/user/$(id -u)
+            podman pull "${{ env.IMAGE }}:main"
+            podman tag "${{ env.IMAGE }}:main" localhost/fond-api:local
+            systemctl --user restart fond-api
+            sleep 3
+            systemctl --user is-active fond-api
