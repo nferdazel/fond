@@ -12,11 +12,6 @@ fond.qouver.com {
 		reverse_proxy 127.0.0.1:8099
 	}
 
-	# Health (opsional, untuk Uptime Kuma internal)
-	handle /q/health/* {
-		reverse_proxy 127.0.0.1:8099
-	}
-
 	# Web statis (SPA fallback ditangani index.html hasil adapter-static)
 	handle {
 		root * /srv/qouver/apps/fond/web
@@ -30,3 +25,7 @@ fond.qouver.com {
 		Referrer-Policy strict-origin-when-cross-origin
 	}
 }
+
+# Catatan: /q/health TIDAK di-expose lewat Caddy (permukaan publik diminimalkan).
+# Uptime Kuma bisa memantau http://127.0.0.1:8099/q/health/live dari dalam host.
+

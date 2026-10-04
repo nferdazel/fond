@@ -37,8 +37,9 @@
 - [x] **A4** — Tambah test nyata. `PingResourceTest` + `application.properties` test
   (Dev Services untuk DB). ⚠️ Catatan: Dev Services butuh container runtime di CI
   (GitHub runner punya Docker → aman).
-- [ ] **A5** — Caddy `fond.qouver.com` (blok server, belum ditambah).
-- [ ] **A6** — Dependabot / Renovate config.
+- [ ] **A5** — Caddy `fond.qouver.com` (blok server, belum ditambah; contoh ada
+  di `deploy/Caddyfile.fond.example`).
+- [x] **A6** — Dependabot config + PR template.
 - [x] **A7** — Pisahkan jalur deploy API vs WEB:
   - **WEB** dibangun+deploy oleh `deploy-vps.sh` (webhook GitHub, saat push).
   - **API** dibangun di CI lalu di-roll oleh job `deploy-api` (SSH) SETELAH image
