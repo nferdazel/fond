@@ -1,18 +1,21 @@
 <script lang="ts">
+  /**
+   * Panel pengeluaran (dipakai di halaman Invoice).
+   * Memuat & mengubah data pengeluaran; memberi tahu parent lewat onChanged()
+   * agar ringkasan cashflow ikut menyegarkan.
+   */
   import { onMount } from 'svelte';
   import { ApiError } from '$lib/api';
   import { expenseApi } from '$lib/expenses';
-  import { paymentApi } from '$lib/payments';
   import { projectApi } from '$lib/projects';
-  import type { Expense, ExpenseInput, Payment, Project } from '$lib/types';
-  import PageHeader from '$components/PageHeader.svelte';
+  import type { Expense, ExpenseInput, Project } from '$lib/types';
   import DataTable from '$components/DataTable.svelte';
   import FormField from '$components/FormField.svelte';
-  import ErrorBanner from '$components/ErrorBanner.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
 
+  let { onChanged }: { onChanged?: () => void } = $props();
+
   let expenses = $state<Expense[]>([]);
-  let payments = $state<Payment[]>([]);
   let projects = $state<Project[]>([]);
   let loading = $state(true);
   let error = $state('');
@@ -41,23 +44,15 @@
     loading = true;
     error = '';
     try {
-      [expenses, payments, projects] = await Promise.all([
-        expenseApi.list(),
-        paymentApi.list(),
-        projectApi.list()
-      ]);
+      [expenses, projects] = await Promise.all([expenseApi.list(), projectApi.list()]);
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal memuat data';
+      error = e instanceof ApiError ? e.message : 'Gagal memuat pengeluaran';
     } finally {
       loading = false;
     }
   }
 
   onMount(load);
-
-  const incomeIdr = $derived(payments.reduce((s, p) => s + Number(p.amountIdr), 0));
-  const expenseIdr = $derived(expenses.reduce((s, e) => s + Number(e.amountIdr), 0));
-  const balanceIdr = $derived(incomeIdr - expenseIdr);
 
   function startCreate() {
     editingId = null;
@@ -97,6 +92,7 @@
       }
       cancel();
       await load();
+      onChanged?.();
     } catch (e) {
       error = e instanceof ApiError ? e.message : 'Gagal menyimpan';
     } finally {
@@ -112,6 +108,7 @@
     try {
       await expenseApi.remove(e.id);
       await load();
+      onChanged?.();
     } catch (e2) {
       error = e2 instanceof ApiError ? e2.message : 'Gagal menghapus';
     }
@@ -130,38 +127,18 @@
   }
 </script>
 
-<svelte:head>
-  <title>Keuangan · fond</title>
-</svelte:head>
+{#if error}
+  <p class="error" role="alert">{error}</p>
+{/if}
 
-<PageHeader title="Keuangan">
+<div class="head">
+  <h2>Pengeluaran</h2>
   <button class="primary" onclick={startCreate}>Tambah pengeluaran</button>
-</PageHeader>
-
-<ErrorBanner message={error} />
+</div>
 
 {#if loading}
   <p class="loading">Memuat…</p>
 {:else}
-  {@const maxVal = Math.max(1, incomeIdr, expenseIdr)}
-  <div class="summary">
-    <div class="card">
-      <dt>Pemasukan (IDR)</dt>
-      <dd class="pos">{idr(incomeIdr)}</dd>
-      <div class="bar"><span class="fill income" style="width: {(incomeIdr / maxVal) * 100}%"></span></div>
-    </div>
-    <div class="card">
-      <dt>Pengeluaran (IDR)</dt>
-      <dd class="neg">{idr(expenseIdr)}</dd>
-      <div class="bar"><span class="fill expense" style="width: {(expenseIdr / maxVal) * 100}%"></span></div>
-    </div>
-    <div class="card">
-      <dt>Selisih (IDR)</dt>
-      <dd class:neg={balanceIdr < 0}>{idr(balanceIdr)}</dd>
-      <div class="spacer"></div>
-    </div>
-  </div>
-
   <div class="crud">
     <section>
       <DataTable empty={expenses.length === 0} emptyText="Belum ada pengeluaran.">
@@ -252,65 +229,27 @@
 />
 
 <style>
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
+  }
+  .head h2 {
+    margin: 0;
+    font-size: 1.05rem;
+  }
   .loading {
     color: var(--text-muted);
   }
-  .summary {
-    margin: 0 0 var(--space-5);
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-    gap: var(--space-3);
-  }
-  .summary .card {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-4);
-  }
-  dt {
-    color: var(--text-muted);
-    font-size: var(--fs-label);
-    margin-bottom: var(--space-1);
-  }
-  dd {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
-  }
-  dd.pos {
-    color: var(--accent);
-  }
-  dd.neg {
+  .error {
     color: var(--danger);
-  }
-  /* Bar perbandingan: tumbuh saat dimuat (menjawab 'seberapa besar bedanya'). */
-  .bar {
-    margin-top: var(--space-2);
-    height: 6px;
-    background: var(--surface-2);
-    border-radius: 999px;
-    overflow: hidden;
-  }
-  .fill {
-    display: block;
-    height: 100%;
-    border-radius: 999px;
-    transition: width 700ms ease-out;
-  }
-  .fill.income {
-    background: var(--accent);
-  }
-  .fill.expense {
-    background: var(--danger);
-  }
-  .spacer {
-    height: 14px;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .fill {
-      transition: none;
-    }
+    background: var(--danger-soft);
+    border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--line));
+    border-radius: var(--radius-sm);
+    padding: var(--space-3) var(--space-4);
+    margin: 0 0 var(--space-4);
   }
   .row {
     display: grid;

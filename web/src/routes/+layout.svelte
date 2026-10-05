@@ -14,7 +14,6 @@
     { href: '/project', label: 'Project', short: 'Project' },
     { href: '/waktu', label: 'Waktu', short: 'Waktu' },
     { href: '/invoice', label: 'Invoice', short: 'Invoice' },
-    { href: '/keuangan', label: 'Keuangan', short: 'Keuangan' },
     { href: '/cms', label: 'Blog', short: 'Blog', soon: true },
     { href: '/server', label: 'Server', short: 'Server' }
   ];

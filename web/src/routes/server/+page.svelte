@@ -2,16 +2,31 @@
   import { onMount } from 'svelte';
   import { ApiError } from '$lib/api';
   import { serverApi } from '$lib/server';
-  import type { ServerStatus } from '$lib/types';
+  import { summaryApi } from '$lib/summary';
+  import type { ServerStatus, Summary } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
   import DataTable from '$components/DataTable.svelte';
   import ErrorBanner from '$components/ErrorBanner.svelte';
   import Modal from '$components/Modal.svelte';
+  import FlowMap from '$components/FlowMap.svelte';
 
   let status = $state<ServerStatus | null>(null);
+  let summary = $state<Summary | null>(null);
   let loading = $state(true);
   let error = $state('');
   let lastRefresh = $state<string>('');
+
+  const flow = $derived(
+    summary
+      ? [
+          { key: 'clients', label: 'Klien', value: summary.clients },
+          { key: 'projects', label: 'Project', value: summary.projects },
+          { key: 'time', label: 'Catatan waktu', value: summary.timeEntries },
+          { key: 'billed', label: 'Sudah ditagih', value: summary.timeEntries - summary.unbilledEntries },
+          { key: 'paid', label: 'Invoice lunas', value: summary.invoicesPaid }
+        ]
+      : []
+  );
 
   // log viewer
   let logProject = $state<string | null>(null);
@@ -22,7 +37,9 @@
     if (!silent) loading = true;
     error = '';
     try {
-      status = await serverApi.status();
+      const [st, sm] = await Promise.all([serverApi.status(), summaryApi.get()]);
+      status = st;
+      summary = sm;
       lastRefresh = new Date().toLocaleTimeString('id-ID');
     } catch (e) {
       if (!silent) error = e instanceof ApiError ? e.message : 'Gagal memuat status';
@@ -103,6 +120,9 @@
       <dd>{pct(host.diskFreeBytes, host.diskTotalBytes)}% ({gb(host.diskFreeBytes)} bebas)</dd>
     </div>
   </dl>
+
+  <h2>Alur kerja</h2>
+  <FlowMap nodes={flow} />
 
   <h2>Layanan</h2>
   <DataTable empty={svc.length === 0} emptyText="Tidak ada target layanan.">
