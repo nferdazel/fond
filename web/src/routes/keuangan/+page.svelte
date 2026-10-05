@@ -143,20 +143,24 @@
 {#if loading}
   <p class="loading">Memuat…</p>
 {:else}
-  <dl class="summary">
-    <div>
+  {@const maxVal = Math.max(1, incomeIdr, expenseIdr)}
+  <div class="summary">
+    <div class="card">
       <dt>Pemasukan (IDR)</dt>
       <dd class="pos">{idr(incomeIdr)}</dd>
+      <div class="bar"><span class="fill income" style="width: {(incomeIdr / maxVal) * 100}%"></span></div>
     </div>
-    <div>
+    <div class="card">
       <dt>Pengeluaran (IDR)</dt>
       <dd class="neg">{idr(expenseIdr)}</dd>
+      <div class="bar"><span class="fill expense" style="width: {(expenseIdr / maxVal) * 100}%"></span></div>
     </div>
-    <div>
+    <div class="card">
       <dt>Selisih (IDR)</dt>
       <dd class:neg={balanceIdr < 0}>{idr(balanceIdr)}</dd>
+      <div class="spacer"></div>
     </div>
-  </dl>
+  </div>
 
   <div class="crud">
     <section>
@@ -257,7 +261,7 @@
     grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
     gap: var(--space-3);
   }
-  .summary > div {
+  .summary .card {
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
@@ -279,6 +283,34 @@
   }
   dd.neg {
     color: var(--danger);
+  }
+  /* Bar perbandingan: tumbuh saat dimuat (menjawab 'seberapa besar bedanya'). */
+  .bar {
+    margin-top: var(--space-2);
+    height: 6px;
+    background: var(--surface-2);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    transition: width 700ms ease-out;
+  }
+  .fill.income {
+    background: var(--accent);
+  }
+  .fill.expense {
+    background: var(--danger);
+  }
+  .spacer {
+    height: 14px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fill {
+      transition: none;
+    }
   }
   .row {
     display: grid;

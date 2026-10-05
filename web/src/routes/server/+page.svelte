@@ -11,25 +11,34 @@
   let status = $state<ServerStatus | null>(null);
   let loading = $state(true);
   let error = $state('');
+  let lastRefresh = $state<string>('');
 
   // log viewer
   let logProject = $state<string | null>(null);
   let logText = $state('');
   let logLoading = $state(false);
 
-  async function load() {
-    loading = true;
+  async function load(silent = false) {
+    if (!silent) loading = true;
     error = '';
     try {
       status = await serverApi.status();
+      lastRefresh = new Date().toLocaleTimeString('id-ID');
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal memuat status';
+      if (!silent) error = e instanceof ApiError ? e.message : 'Gagal memuat status';
     } finally {
-      loading = false;
+      if (!silent) loading = false;
     }
   }
 
-  onMount(load);
+  onMount(() => {
+    load();
+    // Auto-refresh status (server memang berubah). Diamkan saat tab tidak aktif.
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') load(true);
+    }, 30000);
+    return () => clearInterval(timer);
+  });
 
   async function openLog(project: string) {
     logProject = project;
@@ -66,10 +75,14 @@
 </svelte:head>
 
 <PageHeader title="Server">
-  <button onclick={load} disabled={loading}>Muat ulang</button>
+  <button onclick={() => load()} disabled={loading}>Muat ulang</button>
 </PageHeader>
 
 <ErrorBanner message={error} />
+
+{#if lastRefresh}
+  <p class="stamp">Terakhir diperbarui {lastRefresh}. Menyegarkan otomatis tiap 30 detik.</p>
+{/if}
 
 {#if loading}
   <p class="loading">Memuat…</p>
@@ -107,7 +120,9 @@
         <tr>
           <td>{s.name}</td>
           <td>
-            <span class:up={s.up} class:down={!s.up}>{s.up ? 'Hidup' : 'Mati'}</span>
+            <span class:up={s.up} class:down={!s.up}>
+              {s.up ? 'Hidup' : 'Mati'}
+            </span>
           </td>
           <td>{s.status || '-'}</td>
           <td>{s.millis} ms</td>
@@ -170,6 +185,36 @@
   .up {
     color: var(--accent);
     font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .up::before {
+    content: '';
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .up::before {
+      animation: none;
+    }
+  }
+  .stamp {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    margin: 0 0 var(--space-4);
   }
   .down {
     color: var(--danger);
