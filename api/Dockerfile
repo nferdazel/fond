@@ -6,7 +6,9 @@
 #   2. JVM tuning di runtime — batasi heap & GC kecil (lihat JAVA_OPTS).
 
 # ── Stage 1: build ──
-FROM gradle:8.10-jdk21 AS build
+# Nama image LENGKAP (docker.io/...) agar tidak ambigu saat build tanpa TTY
+# (webhook). Tanpa prefix, podman menolak lewat "short-name resolution".
+FROM docker.io/library/gradle:8.10-jdk21 AS build
 WORKDIR /project
 COPY settings.gradle.kts build.gradle.kts gradle.properties ./
 # Cache dependency layer
@@ -15,7 +17,7 @@ COPY src/ src/
 RUN gradle build -DskipTests --no-daemon
 
 # ── Stage 2: runtime ──
-FROM eclipse-temurin:21-jre
+FROM docker.io/library/eclipse-temurin:21-jre
 WORKDIR /deployments
 
 # Quarkus fast-jar: quarkus-app/ berisi app + lib.
