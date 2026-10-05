@@ -2,6 +2,7 @@
   import '../app.css';
   import { auth } from '$lib/auth.svelte';
   import { theme } from '$lib/theme.svelte';
+  import { i18n, t } from '$lib/i18n.svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { onMount } from 'svelte';
@@ -10,17 +11,18 @@
   let { children } = $props();
 
   const nav = [
-    { href: '/', label: 'Overview', short: 'Overview' },
-    { href: '/freelance', label: 'Clients', short: 'Clients' },
-    { href: '/project', label: 'Projects', short: 'Projects' },
-    { href: '/waktu', label: 'Time', short: 'Time' },
-    { href: '/invoice', label: 'Invoices', short: 'Invoices' },
-    { href: '/server', label: 'Server', short: 'Server' }
+    { href: '/', key: 'nav.overview' },
+    { href: '/freelance', key: 'nav.clients' },
+    { href: '/project', key: 'nav.projects' },
+    { href: '/waktu', key: 'nav.time' },
+    { href: '/invoice', key: 'nav.invoices' },
+    { href: '/server', key: 'nav.server' }
   ];
 
   const isLoginPage = $derived($page.url.pathname === '/login');
 
   onMount(() => {
+    i18n.init();
     theme.init();
     auth.init();
     auth.load();
@@ -44,10 +46,10 @@
   }
 </script>
 
-<a class="skip-link" href="#konten">Lompat ke konten</a>
+<a class="skip-link" href="#konten">{t('nav.skip')}</a>
 
 {#if !auth.ready}
-  <div class="boot eyebrow">Memuat…</div>
+  <div class="boot eyebrow">{t('app.loading')}</div>
 {:else if isLoginPage && !auth.user}
   <main class="guest">
     {@render children()}
@@ -58,24 +60,32 @@
     <header class="topbar">
       <div class="bar-inner">
         <a class="wordmark" href="/">fond</a>
-        <nav class="desktop-nav" aria-label="Navigasi utama">
+        <nav class="desktop-nav" aria-label={t('nav.mainLabel')}>
           {#each nav as item (item.href)}
             <a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>
-              {item.label}
+              {t(item.key)}
             </a>
           {/each}
         </nav>
         <div class="bar-end">
           <button
             class="icon-btn"
-            onclick={() => theme.toggle()}
-            aria-label={theme.current === 'dark' ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}
-            title="Ganti tema"
+            onclick={() => i18n.toggle()}
+            aria-label={i18n.locale === 'en' ? 'Bahasa: Indonesia' : 'Language: English'}
+            title="Language"
           >
-            {theme.current === 'dark' ? 'Terang' : 'Gelap'}
+            {i18n.locale.toUpperCase()}
+          </button>
+          <button
+            class="icon-btn"
+            onclick={() => theme.toggle()}
+            aria-label={theme.current === 'dark' ? t('nav.themeLight') : t('nav.themeDark')}
+            title={t('nav.theme')}
+          >
+            {theme.current === 'dark' ? '◐' : '◑'}
           </button>
           <span class="user">{auth.user.displayName}</span>
-          <button class="icon-btn" onclick={logout}>Keluar</button>
+          <button class="icon-btn" onclick={logout}>{t('nav.logout')}</button>
         </div>
       </div>
     </header>
@@ -84,10 +94,10 @@
       {@render children()}
     </main>
 
-    <nav class="bottom-nav" aria-label="Navigasi utama (mobile)">
+    <nav class="bottom-nav" aria-label={t('nav.mainLabel')}>
       {#each nav as item (item.href)}
         <a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>
-          {item.short}
+          {t(item.key)}
         </a>
       {/each}
     </nav>

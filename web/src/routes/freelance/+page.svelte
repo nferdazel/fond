@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ApiError } from '$lib/api';
   import { clientApi } from '$lib/clients';
+  import { t } from '$lib/i18n.svelte';
   import type { Client, ClientInput } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
   import DataTable from '$components/DataTable.svelte';
@@ -29,7 +30,7 @@
     try {
       clients = await clientApi.list();
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal memuat data';
+      error = e instanceof ApiError ? e.message : t('common.empty');
     } finally {
       loading = false;
     }
@@ -73,7 +74,7 @@
       cancel();
       await load();
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal menyimpan';
+      error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
       saving = false;
     }
@@ -88,17 +89,17 @@
       await clientApi.remove(c.id);
       await load();
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal menghapus';
+      error = e instanceof ApiError ? e.message : t('auth.error');
     }
   }
 </script>
 
 <svelte:head>
-  <title>Klien · fond</title>
+  <title>{t('clients.title')} · fond</title>
 </svelte:head>
 
-<PageHeader title="Klien">
-  <button class="primary" onclick={startCreate}>Tambah klien</button>
+<PageHeader title={t('clients.title')}>
+  <button class="primary" onclick={startCreate}>{t('clients.add')}</button>
 </PageHeader>
 
 <ErrorBanner message={error} />
@@ -108,12 +109,12 @@
     {#if loading}
       <p class="loading">Memuat…</p>
     {:else}
-      <DataTable empty={clients.length === 0} emptyText="Belum ada klien.">
+      <DataTable empty={clients.length === 0} emptyText={t('clients.empty')}>
         {#snippet head()}
           <tr>
-            <th>Nama</th>
-            <th>Email</th>
-            <th>Mata uang</th>
+            <th>{t('clients.name')}</th>
+            <th>{t('clients.email')}</th>
+            <th>{t('clients.currency')}</th>
             <th></th>
           </tr>
         {/snippet}
@@ -124,8 +125,8 @@
               <td>{c.email ?? '-'}</td>
               <td>{c.defaultCurrency}</td>
               <td class="table-actions">
-                <button onclick={() => startEdit(c)}>Ubah</button>
-                <button class="danger" onclick={() => (pendingDelete = c)}>Hapus</button>
+                <button onclick={() => startEdit(c)}>{t('common.edit')}</button>
+                <button class="danger" onclick={() => (pendingDelete = c)}>{t('common.delete')}</button>
               </td>
             </tr>
           {/each}
@@ -136,39 +137,39 @@
 
   <aside class="panel">
     <form onsubmit={submit}>
-      <h2>{editingId === null ? 'Tambah klien' : 'Ubah klien'}</h2>
+      <h2>{editingId === null ? t('clients.new') : t('clients.edit')}</h2>
 
-      <FormField label="Nama">
+      <FormField label={t('clients.name')}>
         <input bind:value={form.name} required maxlength="200" />
       </FormField>
-      <FormField label="Email">
+      <FormField label={t('clients.email')}>
         <input type="email" bind:value={form.email} />
       </FormField>
-      <FormField label="Telepon">
+      <FormField label={t('clients.phone')}>
         <input bind:value={form.phone} />
       </FormField>
-      <FormField label="NPWP">
+      <FormField label={t('clients.taxId')}>
         <input bind:value={form.taxId} />
       </FormField>
-      <FormField label="Mata uang">
+      <FormField label={t('clients.currency')}>
         <select bind:value={form.defaultCurrency}>
           <option value="IDR">IDR</option>
           <option value="USD">USD</option>
         </select>
       </FormField>
-      <FormField label="Alamat">
+      <FormField label={t('clients.address')}>
         <textarea bind:value={form.address} rows="2"></textarea>
       </FormField>
-      <FormField label="Catatan">
+      <FormField label={t('clients.notes')}>
         <textarea bind:value={form.notes} rows="2"></textarea>
       </FormField>
 
       <div class="form-actions">
         <button class="primary" type="submit" disabled={saving}>
-          {saving ? 'Menyimpan…' : 'Simpan'}
+          {saving ? t('common.saving') : t('common.save')}
         </button>
         {#if editingId !== null}
-          <button type="button" onclick={cancel}>Batal</button>
+          <button type="button" onclick={cancel}>{t('common.cancel')}</button>
         {/if}
       </div>
     </form>

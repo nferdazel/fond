@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ApiError } from '$lib/api';
   import { summaryApi } from '$lib/summary';
+  import { i18n, t } from '$lib/i18n.svelte';
   import type { Summary } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
   import ErrorBanner from '$components/ErrorBanner.svelte';
@@ -53,7 +54,7 @@
       summary = await summaryApi.get();
       animateTo(summary);
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal memuat ringkasan';
+      error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
       loading = false;
     }
@@ -62,27 +63,27 @@
   onMount(load);
 
   function idr(n: number): string {
-    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(n || 0);
+    return new Intl.NumberFormat(i18n.intlLocale(), { style: 'currency', currency: 'IDR' }).format(n || 0);
   }
 
   const flow = $derived(
     summary
       ? [
-          { key: 'clients', label: 'Klien', value: summary.clients },
-          { key: 'projects', label: 'Project', value: summary.projects },
-          { key: 'time', label: 'Catatan waktu', value: summary.timeEntries },
-          { key: 'billed', label: 'Sudah ditagih', value: summary.timeEntries - summary.unbilledEntries },
-          { key: 'paid', label: 'Invoice lunas', value: summary.invoicesPaid }
+          { key: 'clients', label: t('flow.clients'), value: summary.clients },
+          { key: 'projects', label: t('flow.projects'), value: summary.projects },
+          { key: 'time', label: t('flow.time'), value: summary.timeEntries },
+          { key: 'billed', label: t('flow.billed'), value: summary.timeEntries - summary.unbilledEntries },
+          { key: 'paid', label: t('flow.paid'), value: summary.invoicesPaid }
         ]
       : []
   );
 </script>
 
 <svelte:head>
-  <title>Ringkasan · fond</title>
+  <title>{t('overview.title')} · fond</title>
 </svelte:head>
 
-<PageHeader title="Ringkasan" />
+<PageHeader title={t('overview.title')} />
 
 <ErrorBanner message={error} />
 
@@ -91,38 +92,36 @@
 {:else if summary}
   <dl class="stats">
     <div>
-      <dt>Klien</dt>
+      <dt>{t('overview.clients')}</dt>
       <dd>{shown.clients}</dd>
     </div>
     <div>
-      <dt>Project</dt>
+      <dt>{t('overview.projects')}</dt>
       <dd>{shown.projects}</dd>
     </div>
     <div>
-      <dt>Catatan waktu</dt>
+      <dt>{t('overview.timeEntries')}</dt>
       <dd>{shown.timeEntries}</dd>
     </div>
     <div>
-      <dt>Belum ditagih</dt>
+      <dt>{t('overview.unbilled')}</dt>
       <dd>{summary.unbilledEntries}</dd>
     </div>
     <div>
-      <dt>Pemasukan</dt>
+      <dt>{t('overview.income')}</dt>
       <dd class="pos">{idr(summary.incomeIdr)}</dd>
     </div>
     <div>
-      <dt>Pengeluaran</dt>
+      <dt>{t('overview.expenses')}</dt>
       <dd class="neg">{idr(summary.expenseIdr)}</dd>
     </div>
   </dl>
 
-  <h2>Alur kerja</h2>
-  <p class="hint">
-    Paket bergerak menunjukkan aliran data. Kerapatan paket mengikuti jumlah data.
-  </p>
+  <h2>{t('overview.flowTitle')}</h2>
+  <p class="hint">{t('overview.flowHint')}</p>
   <FlowMap nodes={flow} />
 {:else}
-  <p class="muted">Ringkasan tidak tersedia.</p>
+  <p class="muted">{t('overview.unavailable')}</p>
 {/if}
 
 <style>

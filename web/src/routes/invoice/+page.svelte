@@ -6,6 +6,7 @@
   import { timeEntryApi } from '$lib/timeEntries';
   import { paymentApi } from '$lib/payments';
   import { expenseApi } from '$lib/expenses';
+  import { i18n, t } from '$lib/i18n.svelte';
   import type {
     BillableRow,
     Client,
@@ -74,7 +75,7 @@
     try {
       billable = await timeEntryApi.billableByClient(billClientId);
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal memuat catatan waktu';
+      error = e instanceof ApiError ? e.message : t('auth.error');
       billable = [];
     } finally {
       billLoading = false;
@@ -100,7 +101,7 @@
       billOpen = false;
       await load();
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal menagih';
+      error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
       billBusy = false;
     }
@@ -142,7 +143,7 @@
       [invoices, clients] = await Promise.all([invoiceApi.list(), clientApi.list()]);
       loadCashflow();
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal memuat data';
+      error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
       loading = false;
     }
@@ -207,7 +208,7 @@
       cancel();
       await load();
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal menyimpan';
+      error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
       saving = false;
     }
@@ -222,7 +223,7 @@
       await invoiceApi.remove(inv.id);
       await load();
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal menghapus';
+      error = e instanceof ApiError ? e.message : t('auth.error');
     }
   }
 
@@ -232,12 +233,12 @@
       await invoiceApi.updateStatus(inv.id, status);
       await load();
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal mengubah status';
+      error = e instanceof ApiError ? e.message : t('auth.error');
     }
   }
 
   function money(n: number, currency: string): string {
-    const locale = currency === 'USD' ? 'en-US' : 'id-ID';
+    const locale = i18n.intlLocale();
     return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(n || 0);
   }
 
@@ -273,28 +274,28 @@
       payInvoice = null;
       await load();
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal menyimpan pembayaran';
+      error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
       payBusy = false;
     }
   }
 
-  const statusLabels: Record<string, string> = {
-    draft: 'Draf',
-    sent: 'Terkirim',
-    paid: 'Dibayar',
-    void: 'Batal'
-  };
+  const statusLabels = $derived<Record<string, string>>({
+    draft: t('invstatus.draft'),
+    sent: t('invstatus.sent'),
+    paid: t('invstatus.paid'),
+    void: t('invstatus.void')
+  });
 </script>
 
 <svelte:head>
-  <title>Invoice · fond</title>
+  <title>{t('invoices.title')} · fond</title>
 </svelte:head>
 
-<PageHeader title="Invoice">
+<PageHeader title={t('invoices.title')}>
   {#if tab === 'invoice'}
-    <button onclick={openBill} disabled={clients.length === 0}>Tagih dari waktu</button>
-    <button class="primary" onclick={startCreate} disabled={clients.length === 0}>Buat invoice</button>
+    <button onclick={openBill} disabled={clients.length === 0}>{t('invoices.billFromTime')}</button>
+    <button class="primary" onclick={startCreate} disabled={clients.length === 0}>{t('invoices.add')}</button>
   {/if}
 </PageHeader>
 
@@ -307,7 +308,7 @@
     class:active={tab === 'invoice'}
     onclick={() => (tab = 'invoice')}
   >
-    Invoice
+    {t('invoices.tabInvoices')}
   </button>
   <button
     role="tab"
@@ -315,7 +316,7 @@
     class:active={tab === 'pengeluaran'}
     onclick={() => (tab = 'pengeluaran')}
   >
-    Pengeluaran
+    {t('invoices.tabExpenses')}
   </button>
 </div>
 
@@ -323,17 +324,17 @@
   {@const maxVal = Math.max(1, incomeIdr, expensesTotalIdr)}
   <div class="summary">
     <div class="card">
-      <dt>Pemasukan (IDR)</dt>
+      <dt>{t('billing.income')}</dt>
       <dd class="pos">{idr(incomeIdr)}</dd>
       <div class="bar"><span class="fill income" style="width: {(incomeIdr / maxVal) * 100}%"></span></div>
     </div>
     <div class="card">
-      <dt>Pengeluaran (IDR)</dt>
+      <dt>{t('billing.expense')}</dt>
       <dd class="neg">{idr(expensesTotalIdr)}</dd>
       <div class="bar"><span class="fill expense" style="width: {(expensesTotalIdr / maxVal) * 100}%"></span></div>
     </div>
     <div class="card">
-      <dt>Selisih (IDR)</dt>
+      <dt>{t('billing.balance')}</dt>
       <dd class:neg={balanceIdr < 0}>{idr(balanceIdr)}</dd>
       <div class="spacer"></div>
     </div>
@@ -344,7 +345,7 @@
   <ExpensesPanel onChanged={loadCashflow} />
 {:else}
 {#if !loading && clients.length === 0}
-  <p class="hint">Buat klien dulu di halaman <a href="/freelance">Klien</a>.</p>
+  <p class="hint">{t('invoices.needClient')} <a href="/freelance">{t('nav.clients')}</a>.</p>
 {/if}
 
 <div class="crud">
@@ -352,13 +353,13 @@
     {#if loading}
       <p class="loading">Memuat…</p>
     {:else}
-      <DataTable empty={invoices.length === 0} emptyText="Belum ada invoice.">
+      <DataTable empty={invoices.length === 0} emptyText={t('invoices.empty')}>
         {#snippet head()}
           <tr>
-            <th>Nomor</th>
-            <th>Klien</th>
-            <th>Status</th>
-            <th>Total</th>
+            <th>{t('invoices.number')}</th>
+            <th>{t('invoices.client')}</th>
+            <th>{t('invoices.status')}</th>
+            <th>{t('invoices.total')}</th>
             <th></th>
           </tr>
         {/snippet}
@@ -370,14 +371,14 @@
               <td>{statusLabels[inv.status] ?? inv.status}</td>
               <td>{money(inv.total, inv.currency)}</td>
               <td class="table-actions">
-                <button onclick={() => startEdit(inv)}>Ubah</button>
-                <a class="btn-link" href={`/api/invoices/${inv.id}/pdf`} target="_blank" rel="noopener">PDF</a>
+                <button onclick={() => startEdit(inv)}>{t('common.edit')}</button>
+                <a class="btn-link" href={`/api/invoices/${inv.id}/pdf`} target="_blank" rel="noopener">{t('invoices.pdf')}</a>
                 {#if inv.status === 'draft'}
-                  <button onclick={() => setStatus(inv, 'sent')}>Kirim</button>
+                  <button onclick={() => setStatus(inv, 'sent')}>{t('invoices.send')}</button>
                 {:else if inv.status === 'sent' || inv.status === 'paid'}
-                  <button onclick={() => openPay(inv)}>Bayar</button>
+                  <button onclick={() => openPay(inv)}>{t('invoices.pay')}</button>
                 {/if}
-                <button class="danger" onclick={() => (pendingDelete = inv)}>Hapus</button>
+                <button class="danger" onclick={() => (pendingDelete = inv)}>{t('common.delete')}</button>
               </td>
             </tr>
           {/each}
@@ -389,11 +390,11 @@
   <aside class="panel">
     {#if billOpen}
       <form onsubmit={(e) => { e.preventDefault(); submitBill(); }}>
-        <h2>Tagih dari waktu</h2>
+        <h2>{t('billing.billTitle')}</h2>
 
-        <FormField label="Klien">
+        <FormField label={t('invoices.client')}>
           <select bind:value={billClientId} onchange={loadBillable} required>
-            <option value={null} disabled>Pilih klien…</option>
+            <option value={null} disabled>{t('billing.selectClient')}</option>
             {#each clients as c (c.id)}
               <option value={c.id}>{c.name}</option>
             {/each}
@@ -403,7 +404,7 @@
         {#if billLoading}
           <p class="loading">Memuat…</p>
         {:else if billClientId !== null && billable.length === 0}
-          <p class="loading">Tidak ada catatan waktu siap tagih untuk klien ini.</p>
+          <p class="loading">{t('billing.noBillable')}</p>
         {:else if billable.length > 0}
           <ul class="bill-list">
             {#each billable as b (b.timeEntryId)}
@@ -424,18 +425,18 @@
 
         <div class="form-actions">
           <button class="primary" type="submit" disabled={billBusy || billSelected.size === 0}>
-            {billBusy ? 'Membuat…' : `Tagih ${billSelected.size || ''}`.trim()}
+            {billBusy ? t('common.saving') : t('billing.charge')}
           </button>
-          <button type="button" onclick={() => (billOpen = false)}>Batal</button>
+          <button type="button" onclick={() => (billOpen = false)}>{t('common.cancel')}</button>
         </div>
       </form>
     {:else}
     <form onsubmit={submit}>
-      <h2>{editingId === null ? 'Invoice baru' : `Ubah ${invoices.find((i) => i.id === editingId)?.number ?? ''}`}</h2>
+      <h2>{editingId === null ? t('billing.new') : `${t('billing.edit')} ${invoices.find((i) => i.id === editingId)?.number ?? ''}`}</h2>
 
-      <FormField label="Klien">
+      <FormField label={t('invoices.client')}>
         <select bind:value={form.clientId} required>
-          <option value={null} disabled>Pilih klien…</option>
+          <option value={null} disabled>{t('billing.selectClient')}</option>
           {#each clients as c (c.id)}
             <option value={c.id}>{c.name}</option>
           {/each}
@@ -443,33 +444,33 @@
       </FormField>
 
       <div class="row">
-        <FormField label="Mata uang">
+        <FormField label={t('invoices.currency')}>
           <select bind:value={form.currency}>
             <option value="IDR">IDR</option>
             <option value="USD">USD</option>
           </select>
         </FormField>
-        <FormField label="Kurs ke IDR" hint={form.currency === 'IDR' ? '1' : 'wajib'}>
+        <FormField label={t('invoices.rate')} hint={form.currency === 'IDR' ? '1' : t('common.optional')}>
           <input type="number" min="0" step="0.01" bind:value={form.exchangeRate} disabled={form.currency === 'IDR'} />
         </FormField>
       </div>
 
       <div class="row">
-        <FormField label="Tanggal terbit">
+        <FormField label={t('invoices.issued')}>
           <input type="date" bind:value={form.issuedAt} required />
         </FormField>
-        <FormField label="Jatuh tempo" hint="hari">
+        <FormField label={t('invoices.dueDays')} hint={t('invoices.terms')}>
           <input type="number" min="0" step="1" bind:value={form.dueDays} required />
         </FormField>
       </div>
 
       <fieldset>
-        <legend>Item</legend>
+        <legend>{t('invoices.items')}</legend>
         {#each form.items as item, i (i)}
           <div class="item">
             <input
               class="item-desc"
-              placeholder="Deskripsi"
+              placeholder={t('invoices.itemDesc')}
               bind:value={item.description}
               required
               maxlength="500"
@@ -480,7 +481,7 @@
               min="0"
               step="0.01"
               bind:value={item.quantity}
-              aria-label="Kuantitas"
+              aria-label={t('invoices.qty')}
               required
             />
             <input
@@ -489,7 +490,7 @@
               min="0"
               step="100"
               bind:value={item.unitPrice}
-              aria-label="Harga satuan"
+              aria-label={t('invoices.unitPrice')}
               required
             />
             <button
@@ -497,37 +498,37 @@
               class="remove"
               onclick={() => removeItem(i)}
               disabled={form.items.length <= 1}
-              aria-label="Hapus item"
+              aria-label={t('invoices.removeItem')}
             >
               ×
             </button>
           </div>
         {/each}
-        <button type="button" class="add" onclick={addItem}>Tambah item</button>
+        <button type="button" class="add" onclick={addItem}>{t('invoices.addItem')}</button>
       </fieldset>
 
-      <FormField label="Pajak" hint="0 untuk non-PKP, mis. 0.11 untuk 11%">
+      <FormField label={t('invoices.tax')} hint={t('invoices.taxHint')}>
         <input type="number" min="0" max="1" step="0.01" bind:value={form.taxRate} />
       </FormField>
 
-      <FormField label="Catatan">
+      <FormField label={t('invoices.notes')}>
         <textarea bind:value={form.notes} rows="2"></textarea>
       </FormField>
 
       <div class="totals">
-        <div><span>Subtotal</span><span>{money(previewSubtotal, form.currency)}</span></div>
+        <div><span>{t('invoices.subtotal')}</span><span>{money(previewSubtotal, form.currency)}</span></div>
         {#if (Number(form.taxRate) || 0) > 0}
-          <div><span>Pajak</span><span>{money(previewTax, form.currency)}</span></div>
+          <div><span>{t('invoices.tax')}</span><span>{money(previewTax, form.currency)}</span></div>
         {/if}
-        <div class="grand"><span>Total</span><span>{money(previewTotal, form.currency)}</span></div>
+        <div class="grand"><span>{t('invoices.grand')}</span><span>{money(previewTotal, form.currency)}</span></div>
       </div>
 
       <div class="form-actions">
         <button class="primary" type="submit" disabled={saving || clients.length === 0}>
-          {saving ? 'Menyimpan…' : 'Simpan'}
+          {saving ? t('common.saving') : t('common.save')}
         </button>
         {#if editingId !== null}
-          <button type="button" onclick={cancel}>Batal</button>
+          <button type="button" onclick={cancel}>{t('common.cancel')}</button>
         {/if}
       </div>
     </form>
@@ -538,36 +539,36 @@
 
 <ConfirmDialog
   open={pendingDelete !== null}
-  title="Hapus invoice"
-  message={`Hapus invoice ${pendingDelete?.number ?? ''}?`}
-  confirmLabel="Hapus"
+  title={t('invoices.deleteTitle')}
+  message={t('invoices.deleteMessage', { number: pendingDelete?.number ?? '' })}
+  confirmLabel={t('common.delete')}
   onConfirm={confirmDelete}
   onCancel={() => (pendingDelete = null)}
 />
 
 <Modal
   open={payInvoice !== null}
-  title={`Pembayaran ${payInvoice?.number ?? ''}`}
+  title={t('billing.paymentTitle', { number: payInvoice?.number ?? '' })}
   onClose={() => (payInvoice = null)}
 >
   <form onsubmit={submitPay}>
-    <FormField label="Tanggal bayar">
+    <FormField label={t('billing.paidAt')}>
       <input type="date" bind:value={payForm.paidAt} required />
     </FormField>
-    <FormField label={`Jumlah (${payInvoice?.currency ?? 'IDR'})`}>
+    <FormField label={t('billing.amount')}>
       <input type="number" min="0" step="100" bind:value={payForm.amount} required />
     </FormField>
-    <FormField label="Metode" hint="opsional">
-      <input bind:value={payForm.method} maxlength="100" placeholder="Transfer, tunai, ..." />
+    <FormField label={t('billing.method')} hint={t('common.optional')}>
+      <input bind:value={payForm.method} maxlength="100" placeholder={t('billing.methodPlaceholder')} />
     </FormField>
-    <FormField label="Catatan" hint="opsional">
+    <FormField label={t('billing.note')} hint={t('common.optional')}>
       <input bind:value={payForm.note} maxlength="500" />
     </FormField>
     <div class="form-actions">
       <button class="primary" type="submit" disabled={payBusy}>
-        {payBusy ? 'Menyimpan…' : 'Simpan pembayaran'}
+        {payBusy ? t('common.saving') : t('billing.savePayment')}
       </button>
-      <button type="button" onclick={() => (payInvoice = null)}>Batal</button>
+      <button type="button" onclick={() => (payInvoice = null)}>{t('common.cancel')}</button>
     </div>
   </form>
 </Modal>

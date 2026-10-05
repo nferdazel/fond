@@ -7,7 +7,7 @@
    */
   let {
     empty = false,
-    emptyText = 'Belum ada data.',
+    emptyText = 'Nothing here yet.',
     head,
     body
   }: {

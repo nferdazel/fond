@@ -8,6 +8,7 @@
   import { ApiError } from '$lib/api';
   import { expenseApi } from '$lib/expenses';
   import { projectApi } from '$lib/projects';
+  import { i18n, t } from '$lib/i18n.svelte';
   import type { Expense, ExpenseInput, Project } from '$lib/types';
   import DataTable from '$components/DataTable.svelte';
   import FormField from '$components/FormField.svelte';
@@ -46,7 +47,7 @@
     try {
       [expenses, projects] = await Promise.all([expenseApi.list(), projectApi.list()]);
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal memuat pengeluaran';
+      error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
       loading = false;
     }
@@ -94,7 +95,7 @@
       await load();
       onChanged?.();
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal menyimpan';
+      error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
       saving = false;
     }
@@ -110,16 +111,16 @@
       await load();
       onChanged?.();
     } catch (e2) {
-      error = e2 instanceof ApiError ? e2.message : 'Gagal menghapus';
+      error = e2 instanceof ApiError ? e2.message : t('auth.error');
     }
   }
 
   function idr(n: number): string {
-    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(n || 0);
+    return new Intl.NumberFormat(i18n.intlLocale(), { style: 'currency', currency: 'IDR' }).format(n || 0);
   }
 
   function fmtDate(d: string): string {
-    return new Date(d + 'T00:00:00').toLocaleDateString('id-ID', {
+    return new Date(d + 'T00:00:00').toLocaleDateString(i18n.intlLocale(), {
       day: '2-digit',
       month: 'short',
       year: 'numeric'
@@ -132,8 +133,8 @@
 {/if}
 
 <div class="head">
-  <h2>Pengeluaran</h2>
-  <button class="primary" onclick={startCreate}>Tambah pengeluaran</button>
+  <h2>{t('expenses.title')}</h2>
+  <button class="primary" onclick={startCreate}>{t('expenses.add')}</button>
 </div>
 
 {#if loading}
@@ -141,13 +142,13 @@
 {:else}
   <div class="crud">
     <section>
-      <DataTable empty={expenses.length === 0} emptyText="Belum ada pengeluaran.">
+      <DataTable empty={expenses.length === 0} emptyText={t('expenses.empty')}>
         {#snippet head()}
           <tr>
-            <th>Tanggal</th>
-            <th>Keterangan</th>
-            <th>Project</th>
-            <th>Jumlah (IDR)</th>
+            <th>{t('expenses.date')}</th>
+            <th>{t('expenses.description')}</th>
+            <th>{t('expenses.project')}</th>
+            <th>{t('expenses.amount')} (IDR)</th>
             <th></th>
           </tr>
         {/snippet}
@@ -162,8 +163,8 @@
                 {#if e.currency !== 'IDR'}({e.currency} {e.amount}){/if}
               </td>
               <td class="table-actions">
-                <button onclick={() => startEdit(e)}>Ubah</button>
-                <button class="danger" onclick={() => (pendingDelete = e)}>Hapus</button>
+                <button onclick={() => startEdit(e)}>{t('common.edit')}</button>
+                <button class="danger" onclick={() => (pendingDelete = e)}>{t('common.delete')}</button>
               </td>
             </tr>
           {/each}
@@ -173,33 +174,33 @@
 
     <aside class="panel">
       <form onsubmit={submit}>
-        <h2>{editingId === null ? 'Tambah pengeluaran' : 'Ubah pengeluaran'}</h2>
+        <h2>{editingId === null ? t('expenses.new') : t('expenses.edit')}</h2>
 
-        <FormField label="Tanggal">
+        <FormField label={t('expenses.date')}>
           <input type="date" bind:value={form.incurredAt} required />
         </FormField>
-        <FormField label="Keterangan">
+        <FormField label={t('expenses.description')}>
           <input bind:value={form.description} required maxlength="500" />
         </FormField>
         <div class="row">
-          <FormField label="Mata uang">
+          <FormField label={t('expenses.currency')}>
             <select bind:value={form.currency}>
               <option value="IDR">IDR</option>
               <option value="USD">USD</option>
             </select>
           </FormField>
-          <FormField label="Jumlah">
+          <FormField label={t('expenses.amount')}>
             <input type="number" min="0" step="100" bind:value={form.amount} required />
           </FormField>
         </div>
         {#if form.currency !== 'IDR'}
-          <FormField label="Kurs ke IDR">
+          <FormField label={t('expenses.rate')}>
             <input type="number" min="0" step="0.01" bind:value={form.exchangeRate} required />
           </FormField>
         {/if}
-        <FormField label="Project" hint="opsional">
+        <FormField label={t('expenses.project')} hint={t('common.optional')}>
           <select bind:value={form.projectId}>
-            <option value={null}>Tanpa project</option>
+            <option value={null}>{t('expenses.noProject')}</option>
             {#each projects as p (p.id)}
               <option value={p.id}>{p.name}</option>
             {/each}
@@ -208,10 +209,10 @@
 
         <div class="form-actions">
           <button class="primary" type="submit" disabled={saving}>
-            {saving ? 'Menyimpan…' : 'Simpan'}
+            {saving ? t('common.saving') : t('common.save')}
           </button>
           {#if editingId !== null}
-            <button type="button" onclick={cancel}>Batal</button>
+            <button type="button" onclick={cancel}>{t('common.cancel')}</button>
           {/if}
         </div>
       </form>
@@ -221,9 +222,9 @@
 
 <ConfirmDialog
   open={pendingDelete !== null}
-  title="Hapus pengeluaran"
-  message={`Hapus "${pendingDelete?.description ?? ''}"?`}
-  confirmLabel="Hapus"
+  title={t('expenses.deleteTitle')}
+  message={t('expenses.deleteMessage', { name: pendingDelete?.description ?? '' })}
+  confirmLabel={t('common.delete')}
   onConfirm={confirmDelete}
   onCancel={() => (pendingDelete = null)}
 />

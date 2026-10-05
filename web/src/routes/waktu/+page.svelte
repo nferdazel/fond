@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ApiError } from '$lib/api';
   import { timeEntryApi } from '$lib/timeEntries';
+  import { t } from '$lib/i18n.svelte';
   import { projectApi } from '$lib/projects';
   import type { Project, TimeEntry, TimeEntryInput } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
@@ -36,7 +37,7 @@
     try {
       [entries, projects] = await Promise.all([timeEntryApi.list(), projectApi.list()]);
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal memuat data';
+      error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
       loading = false;
     }
@@ -50,16 +51,16 @@
     hours = '';
   }
 
-  function startEdit(t: TimeEntry) {
-    editingId = t.id;
+  function startEdit(entry: TimeEntry) {
+    editingId = entry.id;
     form = {
-      projectId: t.projectId,
-      workDate: t.workDate,
-      minutes: t.minutes,
-      description: t.description ?? '',
-      billable: t.billable
+      projectId: entry.projectId,
+      workDate: entry.workDate,
+      minutes: entry.minutes,
+      description: entry.description ?? '',
+      billable: entry.billable
     };
-    hours = String(Math.round((t.minutes / 60) * 100) / 100);
+    hours = String(Math.round((entry.minutes / 60) * 100) / 100);
   }
 
   function cancel() {
@@ -74,7 +75,7 @@
 
     const mins = Math.round((parseFloat(hours) || 0) * 60);
     if (mins <= 0) {
-      error = 'Durasi harus lebih dari 0.';
+      error = t('time.invalidDuration');
       return;
     }
 
@@ -93,22 +94,22 @@
       cancel();
       await load();
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal menyimpan';
+      error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
       saving = false;
     }
   }
 
   async function confirmDelete() {
-    const t = pendingDelete;
+    const entry = pendingDelete;
     pendingDelete = null;
-    if (!t) return;
+    if (!entry) return;
     error = '';
     try {
-      await timeEntryApi.remove(t.id);
+      await timeEntryApi.remove(entry.id);
       await load();
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'Gagal menghapus';
+      error = e instanceof ApiError ? e.message : t('auth.error');
     }
   }
 
@@ -130,17 +131,17 @@
 </script>
 
 <svelte:head>
-  <title>Waktu · fond</title>
+  <title>{t('time.title')} · fond</title>
 </svelte:head>
 
-<PageHeader title="Catatan Waktu">
-  <button class="primary" onclick={startCreate} disabled={projects.length === 0}>Tambah catatan</button>
+<PageHeader title={t('time.title')}>
+  <button class="primary" onclick={startCreate} disabled={projects.length === 0}>{t('time.add')}</button>
 </PageHeader>
 
 <ErrorBanner message={error} />
 
 {#if !loading && projects.length === 0}
-  <p class="hint">Buat project dulu di halaman <a href="/project">Project</a>.</p>
+  <p class="hint">{t('time.needProject')} <a href="/project">{t('nav.projects')}</a>.</p>
 {/if}
 
 <div class="crud">
@@ -148,29 +149,29 @@
     {#if loading}
       <p class="loading">Memuat…</p>
     {:else}
-      <DataTable empty={entries.length === 0} emptyText="Belum ada catatan waktu.">
+      <DataTable empty={entries.length === 0} emptyText={t('time.empty')}>
         {#snippet head()}
           <tr>
-            <th>Tanggal</th>
-            <th>Project</th>
-            <th>Durasi</th>
-            <th>Keterangan</th>
+            <th>{t('time.date')}</th>
+            <th>{t('time.project')}</th>
+            <th>{t('time.duration')}</th>
+            <th>{t('time.description')}</th>
             <th></th>
           </tr>
         {/snippet}
         {#snippet body()}
-          {#each entries as t (t.id)}
-            <tr class:editing={editingId === t.id}>
-              <td>{fmtDate(t.workDate)}</td>
-              <td>{t.projectName}</td>
+          {#each entries as entry (entry.id)}
+            <tr class:editing={editingId === entry.id}>
+              <td>{fmtDate(entry.workDate)}</td>
+              <td>{entry.projectName}</td>
               <td>
-                {fmtDuration(t.minutes)}
-                {#if !t.billable}<span class="tag">non-tagihan</span>{/if}
+                {fmtDuration(entry.minutes)}
+                {#if !entry.billable}<span class="tag">{t('time.notBillable')}</span>{/if}
               </td>
-              <td class="desc">{t.description ?? '-'}</td>
+              <td class="desc">{entry.description ?? '-'}</td>
               <td class="table-actions">
-                <button onclick={() => startEdit(t)}>Ubah</button>
-                <button class="danger" onclick={() => (pendingDelete = t)}>Hapus</button>
+                <button onclick={() => startEdit(entry)}>{t('common.edit')}</button>
+                <button class="danger" onclick={() => (pendingDelete = entry)}>{t('common.delete')}</button>
               </td>
             </tr>
           {/each}
@@ -181,35 +182,35 @@
 
   <aside class="panel">
     <form onsubmit={submit}>
-      <h2>{editingId === null ? 'Tambah catatan' : 'Ubah catatan'}</h2>
+      <h2>{editingId === null ? t('time.new') : t('time.edit')}</h2>
 
-      <FormField label="Project">
+      <FormField label={t('time.project')}>
         <select bind:value={form.projectId} required>
-          <option value={null} disabled>Pilih project…</option>
+          <option value={null} disabled>{t('time.selectProject')}</option>
           {#each projects as p (p.id)}
             <option value={p.id}>{p.name}</option>
           {/each}
         </select>
       </FormField>
-      <FormField label="Tanggal">
+      <FormField label={t('time.date')}>
         <input type="date" bind:value={form.workDate} required />
       </FormField>
-      <FormField label="Durasi" hint="jam, mis. 1.5">
+      <FormField label={t('time.duration')} hint={t('time.durationHint')}>
         <input type="number" min="0" step="0.25" bind:value={hours} required />
       </FormField>
-      <FormField label="Keterangan">
+      <FormField label={t('time.description')}>
         <input bind:value={form.description} maxlength="500" />
       </FormField>
-      <FormField label="Ditagihkan">
+      <FormField label={t('time.billable')}>
         <input type="checkbox" bind:checked={form.billable} />
       </FormField>
 
       <div class="form-actions">
         <button class="primary" type="submit" disabled={saving || projects.length === 0}>
-          {saving ? 'Menyimpan…' : 'Simpan'}
+          {saving ? t('common.saving') : t('common.save')}
         </button>
         {#if editingId !== null}
-          <button type="button" onclick={cancel}>Batal</button>
+          <button type="button" onclick={cancel}>{t('common.cancel')}</button>
         {/if}
       </div>
     </form>

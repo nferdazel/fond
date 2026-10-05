@@ -1,20 +1,17 @@
 <script lang="ts">
   import PageHeader from '$components/PageHeader.svelte';
+  import { t } from '$lib/i18n.svelte';
 </script>
 
 <svelte:head>
-  <title>Blog · fond</title>
+  <title>{t('cms.title')} · fond</title>
 </svelte:head>
 
-<PageHeader title="Blog" />
+<PageHeader title={t('cms.title')} />
 
 <div class="empty">
-  <p class="lead">Halaman blog belum dibangun.</p>
-  <p class="muted">
-    Rencananya: kelola artikel (markdown) yang dipublikasikan ke situs
-    <code>qouver.com</code> lewat commit, sehingga situs tetap statis.
-    Belum ada artikel yang bisa ditampilkan di sini.
-  </p>
+  <p class="lead">{t('cms.lead')}</p>
+  <p class="muted">{t('cms.body')}</p>
 </div>
 
 <style>
@@ -32,11 +29,5 @@
   .muted {
     margin: 0;
     color: var(--text-muted);
-  }
-  code {
-    font-family: var(--font-mono);
-    background: var(--surface-2);
-    padding: 0.05rem 0.3rem;
-    border-radius: var(--radius-sm);
   }
 </style>

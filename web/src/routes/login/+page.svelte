@@ -1,6 +1,7 @@
 <script lang="ts">
   import { auth } from '$lib/auth.svelte';
   import { ApiError } from '$lib/api';
+  import { t } from '$lib/i18n.svelte';
   import { goto } from '$app/navigation';
 
   let username = $state('');
@@ -24,7 +25,7 @@
       }
       await goto('/');
     } catch (err) {
-      error = err instanceof ApiError ? err.message : 'Terjadi kesalahan';
+      error = err instanceof ApiError ? err.message : t('auth.error');
     } finally {
       busy = false;
     }
@@ -32,37 +33,37 @@
 </script>
 
 <svelte:head>
-  <title>{isBootstrap ? 'Setup' : 'Masuk'} · fond</title>
+  <title>{isBootstrap ? t('auth.setup') : t('auth.login')} · fond</title>
 </svelte:head>
 
 <div class="card">
   <div class="brand">fond</div>
-  <h1>{isBootstrap ? 'Setup awal' : 'Masuk'}</h1>
+  <h1>{isBootstrap ? t('auth.setup') : t('auth.login')}</h1>
   {#if isBootstrap}
-    <p class="hint">Belum ada pengguna. Buat owner pertama.</p>
+    <p class="hint">{t('auth.setupHint')}</p>
   {:else if auth.expired}
-    <p class="hint">Sesi berakhir. Silakan masuk lagi.</p>
+    <p class="hint">{t('auth.expired')}</p>
   {/if}
 
   <form onsubmit={submit}>
     <label>
-      <span>Username</span>
+      <span>{t('auth.username')}</span>
       <input bind:value={username} autocomplete="username" required />
     </label>
 
     {#if isBootstrap}
       <label>
-        <span>Nama tampilan</span>
+        <span>{t('auth.displayName')}</span>
         <input bind:value={displayName} required />
       </label>
       <label>
-        <span>Email <em>(opsional)</em></span>
+        <span>{t('auth.emailOptional')}</span>
         <input type="email" bind:value={email} />
       </label>
     {/if}
 
     <label>
-      <span>Password</span>
+      <span>{t('auth.password')}</span>
       <input
         type="password"
         bind:value={password}
@@ -77,7 +78,7 @@
     {/if}
 
     <button class="primary" type="submit" disabled={busy}>
-      {busy ? 'Memproses…' : isBootstrap ? 'Buat owner' : 'Masuk'}
+      {busy ? t('auth.processing') : isBootstrap ? t('auth.createOwner') : t('auth.signIn')}
     </button>
   </form>
 </div>
@@ -114,10 +115,6 @@
     flex-direction: column;
     gap: var(--space-1);
     font-size: 0.85rem;
-  }
-  em {
-    color: var(--text-muted);
-    font-style: normal;
   }
   .error {
     margin: 0;
