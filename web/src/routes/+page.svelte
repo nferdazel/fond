@@ -1,81 +1,148 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { clientApi } from '$lib/clients';
-  import { projectApi } from '$lib/projects';
-  import { timeEntryApi } from '$lib/timeEntries';
+  import { ApiError } from '$lib/api';
+  import { summaryApi } from '$lib/summary';
+  import type { Summary } from '$lib/types';
+  import PageHeader from '$components/PageHeader.svelte';
+  import ErrorBanner from '$components/ErrorBanner.svelte';
+  import FlowMap from '$components/FlowMap.svelte';
 
-  let counts = $state<{ clients: number; projects: number; minutes: number } | null>(null);
+  let summary = $state<Summary | null>(null);
   let loading = $state(true);
+  let error = $state('');
 
-  onMount(async () => {
-    try {
-      const [clients, projects, entries] = await Promise.all([
-        clientApi.list(),
-        projectApi.list(),
-        timeEntryApi.list()
-      ]);
-      counts = {
-        clients: clients.length,
-        projects: projects.length,
-        minutes: entries.reduce((sum, e) => sum + e.minutes, 0)
+  // Counter animasi: nilai yang ditampilkan merangkak naik ke nilai target.
+  let shown = $state({ clients: 0, projects: 0, timeEntries: 0, invoicesPaid: 0 });
+
+  function prefersReduced(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  }
+
+  function animateTo(target: Summary) {
+    if (prefersReduced()) {
+      shown = {
+        clients: target.clients,
+        projects: target.projects,
+        timeEntries: target.timeEntries,
+        invoicesPaid: target.invoicesPaid
       };
-    } catch {
-      counts = null;
+      return;
+    }
+    const start = performance.now();
+    const dur = 700;
+    const from = { ...shown };
+    const keys = ['clients', 'projects', 'timeEntries', 'invoicesPaid'] as const;
+    function frame(now: number) {
+      const t = Math.min(1, (now - start) / dur);
+      const e = 1 - Math.pow(1 - t, 3); // ease-out
+      for (const k of keys) {
+        shown[k] = Math.round(from[k] + (target[k] - from[k]) * e);
+      }
+      if (t < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  async function load() {
+    loading = true;
+    error = '';
+    try {
+      summary = await summaryApi.get();
+      animateTo(summary);
+    } catch (e) {
+      error = e instanceof ApiError ? e.message : 'Gagal memuat ringkasan';
     } finally {
       loading = false;
     }
-  });
-
-  function fmtHours(min: number): string {
-    const h = Math.floor(min / 60);
-    const m = min % 60;
-    if (h === 0) return `${m} menit`;
-    if (m === 0) return `${h} jam`;
-    return `${h} jam ${m} menit`;
   }
+
+  onMount(load);
+
+  function idr(n: number): string {
+    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(n || 0);
+  }
+
+  const flow = $derived(
+    summary
+      ? [
+          { key: 'clients', label: 'Klien', value: summary.clients },
+          { key: 'projects', label: 'Project', value: summary.projects },
+          { key: 'time', label: 'Catatan waktu', value: summary.timeEntries },
+          { key: 'billed', label: 'Sudah ditagih', value: summary.timeEntries - summary.unbilledEntries },
+          { key: 'paid', label: 'Invoice lunas', value: summary.invoicesPaid }
+        ]
+      : []
+  );
 </script>
 
 <svelte:head>
   <title>Ringkasan · fond</title>
 </svelte:head>
 
-<h1>Ringkasan</h1>
+<PageHeader title="Ringkasan" />
+
+<ErrorBanner message={error} />
 
 {#if loading}
   <p class="muted">Memuat…</p>
-{:else if counts === null}
-  <p class="muted">Ringkasan tidak tersedia saat ini.</p>
-{:else}
+{:else if summary}
   <dl class="stats">
     <div>
       <dt>Klien</dt>
-      <dd>{counts.clients}</dd>
+      <dd>{shown.clients}</dd>
     </div>
     <div>
       <dt>Project</dt>
-      <dd>{counts.projects}</dd>
+      <dd>{shown.projects}</dd>
     </div>
     <div>
-      <dt>Waktu tercatat</dt>
-      <dd>{fmtHours(counts.minutes)}</dd>
+      <dt>Catatan waktu</dt>
+      <dd>{shown.timeEntries}</dd>
+    </div>
+    <div>
+      <dt>Belum ditagih</dt>
+      <dd>{summary.unbilledEntries}</dd>
+    </div>
+    <div>
+      <dt>Pemasukan</dt>
+      <dd class="pos">{idr(summary.incomeIdr)}</dd>
+    </div>
+    <div>
+      <dt>Pengeluaran</dt>
+      <dd class="neg">{idr(summary.expenseIdr)}</dd>
     </div>
   </dl>
+
+  <h2>Alur kerja</h2>
+  <p class="hint">
+    Paket bergerak menunjukkan aliran data. Kerapatan paket mengikuti jumlah data.
+  </p>
+  <FlowMap nodes={flow} />
+{:else}
+  <p class="muted">Ringkasan tidak tersedia.</p>
 {/if}
 
 <style>
-  h1 {
-    font-size: var(--fs-title);
-    margin-bottom: var(--space-5);
-  }
-  .muted {
+  .muted,
+  .hint {
     color: var(--text-muted);
+  }
+  .hint {
+    margin: 0 0 var(--space-3);
+    font-size: 0.88rem;
+  }
+  h2 {
+    font-size: 1.05rem;
+    margin: var(--space-5) 0 var(--space-3);
   }
   .stats {
     margin: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
     gap: var(--space-3);
-    max-width: 34rem;
   }
   .stats > div {
     background: var(--surface);
@@ -90,8 +157,14 @@
   }
   dd {
     margin: 0;
-    font-size: 1.4rem;
+    font-size: 1.35rem;
     font-weight: 650;
     font-variant-numeric: tabular-nums;
+  }
+  dd.pos {
+    color: var(--accent);
+  }
+  dd.neg {
+    color: var(--danger);
   }
 </style>

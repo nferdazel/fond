@@ -188,3 +188,16 @@ export type ServerStatus = {
   services: ServiceHealth[];
   host: HostMetrics;
 };
+
+export type Summary = {
+  clients: number;
+  projects: number;
+  timeEntries: number;
+  unbilledEntries: number;
+  invoicesDraft: number;
+  invoicesSent: number;
+  invoicesPaid: number;
+  expenses: number;
+  incomeIdr: number;
+  expenseIdr: number;
+};

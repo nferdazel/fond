@@ -7,11 +7,16 @@
 > padat data, dipakai harian), bukan pada tren landing page. Bila pemilik ingin
 > arah yang lebih personal, ia yang menggantinya.
 
-Dial: **ENERGY 1 / RHYTHM 2 / MOTION 1**
+Dial: **ENERGY 2 / RHYTHM 2 / MOTION 2**
 
 Design Read: *Panel kerja internal untuk satu pemilik produk (freelance + operasi
-server), gaya utilitarian-tenang bergaya Linear/GitHub, dial ENERGY 1 / RHYTHM 2 /
-MOTION 1.*
+server), gaya utilitarian hidup bergaya Linear/GitHub, dial ENERGY 2 / RHYTHM 2 /
+MOTION 2.*
+
+> **Revisi 2026-10-05:** MOTION dinaikkan 1 -> 2, ENERGY 1 -> 2. Animasi
+> **bermakna** ditambahkan (bukan dekorasi): peta alur kerja hidup di Ringkasan,
+> counter/bar yang tumbuh, server dashboard yang berdenyut. Semua tetap menghormati
+> `prefers-reduced-motion`. Alasan tertulis di §7.
 
 ---
 
@@ -102,9 +107,22 @@ dipakai untuk tombol; terakota `#b23a1a` yang dipakai.
 
 ## 7. Gerak (motion)
 
-- MOTION 1: hanya transisi hover/focus dan transisi buka-tutup (≤150ms). Tidak ada
-  loop tanpa henti, tidak ada parallax. Alasan: panel kerja, gerak tak melayani apa
-  pun selain transisi state (R-19).
+MOTION 2: transisi state (≤150ms), **plus animasi bermakna** yang menjawab
+pertanyaan nyata, bukan hiasan:
+
+- **Peta Alur Kerja (Ringkasan)**: paket kecil mengalir melewati tahap
+  `Klien -> Project -> Waktu -> Invoice -> Dibayar`. Jumlah paket per tahap =
+  jumlah data nyata. Alasan: `fond` memang punya alur itu; melihat "di mana
+  pekerjaan mandek" adalah pertanyaan nyata.
+- **Counter & bar (Keuangan)**: angka menghitung naik, batang tumbuh saat dimuat.
+  Alasan: memberi sinyal arah/ukuran tanpa membaca tabel.
+- **Server (live)**: kartu layanan menandai status, refresh otomatis. Alasan:
+  status server memang berubah; yang penting terlihat seketika.
+
+**Aturan:** tidak ada loop tanpa henti yang mengganggu; denyut hanya pada elemen
+yang menandai state nyata. **Wajib** menghormati `prefers-reduced-motion: reduce`
+(animasi dimatikan, data tetap terbaca). Tidak ada parallax, tidak ada gerak di
+latar belakang konten. Setiap animasi punya alasan satu baris di atas (R-19).
 
 ## 8. Bahasa & penulisan
 
