@@ -24,6 +24,11 @@ public final class PasswordHasher {
         if (plain == null || hash == null) {
             return false;
         }
-        return BcryptUtil.matches(plain, hash);
+        try {
+            return BcryptUtil.matches(plain, hash);
+        } catch (RuntimeException e) {
+            // Hash tidak valid/korup → anggap gagal, jangan mencrash request.
+            return false;
+        }
     }
 }
