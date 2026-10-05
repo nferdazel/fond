@@ -13,7 +13,7 @@
     { href: '/freelance', label: 'Klien', short: 'Klien' },
     { href: '/project', label: 'Project', short: 'Project' },
     { href: '/waktu', label: 'Waktu', short: 'Waktu' },
-    { href: '/invoice', label: 'Invoice', short: 'Invoice', soon: true },
+    { href: '/invoice', label: 'Invoice', short: 'Invoice' },
     { href: '/cms', label: 'Blog', short: 'Blog', soon: true },
     { href: '/server', label: 'Server', short: 'Server', soon: true }
   ];

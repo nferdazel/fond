@@ -65,3 +65,48 @@ export type TimeEntryInput = {
   description?: string;
   billable?: boolean;
 };
+
+export type InvoiceItem = {
+  id: number;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  amount: number;
+  sortOrder: number;
+};
+
+export type Invoice = {
+  id: number;
+  clientId: number;
+  clientName: string;
+  number: string;
+  status: string;
+  currency: string;
+  exchangeRate: number;
+  issuedAt: string;
+  dueDays: number;
+  taxRate: number;
+  notes: string | null;
+  createdAt: string;
+  subtotal: number;
+  taxAmount: number;
+  total: number;
+  items: InvoiceItem[];
+};
+
+export type InvoiceItemInput = {
+  description: string;
+  quantity: number;
+  unitPrice: number;
+};
+
+export type InvoiceInput = {
+  clientId: number | null;
+  currency: string;
+  exchangeRate?: number | null;
+  issuedAt?: string | null;
+  dueDays: number;
+  taxRate: number;
+  notes?: string;
+  items: InvoiceItemInput[];
+};

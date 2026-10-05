@@ -1,36 +1,409 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { ApiError } from '$lib/api';
+  import { invoiceApi } from '$lib/invoices';
+  import { clientApi } from '$lib/clients';
+  import type { Client, Invoice, InvoiceInput, InvoiceItemInput } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
+  import DataTable from '$components/DataTable.svelte';
+  import FormField from '$components/FormField.svelte';
+  import ErrorBanner from '$components/ErrorBanner.svelte';
+  import ConfirmDialog from '$components/ConfirmDialog.svelte';
+
+  let invoices = $state<Invoice[]>([]);
+  let clients = $state<Client[]>([]);
+  let loading = $state(true);
+  let error = $state('');
+
+  let editingId = $state<number | null>(null);
+  let saving = $state(false);
+  let pendingDelete = $state<Invoice | null>(null);
+
+  let form = $state<InvoiceInput>(emptyForm());
+
+  function today(): string {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  function blankItem(): InvoiceItemInput {
+    return { description: '', quantity: 1, unitPrice: 0 };
+  }
+
+  function emptyForm(): InvoiceInput {
+    return {
+      clientId: null,
+      currency: 'IDR',
+      exchangeRate: null,
+      issuedAt: today(),
+      dueDays: 14,
+      taxRate: 0,
+      notes: '',
+      items: [blankItem()]
+    };
+  }
+
+  async function load() {
+    loading = true;
+    error = '';
+    try {
+      [invoices, clients] = await Promise.all([invoiceApi.list(), clientApi.list()]);
+    } catch (e) {
+      error = e instanceof ApiError ? e.message : 'Gagal memuat data';
+    } finally {
+      loading = false;
+    }
+  }
+
+  onMount(load);
+
+  function startCreate() {
+    editingId = null;
+    form = emptyForm();
+  }
+
+  function startEdit(inv: Invoice) {
+    editingId = inv.id;
+    form = {
+      clientId: inv.clientId,
+      currency: inv.currency,
+      exchangeRate: inv.exchangeRate,
+      issuedAt: inv.issuedAt,
+      dueDays: inv.dueDays,
+      taxRate: inv.taxRate,
+      notes: inv.notes ?? '',
+      items: inv.items.map((i) => ({
+        description: i.description,
+        quantity: i.quantity,
+        unitPrice: i.unitPrice
+      }))
+    };
+  }
+
+  function cancel() {
+    editingId = null;
+    form = emptyForm();
+  }
+
+  function addItem() {
+    form.items = [...form.items, blankItem()];
+  }
+
+  function removeItem(index: number) {
+    if (form.items.length <= 1) return;
+    form.items = form.items.filter((_, i) => i !== index);
+  }
+
+  // Total pratinjau (mengikuti perhitungan server).
+  const previewSubtotal = $derived(
+    form.items.reduce((sum, it) => sum + (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0), 0)
+  );
+  const previewTax = $derived(previewSubtotal * (Number(form.taxRate) || 0));
+  const previewTotal = $derived(previewSubtotal + previewTax);
+
+  async function submit(e: SubmitEvent) {
+    e.preventDefault();
+    saving = true;
+    error = '';
+    try {
+      if (editingId === null) {
+        await invoiceApi.create(form);
+      } else {
+        await invoiceApi.update(editingId, form);
+      }
+      cancel();
+      await load();
+    } catch (e) {
+      error = e instanceof ApiError ? e.message : 'Gagal menyimpan';
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function confirmDelete() {
+    const inv = pendingDelete;
+    pendingDelete = null;
+    if (!inv) return;
+    error = '';
+    try {
+      await invoiceApi.remove(inv.id);
+      await load();
+    } catch (e) {
+      error = e instanceof ApiError ? e.message : 'Gagal menghapus';
+    }
+  }
+
+  async function setStatus(inv: Invoice, status: string) {
+    error = '';
+    try {
+      await invoiceApi.updateStatus(inv.id, status);
+      await load();
+    } catch (e) {
+      error = e instanceof ApiError ? e.message : 'Gagal mengubah status';
+    }
+  }
+
+  function money(n: number, currency: string): string {
+    const locale = currency === 'USD' ? 'en-US' : 'id-ID';
+    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(n || 0);
+  }
+
+  const statusLabels: Record<string, string> = {
+    draft: 'Draf',
+    sent: 'Terkirim',
+    paid: 'Dibayar',
+    void: 'Batal'
+  };
 </script>
 
 <svelte:head>
   <title>Invoice · fond</title>
 </svelte:head>
 
-<PageHeader title="Invoice" />
+<PageHeader title="Invoice">
+  <button class="primary" onclick={startCreate} disabled={clients.length === 0}>Buat invoice</button>
+</PageHeader>
 
-<div class="empty">
-  <p class="lead">Halaman invoice belum dibangun.</p>
-  <p class="muted">
-    Rencananya: buat invoice dari catatan waktu terpilih, multi-mata-uang
-    (IDR/USD, kurs dibekukan saat terbit), lalu ekspor PDF. Untuk sekarang belum
-    ada data yang bisa ditampilkan di sini.
-  </p>
+<ErrorBanner message={error} />
+
+{#if !loading && clients.length === 0}
+  <p class="hint">Buat klien dulu di halaman <a href="/freelance">Klien</a>.</p>
+{/if}
+
+<div class="crud">
+  <section>
+    {#if loading}
+      <p class="loading">Memuat…</p>
+    {:else}
+      <DataTable empty={invoices.length === 0} emptyText="Belum ada invoice.">
+        {#snippet head()}
+          <tr>
+            <th>Nomor</th>
+            <th>Klien</th>
+            <th>Status</th>
+            <th>Total</th>
+            <th></th>
+          </tr>
+        {/snippet}
+        {#snippet body()}
+          {#each invoices as inv (inv.id)}
+            <tr class:editing={editingId === inv.id}>
+              <td class="mono">{inv.number}</td>
+              <td>{inv.clientName}</td>
+              <td>{statusLabels[inv.status] ?? inv.status}</td>
+              <td>{money(inv.total, inv.currency)}</td>
+              <td class="table-actions">
+                <button onclick={() => startEdit(inv)}>Ubah</button>
+                {#if inv.status === 'draft'}
+                  <button onclick={() => setStatus(inv, 'sent')}>Kirim</button>
+                {:else if inv.status === 'sent'}
+                  <button onclick={() => setStatus(inv, 'paid')}>Tandai dibayar</button>
+                {/if}
+                <button class="danger" onclick={() => (pendingDelete = inv)}>Hapus</button>
+              </td>
+            </tr>
+          {/each}
+        {/snippet}
+      </DataTable>
+    {/if}
+  </section>
+
+  <aside class="panel">
+    <form onsubmit={submit}>
+      <h2>{editingId === null ? 'Invoice baru' : `Ubah ${invoices.find((i) => i.id === editingId)?.number ?? ''}`}</h2>
+
+      <FormField label="Klien">
+        <select bind:value={form.clientId} required>
+          <option value={null} disabled>Pilih klien…</option>
+          {#each clients as c (c.id)}
+            <option value={c.id}>{c.name}</option>
+          {/each}
+        </select>
+      </FormField>
+
+      <div class="row">
+        <FormField label="Mata uang">
+          <select bind:value={form.currency}>
+            <option value="IDR">IDR</option>
+            <option value="USD">USD</option>
+          </select>
+        </FormField>
+        <FormField label="Kurs ke IDR" hint={form.currency === 'IDR' ? '1' : 'wajib'}>
+          <input type="number" min="0" step="0.01" bind:value={form.exchangeRate} disabled={form.currency === 'IDR'} />
+        </FormField>
+      </div>
+
+      <div class="row">
+        <FormField label="Tanggal terbit">
+          <input type="date" bind:value={form.issuedAt} required />
+        </FormField>
+        <FormField label="Jatuh tempo" hint="hari">
+          <input type="number" min="0" step="1" bind:value={form.dueDays} required />
+        </FormField>
+      </div>
+
+      <fieldset>
+        <legend>Item</legend>
+        {#each form.items as item, i (i)}
+          <div class="item">
+            <input
+              class="item-desc"
+              placeholder="Deskripsi"
+              bind:value={item.description}
+              required
+              maxlength="500"
+            />
+            <input
+              class="item-qty"
+              type="number"
+              min="0"
+              step="0.01"
+              bind:value={item.quantity}
+              aria-label="Kuantitas"
+              required
+            />
+            <input
+              class="item-price"
+              type="number"
+              min="0"
+              step="100"
+              bind:value={item.unitPrice}
+              aria-label="Harga satuan"
+              required
+            />
+            <button
+              type="button"
+              class="remove"
+              onclick={() => removeItem(i)}
+              disabled={form.items.length <= 1}
+              aria-label="Hapus item"
+            >
+              ×
+            </button>
+          </div>
+        {/each}
+        <button type="button" class="add" onclick={addItem}>Tambah item</button>
+      </fieldset>
+
+      <FormField label="Pajak" hint="0 untuk non-PKP, mis. 0.11 untuk 11%">
+        <input type="number" min="0" max="1" step="0.01" bind:value={form.taxRate} />
+      </FormField>
+
+      <FormField label="Catatan">
+        <textarea bind:value={form.notes} rows="2"></textarea>
+      </FormField>
+
+      <div class="totals">
+        <div><span>Subtotal</span><span>{money(previewSubtotal, form.currency)}</span></div>
+        {#if (Number(form.taxRate) || 0) > 0}
+          <div><span>Pajak</span><span>{money(previewTax, form.currency)}</span></div>
+        {/if}
+        <div class="grand"><span>Total</span><span>{money(previewTotal, form.currency)}</span></div>
+      </div>
+
+      <div class="form-actions">
+        <button class="primary" type="submit" disabled={saving || clients.length === 0}>
+          {saving ? 'Menyimpan…' : 'Simpan'}
+        </button>
+        {#if editingId !== null}
+          <button type="button" onclick={cancel}>Batal</button>
+        {/if}
+      </div>
+    </form>
+  </aside>
 </div>
 
+<ConfirmDialog
+  open={pendingDelete !== null}
+  title="Hapus invoice"
+  message={`Hapus invoice ${pendingDelete?.number ?? ''}?`}
+  confirmLabel="Hapus"
+  onConfirm={confirmDelete}
+  onCancel={() => (pendingDelete = null)}
+/>
+
 <style>
-  .empty {
-    background: var(--surface);
-    border: 1px dashed var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-6);
-    max-width: 42rem;
-  }
-  .lead {
-    margin: 0 0 var(--space-2);
-    font-weight: 600;
-  }
-  .muted {
-    margin: 0;
+  .loading,
+  .hint {
     color: var(--text-muted);
+  }
+  .hint {
+    margin-bottom: var(--space-4);
+  }
+  .mono {
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-3);
+  }
+  fieldset {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: var(--space-3);
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  legend {
+    font-size: var(--fs-label);
+    color: var(--text-muted);
+    padding: 0 var(--space-1);
+  }
+  .item {
+    display: grid;
+    grid-template-columns: 1fr 4.5rem 6rem 2rem;
+    gap: var(--space-1);
+    align-items: center;
+  }
+  .remove {
+    min-height: 30px;
+    padding: 0;
+    font-size: 1.1rem;
+    line-height: 1;
+    color: var(--danger);
+  }
+  .add {
+    align-self: flex-start;
+    font-size: 0.82rem;
+    min-height: 30px;
+  }
+  .totals {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    border-top: 1px solid var(--line);
+    padding-top: var(--space-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .totals > div {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.9rem;
+  }
+  .totals .grand {
+    font-weight: 650;
+    font-size: 1rem;
+  }
+  @media (max-width: 720px) {
+    .item {
+      grid-template-columns: 1fr 1fr;
+      grid-template-areas: 'desc desc' 'qty price' 'hint remove';
+    }
+    .item-desc {
+      grid-area: desc;
+    }
+    .item-qty {
+      grid-area: qty;
+    }
+    .item-price {
+      grid-area: price;
+    }
+    .remove {
+      grid-area: remove;
+      justify-self: end;
+    }
   }
 </style>
