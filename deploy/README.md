@@ -34,13 +34,15 @@ push main → GitHub webhook → deploy/deploy-vps.sh (di VPS)
 2. **Deploy key**: key khusus untuk clone repo privat `fond` (jangan pakai key project lain).
 3. **Env**: `cp env/fond-api.env.example /srv/qouver/apps/fond/env/fond-api.env`,
    isi `DB_*` + `FOND_GIT_URL`, `chmod 600`.
-4. **DB**: buat **database baru** `fond` + role di `qouver-postgres`:
+4. **DB**: buat **database baru** `fond` + role `fond_app` di `qouver-postgres`
+   (superuser: `qouver`). Mengikuti pola `cbs_app`/`sds_app`/`majadu_app`:
    ```sql
-   CREATE ROLE fond LOGIN PASSWORD '...';
-   CREATE DATABASE fond OWNER fond;
+   CREATE ROLE fond_app LOGIN PASSWORD '<password-kuat>';
+   CREATE DATABASE fond OWNER fond_app;
    ```
    (Bukan schema baru di DB lain — mengikuti pola `bm`/`cbs`/`sds`/`skyward`.)
    Tabel dibuat otomatis oleh Flyway saat aplikasi start.
+   Lalu isi `DB_USER=fond_app` di `fond-api.env`.
 5. **Unit**: salin `fond-api.container` ke `~/.config/containers/systemd/`,
    `systemctl --user daemon-reload`.
 6. **Script**: salin `deploy-vps.sh` ke `/srv/qouver/apps/fond/scripts/`, `chmod +x`.
