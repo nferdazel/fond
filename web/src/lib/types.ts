@@ -165,3 +165,26 @@ export type ExpenseInput = {
   currency?: string;
   exchangeRate?: number | null;
 };
+
+export type ServiceHealth = {
+  name: string;
+  url: string;
+  up: boolean;
+  status: number;
+  millis: number;
+};
+
+export type HostMetrics = {
+  load1: number;
+  load5: number;
+  load15: number;
+  memTotalKb: number;
+  memAvailableKb: number;
+  diskTotalBytes: number;
+  diskFreeBytes: number;
+};
+
+export type ServerStatus = {
+  services: ServiceHealth[];
+  host: HostMetrics;
+};
