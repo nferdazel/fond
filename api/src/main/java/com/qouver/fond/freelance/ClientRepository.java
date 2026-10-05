@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
