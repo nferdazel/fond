@@ -9,6 +9,7 @@
   import { expenseApi } from '$lib/expenses';
   import { projectApi } from '$lib/projects';
   import { i18n, t } from '$lib/i18n.svelte';
+  import { toast } from '$lib/toast.svelte';
   import type { Expense, ExpenseInput, Project } from '$lib/types';
   import DataTable from '$components/DataTable.svelte';
   import FormField from '$components/FormField.svelte';
@@ -92,6 +93,7 @@
         await expenseApi.update(editingId, body);
       }
       cancel();
+      toast.show(t('common.created'));
       await load();
       onChanged?.();
     } catch (e) {
@@ -108,6 +110,7 @@
     error = '';
     try {
       await expenseApi.remove(e.id);
+      toast.show(t('common.deleted'));
       await load();
       onChanged?.();
     } catch (e2) {

@@ -3,6 +3,7 @@
   import { ApiError } from '$lib/api';
   import { clientApi } from '$lib/clients';
   import { t } from '$lib/i18n.svelte';
+  import { toast } from '$lib/toast.svelte';
   import type { Client, ClientInput } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
   import DataTable from '$components/DataTable.svelte';
@@ -72,6 +73,7 @@
         await clientApi.update(editingId, form);
       }
       cancel();
+      toast.show(t('common.created'));
       await load();
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
@@ -87,6 +89,7 @@
     error = '';
     try {
       await clientApi.remove(c.id);
+      toast.show(t('common.deleted'));
       await load();
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
@@ -98,7 +101,7 @@
   <title>{t('clients.title')} · fond</title>
 </svelte:head>
 
-<PageHeader title={t('clients.title')}>
+<PageHeader eyebrow={t('clients.eyebrow')} title={t('clients.title')}>
   <button class="primary" onclick={startCreate}>{t('clients.add')}</button>
 </PageHeader>
 

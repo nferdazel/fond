@@ -53,6 +53,7 @@ const en: Dict = {
   'common.deleted': 'Deleted',
 
   'clients.title': 'Clients',
+  'clients.eyebrow': 'Work',
   'clients.add': 'Add client',
   'clients.new': 'New client',
   'clients.edit': 'Edit client',
@@ -68,6 +69,7 @@ const en: Dict = {
   'clients.deleteMessage': 'Delete client "{name}"?',
 
   'projects.title': 'Projects',
+  'projects.eyebrow': 'Work',
   'projects.add': 'Add project',
   'projects.new': 'New project',
   'projects.edit': 'Edit project',
@@ -89,6 +91,7 @@ const en: Dict = {
   'status.done': 'Done',
 
   'time.title': 'Time log',
+  'time.eyebrow': 'Work',
   'time.add': 'Add entry',
   'time.new': 'New entry',
   'time.edit': 'Edit entry',
@@ -107,6 +110,7 @@ const en: Dict = {
   'time.invalidDuration': 'Duration must be greater than 0.',
 
   'invoices.title': 'Invoices',
+  'invoices.eyebrow': 'Billing',
   'invoices.tabInvoices': 'Invoices',
   'invoices.tabExpenses': 'Expenses',
   'invoices.add': 'New invoice',
@@ -176,6 +180,7 @@ const en: Dict = {
   'expenses.deleteMessage': 'Delete "{name}"?',
 
   'overview.title': 'Overview',
+  'overview.eyebrow': 'Workspace',
   'overview.clients': 'Clients',
   'overview.projects': 'Projects',
   'overview.timeEntries': 'Time entries',
@@ -267,6 +272,7 @@ const id: Dict = {
   'common.deleted': 'Terhapus',
 
   'clients.title': 'Klien',
+  'clients.eyebrow': 'Kerja',
   'clients.add': 'Tambah klien',
   'clients.new': 'Klien baru',
   'clients.edit': 'Ubah klien',
@@ -282,6 +288,7 @@ const id: Dict = {
   'clients.deleteMessage': 'Hapus klien "{name}"?',
 
   'projects.title': 'Project',
+  'projects.eyebrow': 'Kerja',
   'projects.add': 'Tambah project',
   'projects.new': 'Project baru',
   'projects.edit': 'Ubah project',
@@ -303,6 +310,7 @@ const id: Dict = {
   'status.done': 'Selesai',
 
   'time.title': 'Catatan Waktu',
+  'time.eyebrow': 'Kerja',
   'time.add': 'Tambah catatan',
   'time.new': 'Catatan baru',
   'time.edit': 'Ubah catatan',
@@ -321,6 +329,7 @@ const id: Dict = {
   'time.invalidDuration': 'Durasi harus lebih dari 0.',
 
   'invoices.title': 'Invoice',
+  'invoices.eyebrow': 'Tagihan',
   'invoices.tabInvoices': 'Invoice',
   'invoices.tabExpenses': 'Pengeluaran',
   'invoices.add': 'Buat invoice',
@@ -390,6 +399,7 @@ const id: Dict = {
   'expenses.deleteMessage': 'Hapus "{name}"?',
 
   'overview.title': 'Ringkasan',
+  'overview.eyebrow': 'Ruang kerja',
   'overview.clients': 'Klien',
   'overview.projects': 'Project',
   'overview.timeEntries': 'Catatan waktu',

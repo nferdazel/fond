@@ -4,6 +4,7 @@
   import { projectApi } from '$lib/projects';
   import { clientApi } from '$lib/clients';
   import { t } from '$lib/i18n.svelte';
+  import { toast } from '$lib/toast.svelte';
   import type { Client, Project, ProjectInput } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
   import DataTable from '$components/DataTable.svelte';
@@ -92,6 +93,7 @@
         await projectApi.update(editingId, body);
       }
       cancel();
+      toast.show(t('common.created'));
       await load();
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
@@ -107,6 +109,7 @@
     error = '';
     try {
       await projectApi.remove(p.id);
+      toast.show(t('common.deleted'));
       await load();
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
@@ -124,7 +127,7 @@
   <title>{t('projects.title')} · fond</title>
 </svelte:head>
 
-<PageHeader title={t('projects.title')}>
+<PageHeader eyebrow={t('projects.eyebrow')} title={t('projects.title')}>
   <button class="primary" onclick={startCreate} disabled={clients.length === 0}>{t('projects.add')}</button>
 </PageHeader>
 

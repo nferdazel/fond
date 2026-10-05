@@ -3,6 +3,7 @@
   import { ApiError } from '$lib/api';
   import { timeEntryApi } from '$lib/timeEntries';
   import { t } from '$lib/i18n.svelte';
+  import { toast } from '$lib/toast.svelte';
   import { projectApi } from '$lib/projects';
   import type { Project, TimeEntry, TimeEntryInput } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
@@ -92,6 +93,7 @@
         await timeEntryApi.update(editingId, body);
       }
       cancel();
+      toast.show(t('common.created'));
       await load();
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
@@ -107,6 +109,7 @@
     error = '';
     try {
       await timeEntryApi.remove(entry.id);
+      toast.show(t('common.deleted'));
       await load();
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
@@ -134,7 +137,7 @@
   <title>{t('time.title')} · fond</title>
 </svelte:head>
 
-<PageHeader title={t('time.title')}>
+<PageHeader eyebrow={t('time.eyebrow')} title={t('time.title')}>
   <button class="primary" onclick={startCreate} disabled={projects.length === 0}>{t('time.add')}</button>
 </PageHeader>
 

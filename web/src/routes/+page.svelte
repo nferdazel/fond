@@ -83,7 +83,7 @@
   <title>{t('overview.title')} · fond</title>
 </svelte:head>
 
-<PageHeader title={t('overview.title')} />
+<PageHeader eyebrow={t('overview.eyebrow')} title={t('overview.title')} />
 
 <ErrorBanner message={error} />
 
