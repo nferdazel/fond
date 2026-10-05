@@ -35,7 +35,7 @@ dependencies {
     jooqGenerator("org.jooq:jooq-meta:$jooqVersion")
     jooqGenerator("org.jooq:jooq-codegen:$jooqVersion")
     jooqGenerator("org.jooq:jooq-meta-extensions:$jooqVersion")
-    jooqGenerator("org.postgresql:postgresql:42.7.4")
+    jooqGenerator("org.postgresql:postgresql:42.7.13")
 
     // --- Security ---
     // Untuk Fase 1: session/DB-backed auth ditambahkan saat modul auth dikerjakan.
