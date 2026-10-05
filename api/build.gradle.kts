@@ -2,7 +2,7 @@ plugins {
     java
     id("io.quarkus") version "3.15.1"
     // jOOQ codegen: men-generate kelas dari skema SQL (tanpa DB hidup).
-    id("nu.studer.jooq") version "9.0"
+    id("nu.studer.jooq") version "10.2.1"
 }
 
 group = "com.qouver"
