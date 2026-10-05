@@ -1,150 +1,153 @@
-# DESIGN.md — fond
+# DESIGN.md — fond (v2: Editorial-Industrial Instrument)
 
 > Arah desain untuk `fond`, panel kerja internal.
-> **Siapa penulis:** arah ini ditulis oleh agen (bukan pemilik produk) dengan brief
-> faktual tentang produk. Peringatan jujur: arah buatan agen cenderung ke selera
-> default AI. Karena itu arah ini **dipatok pada fakta produk** (alat kerja solo,
-> padat data, dipakai harian), bukan pada tren landing page. Bila pemilik ingin
-> arah yang lebih personal, ia yang menggantinya.
+> **Arah:** ditulis agen berbasis fakta produk (alat kerja solo, padat data, dipakai
+> harian, mobile). Bukan berasal dari selera halaman tren.
+> **Pemilik arah:** pemilik produk boleh mengganti kapan pun.
 
-Dial: **ENERGY 2 / RHYTHM 2 / MOTION 2**
+Dial: **ENERGY 3 / RHYTHM 3 / MOTION 3**
 
-Design Read: *Panel kerja internal untuk satu pemilik produk (freelance + operasi
-server), gaya utilitarian hidup bergaya Linear/GitHub, dial ENERGY 2 / RHYTHM 2 /
-MOTION 2.*
+Design Read: *Panel kerja internal untuk satu pemilik (freelance + operasi server),
+gaya **editorial-industrial instrument** (tipografi-led, grid disiplin, satu aksen
+berkarakter, data hidup sebagai hero), dial ENERGY 3 / RHYTHM 3 / MOTION 3.*
 
-> **Revisi 2026-10-05:** MOTION dinaikkan 1 -> 2, ENERGY 1 -> 2. Animasi
-> **bermakna** ditambahkan (bukan dekorasi): peta alur kerja hidup di Ringkasan,
-> counter/bar yang tumbuh, server dashboard yang berdenyut. Semua tetap menghormati
-> `prefers-reduced-motion`. Alasan tertulis di §7.
+> **Revisi v2 (2026-10-05):** arah naik kelas dari utilitarian-tenang ke
+> editorial-industrial. Alasan: pemilik ingin "keren, unik, timeless, tidak AI-ish".
+> Yang timeless = tipografi, grid, aksen tunggal, gerak bermakna. Yang tidak timeless
+> (isometric 3D, gradient mesh, glass, glow neon) ditolak sebagai identitas.
 
 ---
 
-## 1. Identitas
+## 1. Prinsip (mengikat)
 
-- **Produk:** `fond` — panel internal: klien, project, catatan waktu, invoice, blog, server.
-- **Audiens:** satu pengguna (pemilik), dipakai harian, sering dari HP.
-- **Sifat:** alat kerja, bukan showcase. Prioritas: **kepadatan informasi yang jelas**,
-  kecepatan, konsistensi. Bukan hiburan visual.
-- **Karakter:** tenang, rapi, percaya diri, utilitarian. Sedikit "hangat" agar tidak
-  dingin (bukan korporat steril).
-- **Bukan:** landing page. Tidak ada hero, pricing, testimonial, atau CTA marketing.
+1. **Tipografi memimpin.** Karakter `fond` datang dari huruf dan skala, bukan warna
+   atau efek. Kalau logo ditukar dan rasanya masih sama, arah ini gagal (R-20).
+2. **Satu aksen, disiplin.** Terakota dipakai tegas tapi hemat: arah alur, angka
+   kunci, penanda aktif. Bukan di semua tombol/ikon/garis.
+3. **Data hidup adalah hero.** Peta alur & monitoring server adalah momen "keren",
+   karena **data yang bergerak** memang bermakna, bukan dekorasi.
+4. **Ruang sebagai struktur.** Whitespace memisahkan dan menyusun irama, bukan sisa.
+5. **Efek melayani data.** Setiap efek (garis bergerak, grain, glow) harus menjawab
+   "apa yang disampaikan?". Tanpa jawaban, efek itu slop.
+6. **Timeless > tren.** Tidak ada isometric 3D, gradient mesh, glassmorphism, glow
+   neon, bento grid sebagai identitas.
 
-## 2. Palet (maksimal 2 core + 1 aksen)
+## 2. Identitas: "instrumen presisi"
 
-**Aksen diambil dari identitas Qouver** (`qouver_web/web/styles.css`, "Workshop
-Broadsheet"): terakota `#b23a1a`. Ini aksen brand yang sudah ada, bukan pilihan
-baru, dan kontrasnya terverifikasi.
+`fond` terasa seperti **panel kontrol instrumen**: presisi, tenang, informatif, tapi
+punya karakter. Rujukan rasa: panel mesin Swiss, jurnal editorial, instrumen audio
+profesional. Bukan SaaS marketing, bukan dashboard Dribbble.
+
+**Motif (berulang):**
+- Garis aksen tipis yang menandai arah (alur, header aktif, pemisah penting).
+- Angka kunci besar, label kecil di atasnya (kontras tipografi).
+- Sudut tegas, radius kecil, tanpa bayangan lembut.
+- Peta alur bergaris dengan paket bergerak: "aliran" jadi tanda visual `fond`.
+
+## 3. Palet (2 core + 1 aksen)
+
+Aksen **terakota** dari identitas Qouver (`#b23a1a`). Terverifikasi kontras.
 
 | Peran | Light | Dark | Alasan |
 |---|---|---|---|
-| Latar kanvas | `#f3f1ec` | `#16181c` | Kertas hangat (selaras paper `#edeae3` qouver), lembut untuk kerja lama |
-| Permukaan | `#ffffff` | `#1e2126` | Pemisah dari kanvas dengan makna elevasi |
-| Teks utama | `#141311` | `#eceae4` | Tinta (sama dengan `--ink` qouver), kontras tinggi |
-| Teks sekunder | `#5f5c55` | `#a8a49b` | Metadata/label, tetap >= 4.5:1 |
-| Garis | `#d9d4c8` | `#2c3036` | Batas halus (keluarga `--rule` qouver) |
-| **Aksen** | `#b23a1a` | `#e4683f` | **Terakota Qouver.** Putih di atasnya 5.98:1 (lolos AA) |
-| Bahaya | `#b3261e` | `#f2837c` | Hapus/peringatan saja |
+| Kanvas | `#f4f1ea` | `#141311` | Kertas hangat (keluarga paper Qouver), nyaman lama |
+| Permukaan | `#fffdf8` | `#1c1a17` | Panel naik dari kanvas |
+| Permukaan-2 | `#ece8df` | `#242119` | Baris/zebra, kontrol |
+| Teks | `#141311` | `#f4f1ea` | Tinta (sama `--ink` Qouver) |
+| Teks muted | `#5f5c55` | `#a8a29a` | Label; >= 4.5:1 |
+| Garis | `#d8d2c4` | `#2e2b26` | Struktur, bukan dekorasi |
+| **Aksen** | `#b23a1a` | `#e4683f` | **Terakota.** Arah, angka kunci, aktif |
+| Bahaya | `#a5271f` | `#f0827a` | Hapus/peringatan saja |
 
-**Aturan:** aksen hanya di aksi utama, fokus, dan satu penanda aktif. Tidak untuk
-semua tombol/ikon/garis (R-29). Tidak ada gradien (R-01).
-Catatan: `--signal #e24e1b` qouver hanya 3.93:1 dengan teks putih, jadi **tidak**
-dipakai untuk tombol; terakota `#b23a1a` yang dipakai.
+Aturan: aksen di arah alur, angka kunci, header/tab aktif. Tidak di semua tombol
+(R-29). Tidak ada gradien sebagai identitas (R-01).
 
-## 3. Tipografi
+## 4. Tipografi (karakter utama)
 
-- **Satu keluarga sans** untuk semuanya, alasan: panel padat data, butuh keseragaman
-  dan angka yang rapi.
-- **Pilihan:** `system-ui` stack (San Francisco / Segoe UI / Roboto / Noto). Alasan:
-  (1) nol biaya webfont, penting untuk VPS kecil dan aplikasi internal; (2) terasa
-  native di tiap OS; (3) tidak terikat tren font berumur pendek.
-- **Catatan keseragaman brand:** situs publik `qouver_web` memakai **Archivo**
-  (sans) + **Fraunces** (serif display). `fond` belum mengadopsinya agar tetap
-  tanpa webfont. Bila ingin identitas penuh, `--font-sans` tinggal diarahkan ke
-  Archivo (file `archivo-var.woff2` sudah ada di repo `qouver_web`).
-- **Mono** hanya untuk angka teknis (port, id, log) dengan rasio proporsional,
-  bukan heading besar bergaya terminal (R-06).
-- **Skala tipe (fluid, `clamp`):** body 0.9–1rem, label 0.8rem, judul halaman
-  1.25–1.5rem. Tidak ada heading raksasa; ini alat kerja, bukan poster.
-- **Uppercase** hanya untuk label tabel kecil dengan tracking normal (bukan
-  "HOW IT WORKS" berjauhan).
+- **Display/UI:** **Archivo** (grotesk industrial) + **Archivo Expanded** untuk
+  judul bila tersedia. Alasan: grotesk industrial cocok "instrumen", dan menyatu
+  dengan brand Qouver tanpa harus identik. Fallback: system-ui.
+- **Mono:** untuk angka teknis (id, port, log, metrik) agar presisi terbaca.
+- **Skala dramatis (kontras):** label `0.72rem` uppercase tracking kecil; body
+  `0.95rem`; judul halaman `clamp(1.6rem, 1.2rem + 2vw, 2.4rem)`; **angka hero**
+  besar (`2.4rem`) dengan `font-variant-numeric: tabular`.
+- **Aturan:** judul besar, label kecil; tidak ada heading sedang "aman".
+- Tidak pakai monospace untuk heading (R-06). Uppercase hanya label pendek.
 
-## 4. Bentuk & elevasi
+## 5. Bentuk, garis, efek visual
 
-- **Radius:** satu set kecil, dipakai bertingkat (R-11). Input/tombol `6px`,
-  kartu/panel `10px`. Bukan pill di segala hal.
-- **Elevasi:** permukaan datar sebagai default. Bayangan hanya untuk elemen yang
-  benar-benar terangkat (dialog, menu). Alasan elevasi ditulis saat dipakai (R-12).
-- **Garis** `1px` sebagai pemisah struktural (tabel, header), bukan dekorasi.
-- **Glow/glass:** tidak dipakai. Alasan: tidak melayani hierarki apa pun di panel
-  padat; menambah noise (R-10, R-13).
+- **Radius:** tegas. Kontrol `4px`, panel `8px`. Bukan pill (R-11).
+- **Garis:** `1px` sebagai struktur (grid, tabel, tab). Garis **aksen 2px** menandai
+  arah/aktif.
+- **Elevasi:** hampir tanpa bayangan. Dialog pakai bayangan tegas (bukan lembut).
+- **Efek visual yang DIIZINKAN (melayani data):**
+  - **Garis alur bergerak** pada peta alur (menandai arah & aktivitas).
+  - **Glow aksen** hanya pada elemen yang menandai state hidup nyata (titik server
+    hidup, node alur). Maksimal 1-2 elemen per layar (R-13).
+  - **Grain halus** pada kanvas (tekstur kertas) bila tidak mengganggu keterbacaan.
+    Alasan: tekstur memberi rasa material, membedakan dari "kartu AI yang bersih".
+- **Dilarang:** gradient mesh, glassmorphism, glow di banyak elemen, isometric 3D,
+  kartu seragam berwarna-warni.
 
-## 5. Tata letak (utamakan reflow, bukan mengecil)
+## 6. Tata letak (reflow, RHYTHM 3)
 
-- **Mobile-first**, tiga state bukan dua (R-03, layoutmobile):
-  - **< 720px:** satu kolom. Form jadi **sheet/panel bawah** atau di atas daftar,
-    daftar penuh lebar. Nav utama jadi **bottom bar**.
-  - **720–1080px:** dua kolom (daftar + form) bila muat.
-  - **> 1080px:** konten maksimum `72rem`, tetap dua kolom dengan gutter lega.
-- **Navigasi:** di mobile, **bottom nav** (ikon + label) untuk tujuan utama; bukan
-  hamburger kosong (R-24; nav punya tujuan nyata). Semua entri nav menuju halaman
-  yang benar-benar ada.
-- **Padding skala mobile** (lebih kecil dari desktop), bukan desktop di HP.
-- **Target sentuh ≥ 44×44px** dengan jarak (R-03).
-- **Tabel padat** di mobile: prioritaskan kolom keputusan; sisanya bisa jadi
-  baris kedua atau disembunyikan dengan makna. Tidak boleh overflow horizontal.
+- **Mobile-first, tiga state:** `<720px` satu kolom, form jadi **sheet bawah**;
+  `720-1080px` dua kolom; `>1080px` maksimum `78rem`.
+- **RHYTHM 3:** komposisi berbeda antar halaman/section, bukan seragam:
+  - Ringkasan: pita metrik lebar + **peta alur besar sebagai hero**.
+  - Invoice: tab + tabel padat + panel.
+  - Server: **monitoring bergaya instrumen** (gauge/bar hidup) + log.
+- **Nav:** mobile = **bottom nav** (bukan hamburger kosong); desktop = baris atas
+  dengan garis aksen pada item aktif. Nav mencerminkan halaman yang ada (R-24).
+- **Target sentuh >= 44px**, jarak antar kontrol (R-03).
 
-## 6. Komponen inti
+## 7. Gerak (MOTION 3) & real-time
 
-- **DataTable:** `head` + `body` snippet; empty state jujur ("Belum ada klien." +
-  aksi), bukan "No data".
-- **FormField:** label + kontrol + pesan error inline.
-- **Button:** primer (aksen), sekunder (garis), bahaya (merah). Aksen hanya di primer.
-- **Banner error:** latar merah lembut, ikon teks, aksi bila relevan.
-- **Dialog:** overlay + panel, tutup dengan Escape, fokus terjebak (R-32).
-- **State wajib tiap layar data:** loading (teks "Memuat…", bukan skeleton palsu),
-  empty (jelaskan + aksi), error (sebab + langkah) (R-27).
+Animasi **bermakna**, dengan alasan:
 
-## 7. Gerak (motion)
+- **Peta alur hidup** (Ringkasan & Server): paket/garis bergerak dari Klien →
+  Project → Waktu → Ditagih → Lunas. Kepadatan = data nyata.
+- **Server real-time via SSE**: metrik host (load/memori/disk) dan status layanan
+  didorong server → klien. Visual:
+  - **Denyut nadi load** (garis bergerak mengikuti load nyata).
+  - **Meter memori/disk** terisi real-time.
+  - **Node layanan** berdenyut saat hidup, redup saat mati.
+- **Counter & meter** tumbuh saat data masuk.
+- **Aturan:** semua hormati `prefers-reduced-motion` (dinonaktifkan, data tetap
+  terbaca). Tidak ada loop yang tak menandai state nyata. Tidak ada parallax.
 
-MOTION 2: transisi state (≤150ms), **plus animasi bermakna** yang menjawab
-pertanyaan nyata, bukan hiasan:
+## 8. Komponen
 
-- **Peta Alur Kerja (Ringkasan)**: paket kecil mengalir melewati tahap
-  `Klien -> Project -> Waktu -> Invoice -> Dibayar`. Jumlah paket per tahap =
-  jumlah data nyata. Alasan: `fond` memang punya alur itu; melihat "di mana
-  pekerjaan mandek" adalah pertanyaan nyata.
-- **Counter & bar (Keuangan)**: angka menghitung naik, batang tumbuh saat dimuat.
-  Alasan: memberi sinyal arah/ukuran tanpa membaca tabel.
-- **Server (live)**: kartu layanan menandai status, refresh otomatis. Alasan:
-  status server memang berubah; yang penting terlihat seketika.
+- **PageHeader**: judul besar + label kecil + slot aksi.
+- **StatPita**: pita metrik — angka hero (aksen) + label kecil; hierarki jelas.
+- **DataTable**: header uppercase kecil, garis struktur; zebra halus; scoped untuk a11y.
+- **FormField**: label kecil + kontrol + hint.
+- **Sheet** (mobile) / **Panel** (desktop): form.
+- **Modal**: focus trap, Escape, `role=dialog`.
+- **Toast**: umpan balik aksi (simpan/hapus), `aria-live`.
+- **FlowMap**: peta alur hidup (SVG).
+- **LiveServer**: meter & metrik real-time (SSE).
+- **State wajib:** loading, empty (sebut aksi berikut), error (sebab + langkah).
 
-**Aturan:** tidak ada loop tanpa henti yang mengganggu; denyut hanya pada elemen
-yang menandai state nyata. **Wajib** menghormati `prefers-reduced-motion: reduce`
-(animasi dimatikan, data tetap terbaca). Tidak ada parallax, tidak ada gerak di
-latar belakang konten. Setiap animasi punya alasan satu baris di atas (R-19).
+## 9. Bahasa & i18n
 
-## 8. Bahasa & penulisan
+- **Bahasa utama: English** (default). Tersedia Indonesia.
+- Katalog `en`/`id`; fungsi `t(key, params)`; pilihan disimpan; deteksi locale.
+- **Semua string UI lewat katalog** (tidak ada teks keras).
+- Nada: ringkas, presisi, tanpa buzzword (R-16). Tanpa em dash (R-02), tanpa emoji.
+- Angka/tanggal: ikut locale aktif (format `id-ID` atau `en-US`).
 
-- Bahasa Indonesia, ringkas, tanpa buzzword ("seamless", "AI powered") (R-16).
-- Label aksi spesifik: "Simpan", "Hapus", "Tambah klien" (bukan "Submit"/"Get Started") (R-15).
-- Tanpa em dash (—) (R-02). Tanpa emoji di UI (antislop-ui).
-- Angka/format: `id-ID` (1.000.000), tanggal `dd MMM yyyy`.
+## 10. A11y (mengikat)
 
-## 9. Identitas (motif)
+- Kontras >= AA di kedua tema; fokus terlihat; `prefers-reduced-motion` dihormati.
+- Fokus **terkunci** di dialog; `aria-live` untuk aksi & status live.
+- Tabel: `<caption>`/`scope`; landmark (`nav`,`main`); skip-link.
+- Tab: `role=tablist/tab/tabpanel` + navigasi panah.
 
-Motif `fond`: **kepadatan yang tenang**. Ciri berulang:
-- Header halaman ringkas (judul + satu aksi), tidak ada subtitle dekoratif.
-- Data ditampilkan dengan label kecil di atas, nilai besar di bawah (bukan kartu
-  berwarna-warni).
-- Garis struktural tipis, bukan bayangan.
-- Wordmark teks `fond` huruf kecil (tanpa logo karangan, R-23).
+## 11. Yang dihindari
 
-## 10. Yang dihindari (khusus fond)
-
-- Gradien biru-ungu, glow, glass, grid latar (R-01, R-07, R-10, R-13).
-- Em dash dan emoji (R-02).
-- Halaman yang hanya mengecil di HP, atau tabel overflow horizontal (R-03).
-- Ikon sparkle/star/lightning sebagai hiasan fitur (R-04).
-- Angka statistik karangan di dashboard (R-17).
-- Kloning produk populer; `fond` harus tetap terasa milik sendiri (R-30).
+- Isometric 3D, gradient mesh, glassmorphism, glow neon, bento grid (tidak timeless).
+- Em dash, emoji, buzzword.
+- Efek tanpa makna; animasi loop yang mengganggu.
+- Kartu seragam berwarna-warni; ikon sparkle/lightning.
+- Kloning produk populer (Linear/Vercel/Stripe) sebagai identitas (R-30).

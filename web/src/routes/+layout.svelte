@@ -5,16 +5,16 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { onMount } from 'svelte';
+  import Toast from '$components/Toast.svelte';
 
   let { children } = $props();
 
   const nav = [
-    { href: '/', label: 'Ringkasan', short: 'Ringkasan' },
-    { href: '/freelance', label: 'Klien', short: 'Klien' },
-    { href: '/project', label: 'Project', short: 'Project' },
-    { href: '/waktu', label: 'Waktu', short: 'Waktu' },
-    { href: '/invoice', label: 'Invoice', short: 'Invoice' },
-    { href: '/cms', label: 'Blog', short: 'Blog', soon: true },
+    { href: '/', label: 'Overview', short: 'Overview' },
+    { href: '/freelance', label: 'Clients', short: 'Clients' },
+    { href: '/project', label: 'Projects', short: 'Projects' },
+    { href: '/waktu', label: 'Time', short: 'Time' },
+    { href: '/invoice', label: 'Invoices', short: 'Invoices' },
     { href: '/server', label: 'Server', short: 'Server' }
   ];
 
@@ -30,11 +30,8 @@
     const path = $page.url.pathname;
     if (!auth.ready) return;
     const onLogin = path === '/login';
-    if (!auth.user && !onLogin) {
-      goto('/login');
-    } else if (auth.user && onLogin) {
-      goto('/');
-    }
+    if (!auth.user && !onLogin) goto('/login');
+    else if (auth.user && onLogin) goto('/');
   });
 
   async function logout() {
@@ -47,21 +44,24 @@
   }
 </script>
 
+<a class="skip-link" href="#konten">Lompat ke konten</a>
+
 {#if !auth.ready}
-  <div class="boot">Memuat…</div>
+  <div class="boot eyebrow">Memuat…</div>
 {:else if isLoginPage && !auth.user}
   <main class="guest">
     {@render children()}
   </main>
+  <Toast />
 {:else if auth.user}
   <div class="shell">
     <header class="topbar">
       <div class="bar-inner">
-        <span class="wordmark">fond</span>
+        <a class="wordmark" href="/">fond</a>
         <nav class="desktop-nav" aria-label="Navigasi utama">
           {#each nav as item (item.href)}
             <a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>
-              {item.label}{#if item.soon}<span class="soon">segera</span>{/if}
+              {item.label}
             </a>
           {/each}
         </nav>
@@ -80,24 +80,24 @@
       </div>
     </header>
 
-    <main class="content">
+    <main id="konten" class="content" tabindex="-1">
       {@render children()}
     </main>
 
     <nav class="bottom-nav" aria-label="Navigasi utama (mobile)">
       {#each nav as item (item.href)}
         <a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>
-          {item.short}{#if item.soon}<span class="soon">segera</span>{/if}
+          {item.short}
         </a>
       {/each}
     </nav>
   </div>
+  <Toast />
 {/if}
 
 <style>
   .boot {
     padding: var(--space-6);
-    color: var(--text-muted);
   }
   .guest {
     max-width: 26rem;
@@ -117,7 +117,7 @@
     border-bottom: 1px solid var(--line);
   }
   .bar-inner {
-    max-width: 72rem;
+    max-width: 78rem;
     margin: 0 auto;
     padding: var(--space-3) var(--space-4);
     display: flex;
@@ -125,9 +125,11 @@
     gap: var(--space-5);
   }
   .wordmark {
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    font-size: 1.15rem;
     color: var(--text);
+    text-decoration: none;
   }
   .desktop-nav {
     display: flex;
@@ -137,9 +139,10 @@
   .desktop-nav a {
     color: var(--text-muted);
     text-decoration: none;
-    padding: 0.2rem 0;
+    padding: 0.25rem 0;
     border-bottom: 2px solid transparent;
     transition: color var(--motion);
+    font-weight: 500;
   }
   .desktop-nav a:hover {
     color: var(--text);
@@ -147,15 +150,6 @@
   .desktop-nav a[aria-current='page'] {
     color: var(--text);
     border-bottom-color: var(--accent);
-  }
-  .soon {
-    margin-left: 0.3rem;
-    font-size: 0.62rem;
-    color: var(--text-muted);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: 0 0.25rem;
-    vertical-align: middle;
   }
   .bar-end {
     display: flex;
@@ -174,9 +168,12 @@
   }
 
   .content {
-    max-width: 72rem;
+    max-width: 78rem;
     margin: 0 auto;
     padding: var(--space-5) var(--space-4);
+  }
+  .content:focus {
+    outline: none;
   }
 
   .bottom-nav {
@@ -187,15 +184,11 @@
     .desktop-nav {
       display: none;
     }
-    .bar-inner {
-      gap: var(--space-3);
-    }
     .user {
       display: none;
     }
     .content {
       padding: var(--space-4) var(--space-3);
-      /* ruang untuk bottom nav (R-03: nav tak menutup konten) */
       padding-bottom: calc(64px + env(safe-area-inset-bottom) + var(--space-4));
     }
     .bottom-nav {
@@ -210,16 +203,17 @@
     }
     .bottom-nav a {
       flex: 1 0 auto;
-      min-width: 4.5rem;
-      padding: 0.5rem 0.4rem;
+      min-width: 4rem;
+      padding: 0.5rem 0.35rem;
       text-align: center;
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       color: var(--text-muted);
       text-decoration: none;
+      font-weight: 500;
     }
     .bottom-nav a[aria-current='page'] {
       color: var(--accent);
-      font-weight: 600;
+      box-shadow: inset 0 2px 0 var(--accent);
     }
   }
 </style>

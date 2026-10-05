@@ -1,58 +1,68 @@
-/* fond: design tokens dan dasar. Lihat DESIGN.md untuk alasan tiap keputusan. */
+/* fond: design tokens v2 (editorial-industrial). Lihat DESIGN.md. */
+
+/* Archivo (variable) dari brand Qouver. Self-hosted, tanpa CDN. */
+@font-face {
+  font-family: 'Archivo';
+  src: url('/archivo-var.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 :root {
-  /* Palet: light. Aksen terakota diambil dari identitas Qouver (#b23a1a). */
-  --canvas: #f3f1ec;
-  --surface: #ffffff;
-  --surface-2: #f1efe9;
+  /* Palet: light */
+  --canvas: #f4f1ea;
+  --surface: #fffdf8;
+  --surface-2: #ece8df;
   --text: #141311;
   --text-muted: #5f5c55;
-  --line: #d9d4c8;
+  --line: #d8d2c4;
   --accent: #b23a1a;
-  --accent-contrast: #ffffff;
-  --accent-soft: #f6e5df;
-  --danger: #b3261e;
-  --danger-soft: #fdecea;
+  --accent-contrast: #fffdf8;
+  --accent-soft: #f3e2da;
+  --danger: #a5271f;
+  --danger-soft: #f7e2df;
   --focus: #b23a1a;
 
   /* Bentuk */
-  --radius-sm: 6px;
-  --radius-md: 10px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
 
-  /* Jarak (skala) */
+  /* Jarak */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
   --space-5: 1.5rem;
   --space-6: 2rem;
+  --space-7: 3rem;
 
   /* Tipe */
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans",
-    "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
-  --fs-label: 0.8rem;
-  --fs-body: 0.925rem;
-  --fs-title: clamp(1.2rem, 1rem + 1vw, 1.45rem);
+  --font-sans: 'Archivo', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+  --fs-label: 0.72rem;
+  --fs-body: 0.95rem;
+  --fs-title: clamp(1.6rem, 1.2rem + 2vw, 2.4rem);
+  --fs-hero: clamp(1.8rem, 1.4rem + 2vw, 2.6rem);
 
-  /* Gerak (MOTION 1) */
+  /* Gerak */
   --motion: 140ms ease;
 
   color-scheme: light;
 }
 
 [data-theme='dark'] {
-  --canvas: #16181c;
-  --surface: #1e2126;
-  --surface-2: #24282e;
-  --text: #eceae4;
-  --text-muted: #a8a49b;
-  --line: #2c3036;
+  --canvas: #141311;
+  --surface: #1c1a17;
+  --surface-2: #242119;
+  --text: #f4f1ea;
+  --text-muted: #a8a29a;
+  --line: #2e2b26;
   --accent: #e4683f;
-  --accent-contrast: #1c0f0a;
+  --accent-contrast: #1a0f0a;
   --accent-soft: #2a1d16;
-  --danger: #f2837c;
-  --danger-soft: #2a1c1b;
+  --danger: #f0827a;
+  --danger-soft: #2a1a18;
   --focus: #e4683f;
 
   color-scheme: dark;
@@ -73,28 +83,61 @@ body {
   font-size: var(--fs-body);
   line-height: 1.5;
   color: var(--text);
-  background: var(--canvas);
+  background-color: var(--canvas);
+  /* Grain halus (tekstur kertas): membedakan dari "kartu AI bersih". */
+  background-image: radial-gradient(rgba(0, 0, 0, 0.028) 1px, transparent 0);
+  background-size: 4px 4px;
   -webkit-font-smoothing: antialiased;
+  font-synthesis-weight: none;
+}
+
+[data-theme='dark'] body {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 0);
 }
 
 h1,
 h2,
 h3 {
   margin: 0;
-  line-height: 1.25;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Label kecil, uppercase, tracking (kontras tipe). */
+.eyebrow {
+  font-size: var(--fs-label);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  font-weight: 600;
 }
 
 a {
   color: var(--accent);
 }
 
-/* Fokus terlihat, konsisten (R-32). */
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
+}
+
+/* Skip link (a11y). */
+.skip-link {
+  position: absolute;
+  left: var(--space-3);
+  top: -3rem;
+  z-index: 100;
+  background: var(--surface);
+  color: var(--text);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  transition: top var(--motion);
+}
+.skip-link:focus {
+  top: var(--space-3);
 }
 
 /* Kontrol dasar */
@@ -126,7 +169,6 @@ textarea:focus {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-/* Tombol: varian jelas. Aksen hanya untuk primer (R-29). */
 button {
   display: inline-flex;
   align-items: center;
@@ -153,9 +195,8 @@ button.primary {
   color: var(--accent-contrast);
   border-color: var(--accent);
 }
-
 button.primary:hover {
-  filter: brightness(1.05);
+  filter: brightness(1.06);
 }
 
 button.danger {
@@ -163,7 +204,6 @@ button.danger {
   border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
   background: var(--surface);
 }
-
 button.danger:hover {
   background: var(--danger-soft);
 }
@@ -173,7 +213,6 @@ button:disabled {
   cursor: default;
 }
 
-/* Target sentuh di layar kecil (R-03). */
 @media (pointer: coarse) {
   button,
   input:not([type='checkbox']):not([type='radio']),
@@ -191,10 +230,29 @@ button:disabled {
   white-space: nowrap;
 }
 
-/* ── Pola halaman CRUD (dipakai beberapa halaman) ── */
+/* Tautan bergaya tombol */
+a.btn-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.82rem;
+  color: var(--text);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  transition: background var(--motion);
+}
+a.btn-link:hover {
+  background: var(--surface-2);
+}
+
+/* Pola halaman CRUD */
 .crud {
   display: grid;
-  grid-template-columns: 1fr 20rem;
+  grid-template-columns: 1fr 21rem;
   gap: var(--space-5);
   align-items: start;
 }
@@ -232,8 +290,6 @@ button:disabled {
 }
 .table-actions button {
   margin-left: var(--space-1);
-}
-.table-actions button {
   min-height: 30px;
   padding: 0.2rem 0.5rem;
   font-size: 0.82rem;
@@ -243,21 +299,29 @@ tr.editing td {
   background: var(--accent-soft);
 }
 
-/* Tautan bergaya tombol (mis. unduh PDF). */
-a.btn-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 30px;
-  padding: 0.2rem 0.5rem;
-  font-size: 0.82rem;
-  color: var(--text);
-  text-decoration: none;
+/* Pita metrik (stat) */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
+  overflow: hidden;
   background: var(--surface);
-  transition: background var(--motion);
 }
-a.btn-link:hover {
-  background: var(--surface-2);
+.stat-grid > div {
+  padding: var(--space-4);
+  border-right: 1px solid var(--line);
+}
+.stat-grid > div:last-child {
+  border-right: none;
+}
+@media (max-width: 720px) {
+  .stat-grid > div {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .stat-grid > div:last-child {
+    border-bottom: none;
+  }
 }

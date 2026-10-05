@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  /** Modal generik: overlay + panel, tutup dengan Escape. */
+  /** Modal generik: overlay + panel, Escape, focus trap, kembalikan fokus. */
   let {
     open = false,
     title = '',
@@ -10,13 +10,44 @@
   }: { open?: boolean; title?: string; onClose: () => void; children: Snippet } = $props();
 
   let panelEl: HTMLDivElement | undefined = $state();
+  let lastFocused: HTMLElement | null = null;
+
+  const FOCUSABLE =
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
   function onKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') onClose();
+    if (e.key === 'Escape') {
+      onClose();
+      return;
+    }
+    if (e.key === 'Tab' && panelEl) {
+      const items = Array.from(panelEl.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+        (el) => el.offsetParent !== null
+      );
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
   }
 
   $effect(() => {
-    if (open && panelEl) panelEl.focus();
+    if (open) {
+      lastFocused = document.activeElement as HTMLElement;
+      if (panelEl) {
+        const items = panelEl.querySelectorAll<HTMLElement>(FOCUSABLE);
+        (items[0] ?? panelEl).focus();
+      }
+    } else if (lastFocused) {
+      lastFocused.focus();
+      lastFocused = null;
+    }
   });
 </script>
 
@@ -44,7 +75,7 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    background: color-mix(in srgb, #000 40%, transparent);
+    background: color-mix(in srgb, #000 45%, transparent);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -61,6 +92,7 @@
     width: 100%;
     max-height: 90dvh;
     overflow-y: auto;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
   }
   h2 {
     font-size: 1.05rem;
