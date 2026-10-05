@@ -85,8 +85,13 @@ public class InvoiceService {
     public void delete(long id) {
         // Lepas tautan time entry agar bisa ditagih lagi.
         timeEntryRepository.unlinkFromInvoice(id);
-        if (!repository.delete(id)) {
-            throw ApiException.notFound("invoice tidak ditemukan");
+        try {
+            if (!repository.delete(id)) {
+                throw ApiException.notFound("invoice tidak ditemukan");
+            }
+        } catch (org.jooq.exception.IntegrityConstraintViolationException e) {
+            // FK: invoice masih punya pembayaran. Jangan hapus data finansial diam-diam.
+            throw ApiException.conflict("invoice punya pembayaran; hapus pembayarannya dulu");
         }
     }
 
