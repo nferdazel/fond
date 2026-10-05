@@ -1,35 +1,75 @@
 # fond
 
-Panel internal untuk kerja freelance, invoice, blog, dan server.
+**A private operations instrument for freelance work and a self-hosted server.**
 
-> **Repo privat.** Berisi data bisnis & operasional server. Jangan dijadikan publik.
+`fond` is a small internal control panel for one person: clients, projects, time,
+invoices, payments, expenses, and server monitoring, in a single place.
 
-## Isi
+> **Private repository.** It holds business data and server operations. Do not make it public.
 
-| Bagian | Fungsi |
-|---|---|
-| **Freelance** | Klien, project, milestone, work log (time entry) |
-| **Invoice** | Generator invoice dari work log, multi-currency (IDR/USD), PDF |
-| **Blog (CMS)** | Kelola artikel untuk `qouver.com` (commit markdown ke repo situs) |
-| **Server** | Status layanan, log deploy, kesehatan host |
+---
+
+## What it does
+
+| Area | What you get | State |
+|---|---|---|
+| **Clients** | Registry of clients (currency, tax id, contacts) | Done |
+| **Projects** | Projects per client, hourly rate, status | Done |
+| **Time** | Work log (billable or not) that feeds invoices | Done |
+| **Invoices** | Create invoices, or **generate them from unbilled time**; multi-currency (IDR/USD, rate frozen at issue); **PDF export** (ID/EN); status flow | Done |
+| **Payments** | Record payments; invoice status follows the total paid automatically | Done |
+| **Expenses** | Track spending (multi-currency); cashflow summary | Done |
+| **Server** | Live host metrics (load, memory, disk) over **SSE**, service health, deploy logs | Done |
+| **Blog / CMS** | Manage articles for `qouver.com` | Planned |
+
+It is a tool, not a showcase: dense, fast, usable on a phone.
+
+---
+
+## Why it looks the way it does
+
+The interface is intentional, not generated. The direction lives in
+[`DESIGN.md`](DESIGN.md): an **editorial-industrial instrument** built on
+typography, a single terracotta accent, and data that moves only when it means
+something. No gradient meshes, glass, or 3D decoration.
+
+The engineering patterns live in [`AGENTS.md`](AGENTS.md): a layered backend
+(Resource, Service, Repository with one error contract), a frontend of small
+reusable components, and a strict "verify before done" workflow.
+
+Architecture details (deploy paths, isolation, security) are in
+[`ARCHITECTURE.md`](ARCHITECTURE.md) and [`SECURITY.md`](SECURITY.md).
+
+---
 
 ## Stack
 
-- **API**: Java 21 + Quarkus (JVM, AppCDS + JVM tuning), jOOQ + PostgreSQL + Flyway.
-- **Web**: Svelte 5 + TypeScript, SvelteKit `adapter-static` (tanpa SSR).
-- **DB**: PostgreSQL (`qouver-postgres`), database `fond`.
+- **API:** Java 21, Quarkus (JVM mode with AppCDS and JVM tuning), jOOQ,
+  PostgreSQL, Flyway. Real-time endpoints use SSE.
+- **Web:** Svelte 5 (runes) + TypeScript, SvelteKit with `adapter-static`
+  (no SSR, no Node runtime). Lightweight self-built i18n (English default,
+  Indonesian available). Archivo typeface, self-hosted.
+- **Database:** PostgreSQL (`qouver-postgres`), database `fond`.
 
-## Struktur
+No chart library, no UI framework: SVG and CSS only, sized for a small VPS.
+
+---
+
+## Repository layout
 
 ```
-api/     Backend Quarkus (Java)
-web/     Frontend Svelte static
-deploy/  Kontrak deploy (unit, webhook, script, env contoh)
+api/        Quarkus backend (Java)
+web/        Svelte static frontend
+deploy/     Deploy contract (quadlet unit, webhook, script, env example)
+DESIGN.md   Design direction
+AGENTS.md   Engineering patterns
 ```
 
-## Pengembangan lokal
+---
 
-Butuh JDK 21+ dan Node 20+.
+## Local development
+
+Requires JDK 21+ and Node 20+.
 
 ```bash
 # API (dev mode, auto-reload)
@@ -39,22 +79,39 @@ cd api && gradle quarkusDev
 cd web && npm install && npm run dev
 ```
 
-Web dev mem-proxy `/api` ke `http://127.0.0.1:8099` (lihat `web/vite.config.ts`).
+The web dev server proxies `/api` to `http://127.0.0.1:8099`
+(see `web/vite.config.ts`).
 
-## Build & deploy
+---
 
-- **CI** (`.github/workflows/ci.yml`): test + check, tiap push/PR. Hanya test.
-- **Deploy**: GitHub webhook → `deploy/deploy-vps.sh` di VPS (pola sama dengan
-  project Qouver lain). API di-build **di VPS** (JVM), web di-build di VPS.
-  **Tanpa registry, tanpa secrets GitHub.**
+## Build and deploy
 
-Optimasi JVM (AppCDS + tuning) ada di `api/Dockerfile` dan `application.properties`.
+- **CI** (`.github/workflows/ci.yml`): tests and static checks on every push and
+  pull request. It only tests.
+- **Deploy:** a GitHub webhook calls `deploy/deploy-vps.sh` on the VPS (the same
+  pattern as the other Qouver projects). The API is built **on the VPS** (JVM),
+  the web is built on the VPS. **No container registry, no GitHub secrets.**
 
-## Konfigurasi
+JVM optimizations (AppCDS plus tuning) are in `api/Dockerfile` and
+`api/src/main/resources/application.properties`.
 
-Lihat `deploy/env/fond-api.env.example`. Nilai asli hanya di server
-(`/srv/qouver/apps/fond/env/fond-api.env`, mode 600). Tidak ada secret di repo.
+---
 
-## Lisensi
+## Configuration
 
-Privat. Lihat `LICENSE`.
+See `deploy/env/fond-api.env.example`. Real values live only on the server
+(`/srv/qouver/apps/fond/env/fond-api.env`, mode 600). No secrets in the repo.
+
+Issuer identity for invoice PDFs comes from environment variables
+(`FOND_ISSUER_NAME`, `FOND_ISSUER_ADDRESS`, `FOND_ISSUER_EMAIL`). When unset, the
+PDF shows an honest placeholder instead of inventing a name.
+
+---
+
+## Status
+
+Actively built and used. Blog/CMS is planned, not started.
+
+## License
+
+Private. See [`LICENSE`](LICENSE).
