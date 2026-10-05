@@ -33,6 +33,18 @@ Resource  →  Service  →  Repository  →  DB
 - **Hanya** akses data (SQL via jOOQ). Tanpa aturan bisnis.
 - Mengembalikan record domain (`Client`, `Project`, ...) atau `Optional`.
 - Nama method deskriptif: `findAll`, `findById`, `create`, `update`, `delete`.
+- **Pola query (penting):** pakai `dsl.resultQuery("<sql bertanda-tanya>", arg...)`.
+  Alasannya: jOOQ dipakai **tanpa codegen** (lihat catatan di bawah), sehingga
+  builder API (DSL.field/table) rawan salah dan baru ketahuan saat compile/run.
+  SQL bertanda-tanya lebih eksplisit dan dapat diprediksi.
+- Kirim `java.sql.Date` / `java.sql.Timestamp` untuk kolom DATE/timestamptz.
+
+> **Catatan jOOQ (keputusan 2026-10-05):** jOOQ dipakai sebagai *runner* SQL +
+> integrasi datasource/transaksi Quarkus — **bukan** untuk type-safety (codegen
+> tidak dipakai; percobaan awal gagal karena API plugin). Jangan berpura-pura
+> mendapat type-safety jOOQ. Codegen ditunda sebagai item backlog; bila
+> dikerjakan, harus dengan pendekatan yang teruji (mis. generate dari DB di CI),
+> bukan coba-coba.
 
 ### Record domain
 - `record` Java, immutable. Boleh menyertakan field hasil join untuk tampilan
@@ -54,6 +66,11 @@ Satu jalur, konsisten:
   - `404` resource tidak ada
   - `409` konflik (mis. FK masih dipakai, bootstrap ulang)
 - Jangan menulis `Response.status(...)` untuk error di resource — cukup lempar.
+
+**Pengecualian:** hasil autentikasi (kredensial salah, sesi tak ada) BUKAN exception
+— itu hasil yang wajar. `AuthService` mengembalikan `Optional` dan `AuthResource`
+memetakannya ke `401`. Ini satu-satunya modul yang boleh menentukan status login
+sendiri.
 
 ---
 
