@@ -12,10 +12,8 @@
 
   const nav = [
     { href: '/', key: 'nav.overview' },
-    { href: '/freelance', key: 'nav.clients' },
-    { href: '/project', key: 'nav.projects' },
-    { href: '/waktu', key: 'nav.time' },
-    { href: '/invoice', key: 'nav.invoices' },
+    { href: '/work', key: 'nav.work' },
+    { href: '/invoice', key: 'nav.billing' },
     { href: '/server', key: 'nav.server' }
   ];
 

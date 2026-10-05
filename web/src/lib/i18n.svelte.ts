@@ -15,6 +15,8 @@ const en: Dict = {
   'nav.projects': 'Projects',
   'nav.time': 'Time',
   'nav.invoices': 'Invoices',
+  'nav.work': 'Work',
+  'nav.billing': 'Billing',
   'nav.server': 'Server',
   'nav.skip': 'Skip to content',
   'nav.mainLabel': 'Main navigation',
@@ -181,6 +183,15 @@ const en: Dict = {
 
   'overview.title': 'Overview',
   'overview.eyebrow': 'Workspace',
+  'work.title': 'Work',
+  'work.eyebrow': 'Delivery',
+  'work.pickClient': 'Select a client to see projects.',
+  'work.pickProject': 'Select a project to see time.',
+  'work.confirmDelete': 'Delete "{name}"?',
+
+  'billing.title': 'Billing',
+  'billing.eyebrow': 'Billing',
+
   'overview.clients': 'Clients',
   'overview.projects': 'Projects',
   'overview.timeEntries': 'Time entries',
@@ -234,6 +245,8 @@ const id: Dict = {
   'nav.projects': 'Project',
   'nav.time': 'Waktu',
   'nav.invoices': 'Invoice',
+  'nav.work': 'Kerja',
+  'nav.billing': 'Tagihan',
   'nav.server': 'Server',
   'nav.skip': 'Lompat ke konten',
   'nav.mainLabel': 'Navigasi utama',
@@ -400,6 +413,15 @@ const id: Dict = {
 
   'overview.title': 'Ringkasan',
   'overview.eyebrow': 'Ruang kerja',
+  'work.title': 'Kerja',
+  'work.eyebrow': 'Pengerjaan',
+  'work.pickClient': 'Pilih klien untuk melihat project.',
+  'work.pickProject': 'Pilih project untuk melihat waktu.',
+  'work.confirmDelete': 'Hapus "{name}"?',
+
+  'billing.title': 'Tagihan',
+  'billing.eyebrow': 'Tagihan',
+
   'overview.clients': 'Klien',
   'overview.projects': 'Project',
   'overview.timeEntries': 'Catatan waktu',

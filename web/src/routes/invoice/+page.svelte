@@ -299,10 +299,10 @@
 </script>
 
 <svelte:head>
-  <title>{t('invoices.title')} · fond</title>
+  <title>{t('billing.title')} · fond</title>
 </svelte:head>
 
-<PageHeader eyebrow={t('invoices.eyebrow')} title={t('invoices.title')}>
+<PageHeader eyebrow={t('billing.eyebrow')} title={t('billing.title')}>
   {#if tab === 'invoice'}
     <button onclick={openBill} disabled={clients.length === 0}>{t('invoices.billFromTime')}</button>
     <button class="primary" onclick={startCreate} disabled={clients.length === 0}>{t('invoices.add')}</button>
