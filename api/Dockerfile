@@ -14,7 +14,9 @@ COPY settings.gradle.kts build.gradle.kts gradle.properties ./
 # Cache dependency layer
 RUN gradle dependencies --no-daemon || true
 COPY src/ src/
-RUN gradle build -DskipTests --no-daemon
+# `-x test` (Gradle) untuk melewati test — BUKAN `-DskipTests` (itu proyekti
+# sistem Maven, diabaikan Gradle). Test dijalankan di CI, bukan saat build image.
+RUN gradle build -x test --no-daemon
 
 # ── Stage 2: runtime ──
 FROM docker.io/library/eclipse-temurin:21-jre
