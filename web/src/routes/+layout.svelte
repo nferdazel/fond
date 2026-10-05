@@ -10,6 +10,7 @@
     { href: '/', label: 'Ringkasan' },
     { href: '/freelance', label: 'Klien' },
     { href: '/project', label: 'Project' },
+    { href: '/waktu', label: 'Waktu' },
     { href: '/invoice', label: 'Invoice' },
     { href: '/cms', label: 'Blog' },
     { href: '/server', label: 'Server' }

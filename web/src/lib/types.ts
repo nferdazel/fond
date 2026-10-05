@@ -46,3 +46,22 @@ export type ProjectInput = {
   startedAt?: string | null;
   endedAt?: string | null;
 };
+
+export type TimeEntry = {
+  id: number;
+  projectId: number;
+  projectName: string;
+  workDate: string;
+  minutes: number;
+  description: string | null;
+  billable: boolean;
+  createdAt: string;
+};
+
+export type TimeEntryInput = {
+  projectId: number | null;
+  workDate: string;
+  minutes: number;
+  description?: string;
+  billable?: boolean;
+};
