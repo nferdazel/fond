@@ -26,9 +26,19 @@ perilaku eksternal tidak berubah.
 - [x] Klien (API + `/freelance`)
 - [x] Project (API + `/project`)
 - [x] Waktu (API + `/waktu`)
-- [ ] Invoice (API + `/invoice`)
+- [x] Invoice (API + `/invoice`) + PDF + generate dari waktu
+- [x] Pembayaran (sinkron status) + Pengeluaran + Keuangan (`/keuangan`)
+- [x] Server dashboard (`/server`): health via URL publik, metrik host (/proc
+  read-only), log deploy (mount log per-project read-only). Tanpa podman socket.
 - [ ] Blog/CMS
-- [ ] Server dashboard
+
+## Keputusan server dashboard
+
+- Health dicek via **URL publik** (cara Uptime Kuma), bukan loopback host
+  (`fond-api` terisolasi; service host listen di 127.0.0.1).
+- Metrik dari `/proc` (bind-mount **read-only**), log dari direktori logs
+  per-project (mount sempit, read-only).
+- **Tanpa podman socket** (setara root) dan **tanpa systemctl** (terisolasi).
 
 ## Item lanjutan (dari audit)
 
