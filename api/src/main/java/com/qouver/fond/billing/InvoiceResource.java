@@ -11,6 +11,7 @@ import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
@@ -28,6 +29,9 @@ public class InvoiceResource {
     @Inject
     InvoiceService service;
 
+    @Inject
+    IssuerConfig issuer;
+
     /** Ubah status saja. */
     public record StatusInput(String status) {
     }
@@ -41,6 +45,19 @@ public class InvoiceResource {
     @Path("/{id}")
     public Invoice get(@PathParam("id") long id) {
         return service.get(id);
+    }
+
+    @GET
+    @Path("/{id}/pdf")
+    @Produces("application/pdf")
+    public Response pdf(@PathParam("id") long id, @QueryParam("lang") String lang) {
+        Invoice inv = service.get(id);
+        byte[] bytes = InvoicePdf.render(inv, issuer.lines(), lang == null ? "id" : lang);
+        String filename = inv.number() + ".pdf";
+        return Response.ok(bytes)
+                .type("application/pdf")
+                .header("Content-Disposition", "inline; filename=\"" + filename + "\"")
+                .build();
     }
 
     @POST
