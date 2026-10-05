@@ -1,0 +1,137 @@
+package com.qouver.fond.billing;
+
+import com.qouver.fond.common.ApiException;
+import com.qouver.fond.freelance.ClientRepository;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Logika bisnis invoice. Satu-satunya lapisan @Transactional modul ini.
+ */
+@ApplicationScoped
+public class InvoiceService {
+
+    private static final Set<String> VALID_STATUS = Set.of("draft", "sent", "paid", "void");
+
+    @Inject
+    InvoiceRepository repository;
+
+    @Inject
+    ClientRepository clientRepository;
+
+    public List<Invoice> list() {
+        return repository.findAll();
+    }
+
+    public Invoice get(long id) {
+        return loadWithTotals(id);
+    }
+
+    @Transactional
+    public Invoice create(InvoiceInput in) {
+        requireClient(in.clientId());
+        validate(in);
+
+        String number = generateNumber(in.issuedAt());
+        BigDecimal rate = in.exchangeRate() == null ? BigDecimal.ONE : in.exchangeRate();
+        String currency = in.currency() == null ? "IDR" : in.currency();
+        long id = repository.createHeader(in.clientId(), number, currency, rate,
+                in.issuedAt(), in.dueDays(), taxRate(in), in.notes());
+        insertItems(id, in.items());
+        return loadWithTotals(id);
+    }
+
+    @Transactional
+    public Invoice update(long id, InvoiceInput in) {
+        requireClient(in.clientId());
+        validate(in);
+        // Status tidak diubah lewat update (lihat updateStatus).
+        if (!repository.updateHeader(id, in.clientId(),
+                in.currency() == null ? "IDR" : in.currency(),
+                in.exchangeRate() == null ? BigDecimal.ONE : in.exchangeRate(),
+                in.issuedAt(), in.dueDays(), taxRate(in), in.notes())) {
+            throw ApiException.notFound("invoice tidak ditemukan");
+        }
+        repository.deleteItems(id);
+        insertItems(id, in.items());
+        return loadWithTotals(id);
+    }
+
+    @Transactional
+    public Invoice updateStatus(long id, String status) {
+        if (status == null || !VALID_STATUS.contains(status)) {
+            throw ApiException.badRequest("status tidak valid");
+        }
+        if (!repository.updateStatus(id, status)) {
+            throw ApiException.notFound("invoice tidak ditemukan");
+        }
+        return loadWithTotals(id);
+    }
+
+    @Transactional
+    public void delete(long id) {
+        if (!repository.delete(id)) {
+            throw ApiException.notFound("invoice tidak ditemukan");
+        }
+    }
+
+    // ── internal ──
+
+    private Invoice loadWithTotals(long id) {
+        Invoice header = repository.findById(id)
+                .orElseThrow(() -> ApiException.notFound("invoice tidak ditemukan"));
+        var items = header.items();
+        BigDecimal subtotal = InvoiceMath.subtotal(items);
+        BigDecimal tax = InvoiceMath.tax(subtotal, header.taxRate());
+        BigDecimal total = InvoiceMath.total(subtotal, tax);
+        return new Invoice(header.id(), header.clientId(), header.clientName(), header.number(),
+                header.status(), header.currency(), header.exchangeRate(), header.issuedAt(),
+                header.dueDays(), header.taxRate(), header.notes(), header.createdAt(),
+                subtotal, tax, total, items);
+    }
+
+    private void insertItems(long invoiceId, List<InvoiceItemInput> items) {
+        int order = 0;
+        for (var it : items) {
+            BigDecimal amount = InvoiceMath.lineAmount(it.quantity(), it.unitPrice());
+            repository.createItem(invoiceId, it.description(), it.quantity(),
+                    it.unitPrice(), amount, order++);
+        }
+    }
+
+    private String generateNumber(LocalDate issuedAt) {
+        LocalDate date = issuedAt == null ? LocalDate.now() : issuedAt;
+        int seq = repository.nextSequence(String.valueOf(date.getYear()));
+        return "INV-%d-%04d".formatted(date.getYear(), seq);
+    }
+
+    private static BigDecimal taxRate(InvoiceInput in) {
+        return in.taxRate() == null ? BigDecimal.ZERO : in.taxRate();
+    }
+
+    private void requireClient(Long clientId) {
+        if (clientId == null || clientRepository.findById(clientId).isEmpty()) {
+            throw ApiException.badRequest("klien tidak ditemukan");
+        }
+    }
+
+    private void validate(InvoiceInput in) {
+        if (in.items() == null || in.items().isEmpty()) {
+            throw ApiException.badRequest("invoice harus punya minimal satu item");
+        }
+        if (in.taxRate() != null && (in.taxRate().signum() < 0 || in.taxRate().compareTo(BigDecimal.ONE) > 0)) {
+            throw ApiException.badRequest("tarif pajak tidak wajar");
+        }
+        for (var it : in.items()) {
+            if (it.quantity() == null || it.quantity().signum() <= 0) {
+                throw ApiException.badRequest("kuantitas item harus lebih dari 0");
+            }
+        }
+    }
+}
