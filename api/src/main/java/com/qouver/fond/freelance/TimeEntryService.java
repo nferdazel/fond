@@ -53,6 +53,9 @@ public class TimeEntryService {
 
     @Transactional
     public void delete(long id) {
+        if (repository.isLinkedToInvoice(id)) {
+            throw ApiException.conflict("catatan waktu sudah ditagih; hapus invoice dulu");
+        }
         if (!repository.delete(id)) {
             throw ApiException.notFound("catatan waktu tidak ditemukan");
         }

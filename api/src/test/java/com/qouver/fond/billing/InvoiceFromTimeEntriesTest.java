@@ -82,6 +82,11 @@ class InvoiceFromTimeEntriesTest {
                 .when().post("/api/invoices/from-time-entries")
                 .then().statusCode(400);
 
+        // time entry yang sudah ditagih tidak bisa dihapus
+        given().cookie("fond_session", cookie)
+                .when().delete("/api/time-entries/" + ids[0])
+                .then().statusCode(409);
+
         // hapus invoice -> time entry terlepas (bisa ditagih lagi)
         given().cookie("fond_session", cookie)
                 .when().delete("/api/invoices/" + invoiceId).then().statusCode(204);

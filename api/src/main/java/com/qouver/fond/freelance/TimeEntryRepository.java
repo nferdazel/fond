@@ -105,6 +105,14 @@ public class TimeEntryRepository {
         return dsl.resultQuery("DELETE FROM time_entry WHERE id = ?", id).execute() > 0;
     }
 
+    /** Apakah time entry sudah ditautkan ke invoice. */
+    public boolean isLinkedToInvoice(long id) {
+        Integer one = dsl.resultQuery(
+                        "SELECT 1 FROM time_entry WHERE id = ? AND invoice_id IS NOT NULL", id)
+                .fetchOne(0, Integer.class);
+        return one != null;
+    }
+
     private static TimeEntry map(Record r) {
         return new TimeEntry(
                 r.get("id", Long.class),
