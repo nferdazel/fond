@@ -143,3 +143,25 @@ export type PaymentInput = {
   method?: string;
   note?: string;
 };
+
+export type Expense = {
+  id: number;
+  projectId: number | null;
+  projectName: string | null;
+  incurredAt: string;
+  description: string;
+  amount: number;
+  currency: string;
+  exchangeRate: number;
+  amountIdr: number;
+  createdAt: string;
+};
+
+export type ExpenseInput = {
+  projectId: number | null;
+  incurredAt: string;
+  description: string;
+  amount: number;
+  currency?: string;
+  exchangeRate?: number | null;
+};
