@@ -83,6 +83,9 @@ if echo "$CHANGED_FILES" | grep -q "^web/" || [ "$IS_FIRST" -eq 1 ]; then
     rm -rf "$APP_DIR/web.prev"
     [ -d "$APP_DIR/web" ] && mv "$APP_DIR/web" "$APP_DIR/web.prev"
     mv "$WEB_NEW" "$APP_DIR/web"
+    # SELinux: file baru berlabel var_t -> tidak bisa dibaca Caddy.
+    # Terapkan httpd_sys_content_t (fcontext sudah didefinisikan di server).
+    restorecon -RF "$APP_DIR/web/" 2>&1 | tail -2 | tee -a "$LOG" || true
     log "==> web swapped"
   else
     log "==> ERROR: build web tidak menghasilkan folder build/"
