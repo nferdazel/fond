@@ -23,7 +23,7 @@ if [ -n "$REF" ] && [ "$REF" != "refs/heads/main" ]; then
   exit 0
 fi
 
-: "${FOND_GIT_URL:?FOND_GIT_URL belum di-set}"
+: "${FOND_GIT_URL:=github-fond:nferdazel/fond.git}"
 
 MONO_DIR="$APP_DIR/monorepo"
 IS_FIRST=0
