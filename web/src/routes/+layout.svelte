@@ -23,6 +23,7 @@
 
   onMount(() => {
     theme.init();
+    auth.init();
     auth.load();
   });
 

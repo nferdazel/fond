@@ -40,6 +40,8 @@
   <h1>{isBootstrap ? 'Setup awal' : 'Masuk'}</h1>
   {#if isBootstrap}
     <p class="hint">Belum ada pengguna. Buat owner pertama.</p>
+  {:else if auth.expired}
+    <p class="hint">Sesi berakhir. Silakan masuk lagi.</p>
   {/if}
 
   <form onsubmit={submit}>

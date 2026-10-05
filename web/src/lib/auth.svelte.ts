@@ -1,4 +1,4 @@
-import { api, ApiError } from './api';
+import { api, ApiError, setUnauthorizedHandler } from './api';
 
 export type CurrentUser = {
   username: string;
@@ -15,17 +15,31 @@ class AuthStore {
   user = $state<CurrentUser | null>(null);
   ready = $state(false);
   needsBootstrap = $state(false);
+  /** Penanda sesi berakhir di tengah pemakaian (untuk pesan di halaman login). */
+  expired = $state(false);
+
+  /** Panggil sekali di root layout: redirect otomatis saat server balas 401. */
+  init() {
+    setUnauthorizedHandler(() => {
+      if (this.user) {
+        this.expired = true;
+        this.user = null;
+      }
+    });
+  }
 
   async load(): Promise<void> {
     this.ready = false;
     try {
-      this.user = await api<CurrentUser>('/auth/me');
+      this.user = await api<CurrentUser>('/auth/me', { skipAuthRedirect: true });
+      this.expired = false;
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         this.user = null;
-        // cek apakah perlu bootstrap
         try {
-          const s = await api<{ needed: boolean }>('/auth/bootstrap');
+          const s = await api<{ needed: boolean }>('/auth/bootstrap', {
+            skipAuthRedirect: true
+          });
           this.needsBootstrap = s.needed;
         } catch {
           this.needsBootstrap = false;
@@ -41,9 +55,11 @@ class AuthStore {
   async login(username: string, password: string): Promise<void> {
     this.user = await api<CurrentUser>('/auth/login', {
       method: 'POST',
-      body: { username, password }
+      body: { username, password },
+      skipAuthRedirect: true
     });
     this.needsBootstrap = false;
+    this.expired = false;
   }
 
   async bootstrap(
@@ -54,7 +70,8 @@ class AuthStore {
   ): Promise<void> {
     await api('/auth/bootstrap', {
       method: 'POST',
-      body: { username, displayName, email, password }
+      body: { username, displayName, email, password },
+      skipAuthRedirect: true
     });
     this.needsBootstrap = false;
     await this.login(username, password);
@@ -62,7 +79,7 @@ class AuthStore {
 
   async logout(): Promise<void> {
     try {
-      await api('/auth/logout', { method: 'POST' });
+      await api('/auth/logout', { method: 'POST', skipAuthRedirect: true });
     } finally {
       this.user = null;
     }

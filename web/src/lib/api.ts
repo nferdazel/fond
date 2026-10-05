@@ -2,7 +2,9 @@
  * Pembungkus fetch ke API fond.
  *
  * - Selalu kirim cookie (credentials: 'include'), sesi berbasis cookie.
- * - Lempar error yang membawa status agar pemanggil bisa menangani 401.
+ * - Lempar ApiError yang membawa status.
+ * - Bila server menjawab 401 pada request biasa (bukan endpoint auth), panggil
+ *   listener sesi-habis agar UI bisa mengalihkan ke /login.
  */
 
 export class ApiError extends Error {
@@ -16,7 +18,16 @@ export class ApiError extends Error {
 type ApiOptions = {
   method?: string;
   body?: unknown;
+  /** Lewati notifikasi sesi-habis (mis. untuk panggilan /auth/*). */
+  skipAuthRedirect?: boolean;
 };
+
+let onUnauthorized: (() => void) | null = null;
+
+/** Daftarkan handler saat server membalas 401 pada request ber-sesi. */
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn;
+}
 
 export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -33,6 +44,9 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
       if (data?.error) message = data.error;
     } catch {
       // biarkan pesan default
+    }
+    if (res.status === 401 && !opts.skipAuthRedirect && onUnauthorized) {
+      onUnauthorized();
     }
     throw new ApiError(res.status, message);
   }
