@@ -8,7 +8,8 @@
 
   const nav = [
     { href: '/', label: 'Ringkasan' },
-    { href: '/freelance', label: 'Freelance' },
+    { href: '/freelance', label: 'Klien' },
+    { href: '/project', label: 'Project' },
     { href: '/invoice', label: 'Invoice' },
     { href: '/cms', label: 'Blog' },
     { href: '/server', label: 'Server' }

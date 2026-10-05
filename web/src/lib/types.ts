@@ -23,3 +23,26 @@ export type ClientInput = {
   defaultCurrency?: string;
   notes?: string;
 };
+
+export type Project = {
+  id: number;
+  clientId: number;
+  clientName: string;
+  name: string;
+  status: string;
+  hourlyRate: number | null;
+  currency: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  createdAt: string;
+};
+
+export type ProjectInput = {
+  clientId: number | null;
+  name: string;
+  status?: string;
+  hourlyRate?: number | null;
+  currency?: string;
+  startedAt?: string | null;
+  endedAt?: string | null;
+};
