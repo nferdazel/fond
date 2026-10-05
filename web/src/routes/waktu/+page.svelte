@@ -133,14 +133,20 @@
   <title>Waktu · fond</title>
 </svelte:head>
 
-<PageHeader title="Catatan Waktu" />
+<PageHeader title="Catatan Waktu">
+  <button class="primary" onclick={startCreate} disabled={projects.length === 0}>Tambah catatan</button>
+</PageHeader>
 
 <ErrorBanner message={error} />
 
-<div class="cols">
+{#if !loading && projects.length === 0}
+  <p class="hint">Buat project dulu di halaman <a href="/project">Project</a>.</p>
+{/if}
+
+<div class="crud">
   <section>
     {#if loading}
-      <p class="note">Memuat…</p>
+      <p class="loading">Memuat…</p>
     {:else}
       <DataTable empty={entries.length === 0} emptyText="Belum ada catatan waktu.">
         {#snippet head()}
@@ -161,8 +167,8 @@
                 {fmtDuration(t.minutes)}
                 {#if !t.billable}<span class="tag">non-tagihan</span>{/if}
               </td>
-              <td class="desc">{t.description ?? '—'}</td>
-              <td class="actions">
+              <td class="desc">{t.description ?? '-'}</td>
+              <td class="table-actions">
                 <button onclick={() => startEdit(t)}>Ubah</button>
                 <button class="danger" onclick={() => (pendingDelete = t)}>Hapus</button>
               </td>
@@ -173,13 +179,9 @@
     {/if}
   </section>
 
-  <aside>
+  <aside class="panel">
     <form onsubmit={submit}>
       <h2>{editingId === null ? 'Tambah catatan' : 'Ubah catatan'}</h2>
-
-      {#if projects.length === 0}
-        <p class="note">Buat project dulu di halaman Project.</p>
-      {/if}
 
       <FormField label="Project">
         <select bind:value={form.projectId} required>
@@ -192,7 +194,7 @@
       <FormField label="Tanggal">
         <input type="date" bind:value={form.workDate} required />
       </FormField>
-      <FormField label="Durasi (jam)">
+      <FormField label="Durasi" hint="jam, mis. 1.5">
         <input type="number" min="0" step="0.25" bind:value={hours} required />
       </FormField>
       <FormField label="Keterangan">
@@ -203,11 +205,11 @@
       </FormField>
 
       <div class="form-actions">
-        <button type="submit" disabled={saving || projects.length === 0}>
+        <button class="primary" type="submit" disabled={saving || projects.length === 0}>
           {saving ? 'Menyimpan…' : 'Simpan'}
         </button>
         {#if editingId !== null}
-          <button type="button" class="ghost" onclick={cancel}>Batal</button>
+          <button type="button" onclick={cancel}>Batal</button>
         {/if}
       </div>
     </form>
@@ -224,101 +226,28 @@
 />
 
 <style>
-  .cols {
-    display: grid;
-    grid-template-columns: 1fr 20rem;
-    gap: 1.5rem;
-    align-items: start;
+  .loading {
+    color: var(--text-muted);
   }
-  @media (max-width: 800px) {
-    .cols {
-      grid-template-columns: 1fr;
-    }
-  }
-  :global(.editing) {
-    background: #eef4ff;
+  .hint {
+    color: var(--text-muted);
+    margin-bottom: var(--space-4);
   }
   .desc {
-    color: #555;
+    color: var(--text-muted);
   }
   .tag {
     display: inline-block;
-    margin-left: 0.4rem;
-    font-size: 0.75rem;
-    background: #f1f1f1;
-    color: #666;
+    margin-left: var(--space-2);
+    font-size: 0.72rem;
+    background: var(--surface-2);
+    color: var(--text-muted);
     padding: 0.05rem 0.35rem;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
   }
-  .actions {
-    white-space: nowrap;
-    text-align: right;
-  }
-  .actions button {
-    margin-left: 0.35rem;
-  }
-  button {
-    padding: 0.3rem 0.65rem;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    background: #fff;
-    font-size: 0.88rem;
-    cursor: pointer;
-  }
-  button:hover {
-    border-color: #999;
-  }
-  button[type='submit'] {
-    background: #1a1a1a;
-    color: #fff;
-    border-color: #1a1a1a;
-  }
-  button[type='submit']:disabled {
-    opacity: 0.6;
-  }
-  button.danger {
-    color: #b91c1c;
-    border-color: #e6b8b8;
-  }
-  button.ghost {
-    background: none;
-  }
-  aside form {
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    background: #fff;
-    padding: 1.1rem;
-    border: 1px solid #e5e5e5;
-    border-radius: 8px;
-  }
-  h2 {
-    margin: 0 0 0.3rem;
-    font-size: 1rem;
-  }
-  :global(input),
-  :global(select) {
-    padding: 0.45rem 0.55rem;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    font-size: 0.92rem;
-    font-family: inherit;
-  }
+  /* checkbox jangan penuh lebar */
   :global(input[type='checkbox']) {
     width: auto;
-  }
-  :global(input:focus),
-  :global(select:focus) {
-    outline: 2px solid #2563eb;
-    outline-offset: 1px;
-    border-color: #2563eb;
-  }
-  .form-actions {
-    display: flex;
-    gap: 0.5rem;
-    margin-top: 0.3rem;
-  }
-  .note {
-    color: #777;
+    min-height: 0;
   }
 </style>

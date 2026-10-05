@@ -1,5 +1,7 @@
 <script lang="ts">
+  import '../app.css';
   import { auth } from '$lib/auth.svelte';
+  import { theme } from '$lib/theme.svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { onMount } from 'svelte';
@@ -7,20 +9,22 @@
   let { children } = $props();
 
   const nav = [
-    { href: '/', label: 'Ringkasan' },
-    { href: '/freelance', label: 'Klien' },
-    { href: '/project', label: 'Project' },
-    { href: '/waktu', label: 'Waktu' },
-    { href: '/invoice', label: 'Invoice' },
-    { href: '/cms', label: 'Blog' },
-    { href: '/server', label: 'Server' }
+    { href: '/', label: 'Ringkasan', short: 'Ringkasan' },
+    { href: '/freelance', label: 'Klien', short: 'Klien' },
+    { href: '/project', label: 'Project', short: 'Project' },
+    { href: '/waktu', label: 'Waktu', short: 'Waktu' },
+    { href: '/invoice', label: 'Invoice', short: 'Invoice', soon: true },
+    { href: '/cms', label: 'Blog', short: 'Blog', soon: true },
+    { href: '/server', label: 'Server', short: 'Server', soon: true }
   ];
 
+  const isLoginPage = $derived($page.url.pathname === '/login');
+
   onMount(() => {
+    theme.init();
     auth.load();
   });
 
-  // Guard: saat auth siap atau path berubah. Idempoten, jadi aman dari loop.
   $effect(() => {
     const path = $page.url.pathname;
     if (!auth.ready) return;
@@ -36,93 +40,185 @@
     await auth.logout();
     await goto('/login');
   }
+
+  function isActive(href: string): boolean {
+    return $page.url.pathname === href;
+  }
 </script>
 
-{#if auth.ready && (auth.user || $page.url.pathname === '/login')}
-  <header>
-    <nav>
-      {#if auth.user}
-        <span class="brand">fond</span>
-        {#each nav as item}
-          <a href={item.href} class:active={$page.url.pathname === item.href}>{item.label}</a>
-        {/each}
-        <span class="spacer"></span>
-        <span class="user">{auth.user.displayName}</span>
-        <button class="logout" onclick={logout}>Keluar</button>
-      {:else}
-        <span class="brand">fond</span>
-      {/if}
+{#if !auth.ready}
+  <div class="boot">Memuat…</div>
+{:else if isLoginPage && !auth.user}
+  <main class="guest">
+    {@render children()}
+  </main>
+{:else if auth.user}
+  <div class="shell">
+    <header class="topbar">
+      <div class="bar-inner">
+        <span class="wordmark">fond</span>
+        <nav class="desktop-nav" aria-label="Navigasi utama">
+          {#each nav as item (item.href)}
+            <a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>
+              {item.label}{#if item.soon}<span class="soon">segera</span>{/if}
+            </a>
+          {/each}
+        </nav>
+        <div class="bar-end">
+          <button
+            class="icon-btn"
+            onclick={() => theme.toggle()}
+            aria-label={theme.current === 'dark' ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}
+            title="Ganti tema"
+          >
+            {theme.current === 'dark' ? 'Terang' : 'Gelap'}
+          </button>
+          <span class="user">{auth.user.displayName}</span>
+          <button class="icon-btn" onclick={logout}>Keluar</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      {@render children()}
+    </main>
+
+    <nav class="bottom-nav" aria-label="Navigasi utama (mobile)">
+      {#each nav as item (item.href)}
+        <a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>
+          {item.short}{#if item.soon}<span class="soon">segera</span>{/if}
+        </a>
+      {/each}
     </nav>
-  </header>
+  </div>
 {/if}
 
-<main>
-  {#if !auth.ready}
-    <p class="loading">Memuat…</p>
-  {:else}
-    {@render children()}
-  {/if}
-</main>
-
 <style>
-  :global(body) {
-    margin: 0;
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-    color: #1a1a1a;
-    background: #fafafa;
+  .boot {
+    padding: var(--space-6);
+    color: var(--text-muted);
   }
-  header {
-    border-bottom: 1px solid #e5e5e5;
-    background: #fff;
+  .guest {
+    max-width: 26rem;
+    margin: 0 auto;
+    padding: var(--space-6) var(--space-4);
   }
-  nav {
+
+  .shell {
+    min-height: 100dvh;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+  }
+  .bar-inner {
     max-width: 72rem;
     margin: 0 auto;
-    padding: 0.9rem 1.5rem;
+    padding: var(--space-3) var(--space-4);
     display: flex;
     align-items: center;
-    gap: 1.25rem;
+    gap: var(--space-5);
   }
-  .brand {
+  .wordmark {
     font-weight: 700;
-    margin-right: 0.5rem;
+    letter-spacing: -0.02em;
+    color: var(--text);
   }
-  nav a {
-    color: #444;
-    text-decoration: none;
-    font-size: 0.95rem;
-  }
-  nav a:hover,
-  nav a.active {
-    color: #000;
-  }
-  nav a.active {
-    font-weight: 600;
-  }
-  .spacer {
+  .desktop-nav {
+    display: flex;
+    gap: var(--space-4);
     flex: 1;
   }
+  .desktop-nav a {
+    color: var(--text-muted);
+    text-decoration: none;
+    padding: 0.2rem 0;
+    border-bottom: 2px solid transparent;
+    transition: color var(--motion);
+  }
+  .desktop-nav a:hover {
+    color: var(--text);
+  }
+  .desktop-nav a[aria-current='page'] {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+  }
+  .soon {
+    margin-left: 0.3rem;
+    font-size: 0.62rem;
+    color: var(--text-muted);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 0 0.25rem;
+    vertical-align: middle;
+  }
+  .bar-end {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
   .user {
-    font-size: 0.9rem;
-    color: #555;
+    color: var(--text-muted);
+    font-size: 0.875rem;
   }
-  .logout {
-    background: none;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    padding: 0.25rem 0.6rem;
-    font-size: 0.85rem;
-    cursor: pointer;
+  .icon-btn {
+    min-height: 32px;
+    padding: 0.25rem 0.55rem;
+    font-size: 0.8rem;
+    color: var(--text-muted);
   }
-  .logout:hover {
-    border-color: #999;
-  }
-  main {
+
+  .content {
     max-width: 72rem;
     margin: 0 auto;
-    padding: 2rem 1.5rem;
+    padding: var(--space-5) var(--space-4);
   }
-  .loading {
-    color: #777;
+
+  .bottom-nav {
+    display: none;
+  }
+
+  @media (max-width: 720px) {
+    .desktop-nav {
+      display: none;
+    }
+    .bar-inner {
+      gap: var(--space-3);
+    }
+    .user {
+      display: none;
+    }
+    .content {
+      padding: var(--space-4) var(--space-3);
+      /* ruang untuk bottom nav (R-03: nav tak menutup konten) */
+      padding-bottom: calc(64px + env(safe-area-inset-bottom) + var(--space-4));
+    }
+    .bottom-nav {
+      display: flex;
+      position: fixed;
+      inset: auto 0 0 0;
+      z-index: 20;
+      background: var(--surface);
+      border-top: 1px solid var(--line);
+      padding-bottom: env(safe-area-inset-bottom);
+      overflow-x: auto;
+    }
+    .bottom-nav a {
+      flex: 1 0 auto;
+      min-width: 4.5rem;
+      padding: 0.5rem 0.4rem;
+      text-align: center;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+    .bottom-nav a[aria-current='page'] {
+      color: var(--accent);
+      font-weight: 600;
+    }
   }
 </style>

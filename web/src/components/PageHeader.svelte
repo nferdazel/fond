@@ -17,15 +17,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
-    margin: 0 0 1rem;
+    gap: var(--space-4);
+    margin: 0 0 var(--space-5);
   }
   h1 {
-    font-size: 1.4rem;
-    margin: 0;
+    font-size: var(--fs-title);
   }
   .actions {
     display: flex;
-    gap: 0.5rem;
+    gap: var(--space-2);
   }
 </style>

@@ -1,7 +1,7 @@
 /**
  * Pembungkus fetch ke API fond.
  *
- * - Selalu kirim cookie (credentials: 'include') — sesi berbasis cookie.
+ * - Selalu kirim cookie (credentials: 'include'), sesi berbasis cookie.
  * - Lempar error yang membawa status agar pemanggil bisa menangani 401.
  */
 

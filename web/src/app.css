@@ -1,0 +1,244 @@
+/* fond: design tokens dan dasar. Lihat DESIGN.md untuk alasan tiap keputusan. */
+
+:root {
+  /* Palet: light */
+  --canvas: #f7f7f6;
+  --surface: #ffffff;
+  --surface-2: #f1f1ef;
+  --text: #1b1d21;
+  --text-muted: #5b6068;
+  --line: #e3e4e2;
+  --accent: #2f6f4f;
+  --accent-contrast: #ffffff;
+  --accent-soft: #e7f0eb;
+  --danger: #b3261e;
+  --danger-soft: #fdecea;
+  --focus: #2f6f4f;
+
+  /* Bentuk */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+
+  /* Jarak (skala) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  /* Tipe */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans",
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --fs-label: 0.8rem;
+  --fs-body: 0.925rem;
+  --fs-title: clamp(1.2rem, 1rem + 1vw, 1.45rem);
+
+  /* Gerak (MOTION 1) */
+  --motion: 140ms ease;
+
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --canvas: #16181c;
+  --surface: #1e2126;
+  --surface-2: #24282e;
+  --text: #e8e9ea;
+  --text-muted: #a3a8b0;
+  --line: #2c3036;
+  --accent: #5fae85;
+  --accent-contrast: #10231a;
+  --accent-soft: #1d2b24;
+  --danger: #f2837c;
+  --danger-soft: #2a1c1b;
+  --focus: #5fae85;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--canvas);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+a {
+  color: var(--accent);
+}
+
+/* Fokus terlihat, konsisten (R-32). */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* Kontrol dasar */
+input,
+select,
+textarea,
+button {
+  font-family: inherit;
+  font-size: var(--fs-body);
+}
+
+input:not([type='checkbox']):not([type='radio']),
+select,
+textarea {
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--motion);
+}
+
+input:not([type='checkbox']):not([type='radio']):focus,
+select:focus,
+textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* Tombol: varian jelas. Aksen hanya untuk primer (R-29). */
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 38px;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    background var(--motion),
+    border-color var(--motion);
+}
+
+button:hover {
+  background: var(--surface-2);
+}
+
+button.primary {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: var(--accent);
+}
+
+button.primary:hover {
+  filter: brightness(1.05);
+}
+
+button.danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
+  background: var(--surface);
+}
+
+button.danger:hover {
+  background: var(--danger-soft);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Target sentuh di layar kecil (R-03). */
+@media (pointer: coarse) {
+  button,
+  input:not([type='checkbox']):not([type='radio']),
+  select {
+    min-height: 44px;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ── Pola halaman CRUD (dipakai beberapa halaman) ── */
+.crud {
+  display: grid;
+  grid-template-columns: 1fr 20rem;
+  gap: var(--space-5);
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .crud {
+    grid-template-columns: 1fr;
+  }
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+}
+.panel h2 {
+  font-size: 1rem;
+  margin-bottom: var(--space-3);
+}
+.panel form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.form-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.table-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.table-actions button {
+  margin-left: var(--space-1);
+}
+.table-actions button {
+  min-height: 30px;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.82rem;
+}
+
+tr.editing td {
+  background: var(--accent-soft);
+}

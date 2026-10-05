@@ -97,14 +97,16 @@
   <title>Klien · fond</title>
 </svelte:head>
 
-<PageHeader title="Klien" />
+<PageHeader title="Klien">
+  <button class="primary" onclick={startCreate}>Tambah klien</button>
+</PageHeader>
 
 <ErrorBanner message={error} />
 
-<div class="cols">
+<div class="crud">
   <section>
     {#if loading}
-      <p class="note">Memuat…</p>
+      <p class="loading">Memuat…</p>
     {:else}
       <DataTable empty={clients.length === 0} emptyText="Belum ada klien.">
         {#snippet head()}
@@ -119,9 +121,9 @@
           {#each clients as c (c.id)}
             <tr class:editing={editingId === c.id}>
               <td>{c.name}</td>
-              <td>{c.email ?? '—'}</td>
+              <td>{c.email ?? '-'}</td>
               <td>{c.defaultCurrency}</td>
-              <td class="actions">
+              <td class="table-actions">
                 <button onclick={() => startEdit(c)}>Ubah</button>
                 <button class="danger" onclick={() => (pendingDelete = c)}>Hapus</button>
               </td>
@@ -132,7 +134,7 @@
     {/if}
   </section>
 
-  <aside>
+  <aside class="panel">
     <form onsubmit={submit}>
       <h2>{editingId === null ? 'Tambah klien' : 'Ubah klien'}</h2>
 
@@ -162,9 +164,11 @@
       </FormField>
 
       <div class="form-actions">
-        <button type="submit" disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan'}</button>
+        <button class="primary" type="submit" disabled={saving}>
+          {saving ? 'Menyimpan…' : 'Simpan'}
+        </button>
         {#if editingId !== null}
-          <button type="button" class="ghost" onclick={cancel}>Batal</button>
+          <button type="button" onclick={cancel}>Batal</button>
         {/if}
       </div>
     </form>
@@ -181,88 +185,7 @@
 />
 
 <style>
-  .cols {
-    display: grid;
-    grid-template-columns: 1fr 20rem;
-    gap: 1.5rem;
-    align-items: start;
-  }
-  @media (max-width: 800px) {
-    .cols {
-      grid-template-columns: 1fr;
-    }
-  }
-  :global(.editing) {
-    background: #eef4ff;
-  }
-  .actions {
-    white-space: nowrap;
-    text-align: right;
-  }
-  .actions button {
-    margin-left: 0.35rem;
-  }
-  button {
-    padding: 0.3rem 0.65rem;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    background: #fff;
-    font-size: 0.88rem;
-    cursor: pointer;
-  }
-  button:hover {
-    border-color: #999;
-  }
-  button[type='submit'] {
-    background: #1a1a1a;
-    color: #fff;
-    border-color: #1a1a1a;
-  }
-  button[type='submit']:disabled {
-    opacity: 0.6;
-  }
-  button.danger {
-    color: #b91c1c;
-    border-color: #e6b8b8;
-  }
-  button.ghost {
-    background: none;
-  }
-  aside form {
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    background: #fff;
-    padding: 1.1rem;
-    border: 1px solid #e5e5e5;
-    border-radius: 8px;
-  }
-  h2 {
-    margin: 0 0 0.3rem;
-    font-size: 1rem;
-  }
-  :global(input),
-  :global(select),
-  :global(textarea) {
-    padding: 0.45rem 0.55rem;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    font-size: 0.92rem;
-    font-family: inherit;
-  }
-  :global(input:focus),
-  :global(select:focus),
-  :global(textarea:focus) {
-    outline: 2px solid #2563eb;
-    outline-offset: 1px;
-    border-color: #2563eb;
-  }
-  .form-actions {
-    display: flex;
-    gap: 0.5rem;
-    margin-top: 0.3rem;
-  }
-  .note {
-    color: #777;
+  .loading {
+    color: var(--text-muted);
   }
 </style>
