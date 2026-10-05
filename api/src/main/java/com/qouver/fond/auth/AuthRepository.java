@@ -3,23 +3,24 @@ package com.qouver.fond.auth;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jooq.DSLContext;
-import org.jooq.Record;
-import org.jooq.impl.DSL;
 
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.util.Optional;
 
 /**
- * Akses data auth via jOOQ (tanpa codegen: tabel/kolom ditulis literal).
+ * Akses data auth via jOOQ.
+ *
+ * Tanpa codegen, query ditulis sebagai SQL bertanda-tanya (:name) dan
+ * dieksekusi lewat DSLContext.resultQuery — menghindari ketergantungan pada
+ * API pembentuk query yang rawan salah tanpa skema ter-generate.
  *
  * Tabel: app_user, user_session (lihat V2__user_auth.sql).
  */
 @ApplicationScoped
 public class AuthRepository {
 
-    private static final org.jooq.Table<Record> APP_USER = DSL.table("app_user");
-    private static final org.jooq.Table<Record> USER_SESSION = DSL.table("user_session");
+    private static final String USER_COLUMNS =
+            "u.id, u.username, u.display_name, u.email, u.role, u.active";
 
     @Inject
     DSLContext dsl;
@@ -27,122 +28,88 @@ public class AuthRepository {
     // ── app_user ──
 
     public Optional<PasswordRecord> findPasswordByUsername(String username) {
-        return dsl.select(
-                        DSL.field("id", Long.class),
-                        DSL.field("password_hash", String.class),
-                        DSL.field("role", String.class),
-                        DSL.field("active", Boolean.class))
-                .from(APP_USER)
-                .where(DSL.field("username", String.class).eq(username))
-                .fetchOptional()
-                .map(r -> new PasswordRecord(
-                        r.get(0, Long.class), r.get(1, String.class),
-                        r.get(2, String.class), Boolean.TRUE.equals(r.get(3, Boolean.class))));
-    }
-
-    public Optional<AuthUser> findByUsername(String username) {
-        return dsl.select(
-                        DSL.field("id", Long.class),
-                        DSL.field("username", String.class),
-                        DSL.field("display_name", String.class),
-                        DSL.field("email", String.class),
-                        DSL.field("role", String.class),
-                        DSL.field("active", Boolean.class))
-                .from(APP_USER)
-                .where(DSL.field("username", String.class).eq(username))
-                .fetchOptional()
-                .map(AuthRepository::toAuthUser);
+        var rows = dsl.resultQuery(
+                        "SELECT id, password_hash, role, active FROM app_user WHERE username = ?",
+                        username)
+                .fetch();
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        var r = rows.get(0);
+        return Optional.of(new PasswordRecord(
+                r.get("id", Long.class),
+                r.get("password_hash", String.class),
+                r.get("role", String.class),
+                Boolean.TRUE.equals(r.get("active", Boolean.class))));
     }
 
     public Optional<AuthUser> findById(long id) {
-        return dsl.select(
-                        DSL.field("id", Long.class),
-                        DSL.field("username", String.class),
-                        DSL.field("display_name", String.class),
-                        DSL.field("email", String.class),
-                        DSL.field("role", String.class),
-                        DSL.field("active", Boolean.class))
-                .from(APP_USER)
-                .where(DSL.field("id", Long.class).eq(id))
-                .fetchOptional()
-                .map(AuthRepository::toAuthUser);
+        var rows = dsl.resultQuery(
+                        "SELECT " + USER_COLUMNS + " FROM app_user u WHERE u.id = ?", id)
+                .fetch();
+        return rows.isEmpty() ? Optional.empty() : Optional.of(toAuthUser(rows.get(0)));
     }
 
     public long countUsers() {
-        return dsl.selectCount().from(APP_USER).fetchOne(0, Long.class);
+        Long n = dsl.resultQuery("SELECT count(*) AS n FROM app_user").fetchOne("n", Long.class);
+        return n == null ? 0 : n;
     }
 
     public long createUser(String username, String displayName, String email,
                            String passwordHash, String role) {
-        return dsl.insertInto(APP_USER)
-                .columns(DSL.field("username"), DSL.field("display_name"),
-                        DSL.field("email"), DSL.field("password_hash"), DSL.field("role"))
-                .values(DSL.val(username), DSL.val(displayName),
-                        DSL.val(email), DSL.val(passwordHash), DSL.val(role))
-                .returningResult(DSL.field("id", Long.class))
-                .fetchOne(0, Long.class);
+        Long id = dsl.resultQuery(
+                        "INSERT INTO app_user (username, display_name, email, password_hash, role) "
+                                + "VALUES (?, ?, ?, ?, ?) RETURNING id",
+                        username, displayName, email, passwordHash, role)
+                .fetchOne("id", Long.class);
+        if (id == null) {
+            throw new IllegalStateException("gagal membuat user");
+        }
+        return id;
     }
 
     // ── user_session ──
 
     public void createSession(long userId, String tokenHash, Instant expiresAt) {
-        dsl.insertInto(USER_SESSION)
-                .columns(DSL.field("user_id"), DSL.field("token_hash"), DSL.field("expires_at"))
-                .values(DSL.val(userId), DSL.val(tokenHash),
-                        DSL.val(OffsetDateTime.ofInstant(expiresAt, java.time.ZoneOffset.UTC)))
+        // Kirim sebagai Timestamp (java.sql) — OffsetDateTime tidak dipetakan
+        // benar oleh driver untuk kolom timestamptz dalam konteks ini.
+        dsl.resultQuery(
+                        "INSERT INTO user_session (user_id, token_hash, expires_at) VALUES (?, ?, ?)",
+                        userId, tokenHash,
+                        java.sql.Timestamp.from(expiresAt))
                 .execute();
     }
 
     /** Cari user dari token sesi yang masih berlaku. */
     public Optional<AuthUser> findUserBySession(String tokenHash) {
-        var u = DSL.table("app_user").as("u");
-        var s = DSL.table("user_session").as("s");
-        var uId = u.field("id", Long.class);
-        var sUserId = s.field("user_id", Long.class);
-        return dsl.select(
-                        u.field("id", Long.class),
-                        u.field("username", String.class),
-                        u.field("display_name", String.class),
-                        u.field("email", String.class),
-                        u.field("role", String.class),
-                        u.field("active", Boolean.class))
-                .from(u)
-                .join(s).on(sUserId.eq(uId))
-                .where(s.field("token_hash", String.class).eq(tokenHash))
-                .and(s.field("expires_at", OffsetDateTime.class)
-                        .greaterThan(OffsetDateTime.now(java.time.ZoneOffset.UTC)))
-                .fetchOptional()
-                .map(AuthRepository::toAuthUser);
+        var rows = dsl.resultQuery(
+                        "SELECT " + USER_COLUMNS + " FROM app_user u "
+                                + "JOIN user_session s ON s.user_id = u.id "
+                                + "WHERE s.token_hash = ? AND s.expires_at > now()",
+                        tokenHash)
+                .fetch();
+        return rows.isEmpty() ? Optional.empty() : Optional.of(toAuthUser(rows.get(0)));
     }
 
     public void touchSession(String tokenHash) {
-        dsl.update(USER_SESSION)
-                .set(DSL.field("last_seen_at"),
-                        OffsetDateTime.now(java.time.ZoneOffset.UTC))
-                .where(DSL.field("token_hash", String.class).eq(tokenHash))
-                .execute();
+        dsl.resultQuery("UPDATE user_session SET last_seen_at = now() WHERE token_hash = ?",
+                tokenHash).execute();
     }
 
     public void deleteSession(String tokenHash) {
-        dsl.deleteFrom(USER_SESSION)
-                .where(DSL.field("token_hash", String.class).eq(tokenHash))
-                .execute();
-    }
-
-    public int deleteExpiredSessions() {
-        return dsl.deleteFrom(USER_SESSION)
-                .where(DSL.field("expires_at", OffsetDateTime.class)
-                        .lessThan(OffsetDateTime.now(java.time.ZoneOffset.UTC)))
-                .execute();
+        dsl.resultQuery("DELETE FROM user_session WHERE token_hash = ?", tokenHash).execute();
     }
 
     // ── helpers ──
 
-    private static AuthUser toAuthUser(Record r) {
+    private static AuthUser toAuthUser(org.jooq.Record r) {
         return new AuthUser(
-                r.get(0, Long.class), r.get(1, String.class), r.get(2, String.class),
-                r.get(3, String.class), r.get(4, String.class),
-                Boolean.TRUE.equals(r.get(5, Boolean.class)));
+                r.get("id", Long.class),
+                r.get("username", String.class),
+                r.get("display_name", String.class),
+                r.get("email", String.class),
+                r.get("role", String.class),
+                Boolean.TRUE.equals(r.get("active", Boolean.class)));
     }
 
     /** Proyeksi khusus login (hash + role + active). */

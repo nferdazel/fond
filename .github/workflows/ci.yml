@@ -1,5 +1,6 @@
 # CI fond — test & pemeriksaan statis.
 # Hanya test; build & deploy dilakukan di VPS (pola sama dengan project lain).
+
 name: CI
 
 on:
@@ -21,6 +22,30 @@ jobs:
     defaults:
       run:
         working-directory: api
+
+    # PostgreSQL untuk test. Tidak pakai Dev Services karena lebih andal.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: fond_app
+          POSTGRES_PASSWORD: fond_app
+          POSTGRES_DB: fond_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      DB_USER: fond_app
+      DB_PASSWORD: fond_app
+      DB_NAME: fond_test
+
     steps:
       - uses: actions/checkout@v4
 
@@ -35,7 +60,7 @@ jobs:
         with:
           gradle-version: "8.10"
 
-      - name: Test (JVM mode)
+      - name: Test
         run: gradle test --no-daemon
 
   web:
@@ -52,9 +77,8 @@ jobs:
         with:
           node-version: 22
 
-      # Catatan: `npm ci` membutuhkan package-lock.json yang belum di-commit
-      # (dibuat dengan `npm install`). Sampai lockfile ada, pakai `npm install`.
-      # Ganti ke `npm ci` begitu lockfile tersedia.
+      # Catatan: `npm ci` membutuhkan package-lock.json yang belum di-commit.
+      # Sampai lockfile ada, pakai `npm install`.
       - name: Install
         run: npm install --no-audit --no-fund
 
