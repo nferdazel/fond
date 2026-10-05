@@ -24,10 +24,11 @@ dependencies {
     implementation("io.quarkus:quarkus-smallrye-openapi")       // /q/openapi (dev)
 
     // --- Database: jOOQ + PostgreSQL + Flyway ---
-    // jOOQ dipakai tanpa codegen: query ditulis via DSL (DSLContext).
-    // Codegen dari skema belum disiapkan (API plugin belum divalidasi di CI);
-    // lihat BACKLOG A1. Menambahkannya kelak tidak mengubah kode domain.
-    implementation("io.quarkus:quarkus-jooq")
+    // jOOQ ada di Quarkiverse (BUKAN core Quarkus): io.quarkiverse.jooq:quarkus-jooq.
+    // Versi 2.x untuk Quarkus 3.x. Jika resolusi gagal, cek versi yang cocok:
+    // https://github.com/quarkiverse/quarkus-jooq
+    // Dipakai tanpa codegen: query via DSLContext (lihat BACKLOG A1).
+    implementation("io.quarkiverse.jooq:quarkus-jooq:2.1.0")
     implementation("io.quarkus:quarkus-jdbc-postgresql")
     implementation("io.quarkus:quarkus-flyway")
 
