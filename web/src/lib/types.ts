@@ -66,6 +66,15 @@ export type TimeEntryInput = {
   billable?: boolean;
 };
 
+export type BillableRow = {
+  timeEntryId: number;
+  projectId: number;
+  projectName: string;
+  hourlyRate: number | null;
+  currency: string;
+  minutes: number;
+};
+
 export type InvoiceItem = {
   id: number;
   description: string;
