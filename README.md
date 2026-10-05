@@ -58,8 +58,8 @@ No chart library, no UI framework: SVG and CSS only, sized for a small VPS.
 ## Repository layout
 
 ```
-api/        Quarkus backend (Java)
-web/        Svelte static frontend
+apps/api/   Quarkus backend (Java)
+apps/web/   Svelte static frontend
 deploy/     Deploy contract (quadlet unit, webhook, script, env example)
 DESIGN.md   Design direction
 AGENTS.md   Engineering patterns
@@ -73,14 +73,14 @@ Requires JDK 21+ and Node 20+.
 
 ```bash
 # API (dev mode, auto-reload)
-cd api && gradle quarkusDev
+cd apps/api && gradle quarkusDev
 
 # Web
-cd web && npm install && npm run dev
+cd apps/web && npm install && npm run dev
 ```
 
 The web dev server proxies `/api` to `http://127.0.0.1:8099`
-(see `web/vite.config.ts`).
+(see `apps/web/vite.config.ts`).
 
 ---
 

@@ -15,15 +15,14 @@ PublishPort=127.0.0.1:8099:8099
 EnvironmentFile=/srv/qouver/apps/fond/env/fond-api.env
 # JVM tuning ada di Dockerfile (ENV JAVA_OPTS). Bisa dioverride di sini bila perlu.
 #
-# Metrik & log server dashboard, READ-ONLY (least privilege):
-# - /proc untuk loadavg/meminfo host.
-# - HANYA direktori logs tiap project (bukan seluruh /srv/qouver/apps).
+# Metrik & log server dashboard. Log di-mount `:ro,z` (read-only + relabel
+# SELinux bersama) agar container bisa membacanya di host ber-SELinux.
 Volume=/proc:/host/proc:ro
-Volume=/srv/qouver/apps/cbs/logs:/host/apps/cbs/logs:ro
-Volume=/srv/qouver/apps/sds/logs:/host/apps/sds/logs:ro
-Volume=/srv/qouver/apps/skyward/logs:/host/apps/skyward/logs:ro
-Volume=/srv/qouver/apps/majadu/logs:/host/apps/majadu/logs:ro
-Volume=/srv/qouver/apps/fond/logs:/host/apps/fond/logs:ro
+Volume=/srv/qouver/apps/cbs/logs:/host/apps/cbs/logs:ro,z
+Volume=/srv/qouver/apps/sds/logs:/host/apps/sds/logs:ro,z
+Volume=/srv/qouver/apps/skyward/logs:/host/apps/skyward/logs:ro,z
+Volume=/srv/qouver/apps/majadu/logs:/host/apps/majadu/logs:ro,z
+Volume=/srv/qouver/apps/fond/logs:/host/apps/fond/logs:ro,z
 Pull=never
 
 [Service]

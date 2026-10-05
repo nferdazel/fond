@@ -44,7 +44,7 @@ perilaku eksternal tidak berubah.
 
 - [ ] **A1** — jOOQ codegen (ditunda; lihat AGENTS.md — butuh pendekatan teruji).
 - [ ] **A2** — Rotasi/pembersihan otomatis sesi kedaluwarsa (`deleteExpiredSessions` ada, belum dijadwalkan).
-- [ ] **A3** — `web/package-lock.json` belum ada (pakai `npm install`).
+- [ ] **A3** — `apps/web/package-lock.json` belum ada (pakai `npm install`).
 - [ ] **A9** — Ganti `npm install` -> `npm ci` setelah lockfile ada.
 - [ ] **A11** — Verifikasi nama archive CDS (`app-cds.jsa`).
 - [ ] **A12** — Pertimbangkan composable `createCrudStore` bila pola CRUD terbukti

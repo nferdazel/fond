@@ -1,9 +1,9 @@
-# Konteks build dari root repo (bila ada). Build API memakai api/.dockerignore.
+# Konteks build dari root repo (bila ada). Build API memakai apps/api/.dockerignore.
 .git
 .github
 node_modules
-web/.svelte-kit
-web/build
+apps/web/.svelte-kit
+apps/web/build
 build
 .gradle
 .env

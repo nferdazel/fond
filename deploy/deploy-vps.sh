@@ -41,16 +41,16 @@ if [ -d "$MONO_DIR/.git" ]; then
   git fetch origin main && git reset --hard origin/main 2>&1 | tee -a "$LOG"
   NEW_REV=$(git rev-parse HEAD 2>/dev/null || echo "")
   if [ -n "$OLD_REV" ] && [ "$OLD_REV" != "$NEW_REV" ]; then
-    CHANGED_FILES=$(git diff --name-only "$OLD_REV" "$NEW_REV" 2>/dev/null || echo "api/ web/")
+    CHANGED_FILES=$(git diff --name-only "$OLD_REV" "$NEW_REV" 2>/dev/null || echo "apps/api/ apps/web/")
   else
     # Tidak ada state (deploy pertama) atau revisi sama: build semua untuk aman.
-    CHANGED_FILES="api/ web/"
+    CHANGED_FILES="apps/api/ apps/web/"
   fi
 else
   log "Cloning fond -> $MONO_DIR"
   git clone "$FOND_GIT_URL" "$MONO_DIR" 2>&1 | tee -a "$LOG"
   NEW_REV=$(git -C "$MONO_DIR" rev-parse HEAD 2>/dev/null || echo "")
-  CHANGED_FILES="api/ web/"
+  CHANGED_FILES="apps/api/ apps/web/"
   IS_FIRST=1
 fi
 
@@ -64,9 +64,9 @@ if [ -f "$REPO_SCRIPT" ] && ! cmp -s "$REPO_SCRIPT" "$SELF_SCRIPT"; then
 fi
 
 # ── 1. API (build JVM di VPS) ──
-if echo "$CHANGED_FILES" | grep -q "^api/" || [ "$IS_FIRST" -eq 1 ]; then
+if echo "$CHANGED_FILES" | grep -q "^apps/api/" || [ "$IS_FIRST" -eq 1 ]; then
   log "==> Build API (JVM)..."
-  cd "$MONO_DIR/api"
+  cd "$MONO_DIR/apps/api"
   podman build -t localhost/fond-api:local . 2>&1 | tail -15 | tee -a "$LOG"
   systemctl --user restart fond-api 2>&1 | tee -a "$LOG"
   sleep 4
@@ -88,16 +88,16 @@ if echo "$CHANGED_FILES" | grep -q "^api/" || [ "$IS_FIRST" -eq 1 ]; then
 fi
 
 # ── 2. Web (statis) ──
-if echo "$CHANGED_FILES" | grep -q "^web/" || [ "$IS_FIRST" -eq 1 ]; then
+if echo "$CHANGED_FILES" | grep -q "^apps/web/" || [ "$IS_FIRST" -eq 1 ]; then
   log "==> Build web (static)..."
-  cd "$MONO_DIR/web"
+  cd "$MONO_DIR/apps/web"
   npm install --no-audit --no-fund 2>&1 | tail -5 | tee -a "$LOG"
   npm run build 2>&1 | tail -10 | tee -a "$LOG"
 
-  if [ -d "$MONO_DIR/web/build" ]; then
+  if [ -d "$MONO_DIR/apps/web/build" ]; then
     WEB_NEW="$APP_DIR/web.new"
     rm -rf "$WEB_NEW"
-    cp -a "$MONO_DIR/web/build" "$WEB_NEW"
+    cp -a "$MONO_DIR/apps/web/build" "$WEB_NEW"
     rm -rf "$APP_DIR/web.prev"
     [ -d "$APP_DIR/web" ] && mv "$APP_DIR/web" "$APP_DIR/web.prev"
     mv "$WEB_NEW" "$APP_DIR/web"

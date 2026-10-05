@@ -98,7 +98,7 @@ sendiri.
 ## 5. Frontend — struktur
 
 ```
-web/src/
+apps/web/src/
 ├── lib/
 │   ├── api.ts          Pembungkus fetch (credentials, ApiError)
 │   ├── types.ts        Tipe API (mencerminkan record backend)
