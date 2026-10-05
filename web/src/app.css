@@ -242,3 +242,22 @@ button:disabled {
 tr.editing td {
   background: var(--accent-soft);
 }
+
+/* Tautan bergaya tombol (mis. unduh PDF). */
+a.btn-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.82rem;
+  color: var(--text);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  transition: background var(--motion);
+}
+a.btn-link:hover {
+  background: var(--surface-2);
+}

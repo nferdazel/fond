@@ -295,6 +295,7 @@
               <td>{money(inv.total, inv.currency)}</td>
               <td class="table-actions">
                 <button onclick={() => startEdit(inv)}>Ubah</button>
+                <a class="btn-link" href={`/api/invoices/${inv.id}/pdf`} target="_blank" rel="noopener">PDF</a>
                 {#if inv.status === 'draft'}
                   <button onclick={() => setStatus(inv, 'sent')}>Kirim</button>
                 {:else if inv.status === 'sent' || inv.status === 'paid'}
