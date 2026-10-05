@@ -3,26 +3,42 @@
 
   /**
    * Pembungkus tabel seragam: styling, empty state, dan slot header/body.
-   * Halaman mengisi `head` (baris <th>) dan `body` (baris <tr>).
+   * Menambahkan scope="col" ke setiap <th> secara otomatis (a11y), dan
+   * <caption> tersembunyi bila `caption` diisi.
    */
   let {
     empty = false,
     emptyText = 'Nothing here yet.',
+    caption = '',
     head,
     body
   }: {
     empty?: boolean;
     emptyText?: string;
+    caption?: string;
     head: Snippet;
     body: Snippet;
   } = $props();
+
+  let tableEl: HTMLTableElement | undefined = $state();
+
+  // Set scope="col" pada semua th agar pembaca layar mengaitkan header ke sel.
+  $effect(() => {
+    if (!tableEl) return;
+    tableEl.querySelectorAll('th').forEach((th) => {
+      if (!th.getAttribute('scope')) th.setAttribute('scope', 'col');
+    });
+  });
 </script>
 
 {#if empty}
   <p class="empty">{emptyText}</p>
 {:else}
   <div class="wrap">
-    <table>
+    <table bind:this={tableEl}>
+      {#if caption}
+        <caption class="visually-hidden">{caption}</caption>
+      {/if}
       <thead>
         {@render head()}
       </thead>
@@ -34,7 +50,6 @@
 {/if}
 
 <style>
-  /* Scroll wadah, bukan halaman (R-03: tanpa overflow horizontal). */
   .wrap {
     overflow-x: auto;
   }
@@ -58,7 +73,8 @@
     font-weight: 600;
     font-size: var(--fs-label);
     color: var(--text-muted);
-    text-transform: none;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
   }
   :global(table tr:last-child td) {
     border-bottom: none;

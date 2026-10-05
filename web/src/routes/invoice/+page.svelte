@@ -243,7 +243,17 @@
   }
 
   function idr(n: number): string {
-    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(n || 0);
+    return new Intl.NumberFormat(i18n.intlLocale(), { style: 'currency', currency: 'IDR' }).format(n || 0);
+  }
+
+  /** Navigasi tab dengan panah kiri/kanan (roving tabindex). */
+  function onTabKey(e: KeyboardEvent, current: 'invoice' | 'pengeluaran') {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const next: 'invoice' | 'pengeluaran' = current === 'invoice' ? 'pengeluaran' : 'invoice';
+    tab = next;
+    const id = next === 'invoice' ? 'tab-invoices' : 'tab-expenses';
+    requestAnimationFrame(() => document.getElementById(id)?.focus());
   }
 
   // ── Dialog pembayaran ──
@@ -301,20 +311,28 @@
 
 <ErrorBanner message={error} />
 
-<div class="tabs" role="tablist">
+<div class="tabs" role="tablist" aria-label={t('invoices.title')}>
   <button
+    id="tab-invoices"
     role="tab"
     aria-selected={tab === 'invoice'}
+    aria-controls="panel-invoices"
+    tabindex={tab === 'invoice' ? 0 : -1}
     class:active={tab === 'invoice'}
     onclick={() => (tab = 'invoice')}
+    onkeydown={(e) => onTabKey(e, 'invoice')}
   >
     {t('invoices.tabInvoices')}
   </button>
   <button
+    id="tab-expenses"
     role="tab"
     aria-selected={tab === 'pengeluaran'}
+    aria-controls="panel-expenses"
+    tabindex={tab === 'pengeluaran' ? 0 : -1}
     class:active={tab === 'pengeluaran'}
     onclick={() => (tab = 'pengeluaran')}
+    onkeydown={(e) => onTabKey(e, 'pengeluaran')}
   >
     {t('invoices.tabExpenses')}
   </button>
@@ -322,6 +340,7 @@
 
 {#if tab === 'invoice'}
   {@const maxVal = Math.max(1, incomeIdr, expensesTotalIdr)}
+  <div id="panel-invoices" role="tabpanel" aria-labelledby="tab-invoices">
   <div class="summary">
     <div class="card">
       <dt>{t('billing.income')}</dt>
@@ -339,10 +358,13 @@
       <div class="spacer"></div>
     </div>
   </div>
+  </div>
 {/if}
 
 {#if tab === 'pengeluaran'}
-  <ExpensesPanel onChanged={loadCashflow} />
+  <div id="panel-expenses" role="tabpanel" aria-labelledby="tab-expenses">
+    <ExpensesPanel onChanged={loadCashflow} />
+  </div>
 {:else}
 {#if !loading && clients.length === 0}
   <p class="hint">{t('invoices.needClient')} <a href="/freelance">{t('nav.clients')}</a>.</p>
