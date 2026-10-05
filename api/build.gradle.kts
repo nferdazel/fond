@@ -15,7 +15,7 @@ repositories {
 val quarkusPlatformGroupId = "io.quarkus.platform"
 val quarkusPlatformArtifactId = "quarkus-bom"
 val quarkusPlatformVersion = "3.15.1"
-val jooqVersion = "3.19.15"
+val jooqVersion = "3.21.9"
 
 dependencies {
     implementation(enforcedPlatform("$quarkusPlatformGroupId:$quarkusPlatformArtifactId:$quarkusPlatformVersion"))
