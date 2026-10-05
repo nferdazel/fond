@@ -45,6 +45,15 @@ else
   IS_FIRST=1
 fi
 
+# Self-update: samakan script server dengan versi di repo agar tidak drift.
+# Perubahan deploy-vps.sh berlaku pada deploy BERIKUTNYA.
+REPO_SCRIPT="$MONO_DIR/deploy/deploy-vps.sh"
+SELF_SCRIPT="$APP_DIR/scripts/deploy-vps.sh"
+if [ -f "$REPO_SCRIPT" ] && ! cmp -s "$REPO_SCRIPT" "$SELF_SCRIPT"; then
+  cp -f "$REPO_SCRIPT" "$SELF_SCRIPT" && chmod +x "$SELF_SCRIPT" \
+    && log "==> scripts/deploy-vps.sh diperbarui dari repo (berlaku deploy berikutnya)"
+fi
+
 # ── 1. API (build JVM di VPS) ──
 if echo "$CHANGED_FILES" | grep -q "^api/" || [ "$IS_FIRST" -eq 1 ]; then
   log "==> Build API (JVM)..."
