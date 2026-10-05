@@ -36,7 +36,8 @@ public class AuthRepository {
                 .where(DSL.field("username", String.class).eq(username))
                 .fetchOptional()
                 .map(r -> new PasswordRecord(
-                        r.value1(), r.value2(), r.value3(), Boolean.TRUE.equals(r.value4())));
+                        r.get(0, Long.class), r.get(1, String.class),
+                        r.get(2, String.class), Boolean.TRUE.equals(r.get(3, Boolean.class))));
     }
 
     public Optional<AuthUser> findByUsername(String username) {
@@ -139,8 +140,9 @@ public class AuthRepository {
 
     private static AuthUser toAuthUser(Record r) {
         return new AuthUser(
-                r.value1(), r.value2(), r.value3(), r.value4(),
-                r.value5(), Boolean.TRUE.equals(r.value6()));
+                r.get(0, Long.class), r.get(1, String.class), r.get(2, String.class),
+                r.get(3, String.class), r.get(4, String.class),
+                Boolean.TRUE.equals(r.get(5, Boolean.class)));
     }
 
     /** Proyeksi khusus login (hash + role + active). */
