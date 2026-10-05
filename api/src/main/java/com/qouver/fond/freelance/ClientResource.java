@@ -2,9 +2,6 @@ package com.qouver.fond.freelance;
 
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
@@ -17,10 +14,10 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import java.util.List;
-import java.util.Map;
 
 /**
- * CRUD klien. Dilindungi AuthFilter (butuh login).
+ * Endpoint HTTP klien. Hanya transport; bisnis ada di {@link ClientService}.
+ * Dilindungi AuthFilter (butuh login).
  */
 @Path("/api/clients")
 @Produces(MediaType.APPLICATION_JSON)
@@ -28,60 +25,34 @@ import java.util.Map;
 public class ClientResource {
 
     @Inject
-    ClientRepository repository;
-
-    /** Data masukan klien. */
-    public record ClientInput(
-            @NotBlank @Size(max = 200) String name,
-            @Email String email,
-            String phone,
-            String address,
-            String taxId,
-            @Size(min = 3, max = 3) String defaultCurrency,
-            String notes) {
-    }
+    ClientService service;
 
     @GET
     public List<Client> list() {
-        return repository.findAll();
+        return service.list();
     }
 
     @GET
     @Path("/{id}")
-    public Response get(@PathParam("id") long id) {
-        return repository.findById(id)
-                .map(c -> Response.ok(c).build())
-                .orElseGet(() -> Response.status(Response.Status.NOT_FOUND).build());
+    public Client get(@PathParam("id") long id) {
+        return service.get(id);
     }
 
     @POST
     public Response create(@Valid ClientInput in) {
-        long id = repository.create(in.name(), in.email(), in.phone(), in.address(),
-                in.taxId(), in.defaultCurrency(), in.notes());
-        return repository.findById(id)
-                .map(c -> Response.status(Response.Status.CREATED).entity(c).build())
-                .orElseGet(() -> Response.serverError().build());
+        return Response.status(Response.Status.CREATED).entity(service.create(in)).build();
     }
 
     @PUT
     @Path("/{id}")
-    public Response update(@PathParam("id") long id, @Valid ClientInput in) {
-        boolean ok = repository.update(id, in.name(), in.email(), in.phone(), in.address(),
-                in.taxId(), in.defaultCurrency(), in.notes());
-        if (!ok) {
-            return Response.status(Response.Status.NOT_FOUND).build();
-        }
-        return repository.findById(id)
-                .map(c -> Response.ok(c).build())
-                .orElseGet(() -> Response.serverError().build());
+    public Client update(@PathParam("id") long id, @Valid ClientInput in) {
+        return service.update(id, in);
     }
 
     @DELETE
     @Path("/{id}")
     public Response delete(@PathParam("id") long id) {
-        if (!repository.delete(id)) {
-            return Response.status(Response.Status.NOT_FOUND).build();
-        }
+        service.delete(id);
         return Response.noContent().build();
     }
 }
