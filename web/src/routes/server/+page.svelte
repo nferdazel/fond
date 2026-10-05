@@ -3,17 +3,19 @@
   import { ApiError } from '$lib/api';
   import { serverApi } from '$lib/server';
   import { summaryApi } from '$lib/summary';
-  import type { ServerStatus, Summary } from '$lib/types';
+  import type { HostMetrics, ServerStatus, ServiceHealth, Summary } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
   import DataTable from '$components/DataTable.svelte';
   import ErrorBanner from '$components/ErrorBanner.svelte';
   import Modal from '$components/Modal.svelte';
   import FlowMap from '$components/FlowMap.svelte';
 
-  let status = $state<ServerStatus | null>(null);
   let summary = $state<Summary | null>(null);
+  let host = $state<HostMetrics | null>(null);
+  let services = $state<ServiceHealth[]>([]);
   let loading = $state(true);
   let error = $state('');
+  let live = $state(false);
   let lastRefresh = $state<string>('');
 
   const flow = $derived(
@@ -33,28 +35,39 @@
   let logText = $state('');
   let logLoading = $state(false);
 
-  async function load(silent = false) {
-    if (!silent) loading = true;
+  async function load() {
+    loading = true;
     error = '';
     try {
       const [st, sm] = await Promise.all([serverApi.status(), summaryApi.get()]);
-      status = st;
+      host = st.host;
+      services = st.services;
       summary = sm;
       lastRefresh = new Date().toLocaleTimeString('id-ID');
     } catch (e) {
-      if (!silent) error = e instanceof ApiError ? e.message : 'Gagal memuat status';
+      error = e instanceof ApiError ? e.message : 'Gagal memuat status';
     } finally {
-      if (!silent) loading = false;
+      loading = false;
     }
   }
 
+  let closeStream: (() => void) | null = null;
+
   onMount(() => {
     load();
-    // Auto-refresh status (server memang berubah). Diamkan saat tab tidak aktif.
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') load(true);
-    }, 30000);
-    return () => clearInterval(timer);
+    // Stream metrik real-time (SSE). Pembaruan tanpa poll.
+    closeStream = serverApi.openStream(
+      (m) => {
+        host = m.host;
+        services = m.services;
+        live = true;
+        lastRefresh = new Date().toLocaleTimeString('id-ID');
+      },
+      () => {
+        live = false;
+      }
+    );
+    return () => closeStream?.();
   });
 
   async function openLog(project: string) {
@@ -91,41 +104,54 @@
   <title>Server · fond</title>
 </svelte:head>
 
-<PageHeader title="Server">
+<PageHeader eyebrow="Infrastruktur" title="Server">
   <button onclick={() => load()} disabled={loading}>Muat ulang</button>
 </PageHeader>
 
 <ErrorBanner message={error} />
 
 {#if lastRefresh}
-  <p class="stamp">Terakhir diperbarui {lastRefresh}. Menyegarkan otomatis tiap 30 detik.</p>
+  <p class="stamp">
+    <span class:live class:dead={!live} class="dot" aria-hidden="true"></span>
+    {live ? 'Langsung' : 'Terputus'} · diperbarui {lastRefresh}
+  </p>
 {/if}
 
 {#if loading}
   <p class="loading">Memuat…</p>
-{:else if status}
-  {@const svc = status.services}
-  {@const host = status.host}
-  <dl class="metrics">
-    <div>
-      <dt>Beban (1m / 5m / 15m)</dt>
-      <dd>{host.load1.toFixed(2)} / {host.load5.toFixed(2)} / {host.load15.toFixed(2)}</dd>
+{:else if host}
+  <h2>Host</h2>
+  <div class="gauges">
+    <div class="gauge">
+      <span class="eyebrow">Beban 1 menit</span>
+      <span class="big">{host.load1.toFixed(2)}</span>
+      <span class="sub">5m {host.load5.toFixed(2)} · 15m {host.load15.toFixed(2)}</span>
+      <div class="track"><i style="width: {Math.min(100, host.load1 * 25)}%"></i></div>
     </div>
-    <div>
-      <dt>Memori tersedia</dt>
-      <dd>{mbFromKb(host.memAvailableKb)} / {mbFromKb(host.memTotalKb)}</dd>
+    <div class="gauge">
+      <span class="eyebrow">Memori tersedia</span>
+      <span class="big">{mbFromKb(host.memAvailableKb)}</span>
+      <span class="sub">dari {mbFromKb(host.memTotalKb)}</span>
+      <div class="track">
+        <i class="ok" style="width: {100 - (host.memAvailableKb / Math.max(1, host.memTotalKb)) * 100}%"></i>
+      </div>
     </div>
-    <div>
-      <dt>Disk terpakai</dt>
-      <dd>{pct(host.diskFreeBytes, host.diskTotalBytes)}% ({gb(host.diskFreeBytes)} bebas)</dd>
+    <div class="gauge">
+      <span class="eyebrow">Disk terpakai</span>
+      <span class="big">{pct(host.diskFreeBytes, host.diskTotalBytes)}%</span>
+      <span class="sub">{gb(host.diskFreeBytes)} bebas</span>
+      <div class="track">
+        <i class:bad={pct(host.diskFreeBytes, host.diskTotalBytes) > 85}
+           style="width: {pct(host.diskFreeBytes, host.diskTotalBytes)}%"></i>
+      </div>
     </div>
-  </dl>
+  </div>
 
   <h2>Alur kerja</h2>
   <FlowMap nodes={flow} />
 
   <h2>Layanan</h2>
-  <DataTable empty={svc.length === 0} emptyText="Tidak ada target layanan.">
+  <DataTable empty={services.length === 0} emptyText="Tidak ada target layanan.">
     {#snippet head()}
       <tr>
         <th>Nama</th>
@@ -136,7 +162,7 @@
       </tr>
     {/snippet}
     {#snippet body()}
-      {#each svc as s (s.name)}
+      {#each services as s (s.name)}
         <tr>
           <td>{s.name}</td>
           <td>
@@ -176,27 +202,51 @@
   .loading {
     color: var(--text-muted);
   }
-  .metrics {
+  .gauges {
     margin: 0 0 var(--space-5);
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
     gap: var(--space-3);
   }
-  .metrics > div {
+  .gauge {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     padding: var(--space-4);
   }
-  dt {
-    color: var(--text-muted);
-    font-size: var(--fs-label);
-    margin-bottom: var(--space-1);
-  }
-  dd {
-    margin: 0;
-    font-weight: 650;
+  .gauge .big {
+    font-size: var(--fs-hero);
+    font-weight: 800;
+    letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .gauge .sub {
+    color: var(--text-muted);
+    font-size: 0.82rem;
+  }
+  .track {
+    margin-top: var(--space-2);
+    height: 6px;
+    background: var(--surface-2);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .track i {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    border-radius: 999px;
+    transition: width 500ms ease-out;
+  }
+  .track i.ok {
+    background: var(--text-muted);
+  }
+  .track i.bad {
+    background: var(--danger);
   }
   h2 {
     font-size: 1.05rem;
@@ -215,26 +265,53 @@
     height: 0.5rem;
     border-radius: 50%;
     background: var(--accent);
+    box-shadow: 0 0 0 0 var(--accent);
     animation: pulse 2s ease-in-out infinite;
   }
   @keyframes pulse {
     0%,
     100% {
       opacity: 1;
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
     }
     50% {
-      opacity: 0.35;
+      opacity: 0.7;
+      box-shadow: 0 0 0 4px transparent;
     }
   }
   @media (prefers-reduced-motion: reduce) {
     .up::before {
       animation: none;
     }
+    .track i {
+      transition: none;
+    }
   }
   .stamp {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
     color: var(--text-muted);
     font-size: 0.85rem;
     margin: 0 0 var(--space-4);
+  }
+  .stamp .dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--text-muted);
+  }
+  .stamp .dot.live {
+    background: var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  .stamp .dot.dead {
+    background: var(--danger);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stamp .dot.live {
+      animation: none;
+    }
   }
   .down {
     color: var(--danger);
