@@ -13,8 +13,10 @@
     "@sveltejs/adapter-static": "^3.0.6",
     "@sveltejs/kit": "^2.8.0",
     "@sveltejs/vite-plugin-svelte": "^4.0.0",
+    "@types/three": "^0.186.0",
     "svelte": "^5.1.0",
     "svelte-check": "^4.0.5",
+    "three": "^0.186.1",
     "typescript": "^5.6.3",
     "vite": "^5.4.10"
   }

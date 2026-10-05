@@ -10,6 +10,7 @@
   import ErrorBanner from '$components/ErrorBanner.svelte';
   import Modal from '$components/Modal.svelte';
   import FlowMap from '$components/FlowMap.svelte';
+  import ServerScene from '$components/ServerScene.svelte';
 
   let summary = $state<Summary | null>(null);
   let host = $state<HostMetrics | null>(null);
@@ -121,6 +122,10 @@
 {#if loading}
   <p class="loading">{t('app.loading')}</p>
 {:else if host}
+  <h2>{t('server.mapTitle')}</h2>
+  <p class="hint">{t('server.mapHint')}</p>
+  <ServerScene {services} {host} />
+
   <h2>{t('server.host')}</h2>
   <div class="gauges">
     <div class="gauge">

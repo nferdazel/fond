@@ -209,6 +209,8 @@ const en: Dict = {
 
   'server.eyebrow': 'Infrastructure',
   'server.title': 'Server',
+  'server.mapTitle': 'Operations map',
+  'server.mapHint': 'Each sphere is a service, live from server data. Packets move on health checks; the core pulses with load.',
   'server.host': 'Host',
   'server.load': 'Load 1 min',
   'server.memory': 'Memory available',
@@ -439,6 +441,8 @@ const id: Dict = {
 
   'server.eyebrow': 'Infrastruktur',
   'server.title': 'Server',
+  'server.mapTitle': 'Peta operasi',
+  'server.mapHint': 'Tiap bola adalah satu layanan, langsung dari data server. Paket bergerak saat health check; inti berdenyut mengikuti beban.',
   'server.host': 'Host',
   'server.load': 'Beban 1 menit',
   'server.memory': 'Memori tersedia',
