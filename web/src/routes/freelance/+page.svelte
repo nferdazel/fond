@@ -1,16 +1,23 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, ApiError } from '$lib/api';
+  import { ApiError } from '$lib/api';
+  import { clientApi } from '$lib/clients';
   import type { Client, ClientInput } from '$lib/types';
+  import PageHeader from '$components/PageHeader.svelte';
+  import DataTable from '$components/DataTable.svelte';
+  import FormField from '$components/FormField.svelte';
+  import ErrorBanner from '$components/ErrorBanner.svelte';
+  import ConfirmDialog from '$components/ConfirmDialog.svelte';
 
   let clients = $state<Client[]>([]);
   let loading = $state(true);
   let error = $state('');
 
-  // form state
   let editingId = $state<number | null>(null);
   let form = $state<ClientInput>(emptyForm());
   let saving = $state(false);
+
+  let pendingDelete = $state<Client | null>(null);
 
   function emptyForm(): ClientInput {
     return { name: '', email: '', phone: '', address: '', taxId: '', defaultCurrency: 'IDR', notes: '' };
@@ -20,7 +27,7 @@
     loading = true;
     error = '';
     try {
-      clients = await api<Client[]>('/clients');
+      clients = await clientApi.list();
     } catch (e) {
       error = e instanceof ApiError ? e.message : 'Gagal memuat data';
     } finally {
@@ -59,9 +66,9 @@
     error = '';
     try {
       if (editingId === null) {
-        await api('/clients', { method: 'POST', body: form });
+        await clientApi.create(form);
       } else {
-        await api(`/clients/${editingId}`, { method: 'PUT', body: form });
+        await clientApi.update(editingId, form);
       }
       cancel();
       await load();
@@ -72,11 +79,13 @@
     }
   }
 
-  async function remove(c: Client) {
-    if (!confirm(`Hapus klien "${c.name}"?`)) return;
+  async function confirmDelete() {
+    const c = pendingDelete;
+    pendingDelete = null;
+    if (!c) return;
     error = '';
     try {
-      await api(`/clients/${c.id}`, { method: 'DELETE' });
+      await clientApi.remove(c.id);
       await load();
     } catch (e) {
       error = e instanceof ApiError ? e.message : 'Gagal menghapus';
@@ -88,29 +97,25 @@
   <title>Klien · fond</title>
 </svelte:head>
 
-<h1>Klien</h1>
+<PageHeader title="Klien" />
 
-{#if error}
-  <p class="error">{error}</p>
-{/if}
+<ErrorBanner message={error} />
 
 <div class="cols">
   <section>
     {#if loading}
       <p class="note">Memuat…</p>
-    {:else if clients.length === 0}
-      <p class="note">Belum ada klien.</p>
     {:else}
-      <table>
-        <thead>
+      <DataTable empty={clients.length === 0} emptyText="Belum ada klien.">
+        {#snippet head()}
           <tr>
             <th>Nama</th>
             <th>Email</th>
             <th>Mata uang</th>
             <th></th>
           </tr>
-        </thead>
-        <tbody>
+        {/snippet}
+        {#snippet body()}
           {#each clients as c (c.id)}
             <tr class:editing={editingId === c.id}>
               <td>{c.name}</td>
@@ -118,12 +123,12 @@
               <td>{c.defaultCurrency}</td>
               <td class="actions">
                 <button onclick={() => startEdit(c)}>Ubah</button>
-                <button class="danger" onclick={() => remove(c)}>Hapus</button>
+                <button class="danger" onclick={() => (pendingDelete = c)}>Hapus</button>
               </td>
             </tr>
           {/each}
-        </tbody>
-      </table>
+        {/snippet}
+      </DataTable>
     {/if}
   </section>
 
@@ -131,37 +136,30 @@
     <form onsubmit={submit}>
       <h2>{editingId === null ? 'Tambah klien' : 'Ubah klien'}</h2>
 
-      <label>
-        Nama
+      <FormField label="Nama">
         <input bind:value={form.name} required maxlength="200" />
-      </label>
-      <label>
-        Email
+      </FormField>
+      <FormField label="Email">
         <input type="email" bind:value={form.email} />
-      </label>
-      <label>
-        Telepon
+      </FormField>
+      <FormField label="Telepon">
         <input bind:value={form.phone} />
-      </label>
-      <label>
-        NPWP
+      </FormField>
+      <FormField label="NPWP">
         <input bind:value={form.taxId} />
-      </label>
-      <label>
-        Mata uang
+      </FormField>
+      <FormField label="Mata uang">
         <select bind:value={form.defaultCurrency}>
           <option value="IDR">IDR</option>
           <option value="USD">USD</option>
         </select>
-      </label>
-      <label>
-        Alamat
+      </FormField>
+      <FormField label="Alamat">
         <textarea bind:value={form.address} rows="2"></textarea>
-      </label>
-      <label>
-        Catatan
+      </FormField>
+      <FormField label="Catatan">
         <textarea bind:value={form.notes} rows="2"></textarea>
-      </label>
+      </FormField>
 
       <div class="form-actions">
         <button type="submit" disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan'}</button>
@@ -173,11 +171,16 @@
   </aside>
 </div>
 
+<ConfirmDialog
+  open={pendingDelete !== null}
+  title="Hapus klien"
+  message={`Hapus klien "${pendingDelete?.name ?? ''}"?`}
+  confirmLabel="Hapus"
+  onConfirm={confirmDelete}
+  onCancel={() => (pendingDelete = null)}
+/>
+
 <style>
-  h1 {
-    font-size: 1.4rem;
-    margin: 0 0 1rem;
-  }
   .cols {
     display: grid;
     grid-template-columns: 1fr 20rem;
@@ -189,29 +192,7 @@
       grid-template-columns: 1fr;
     }
   }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    background: #fff;
-    border: 1px solid #e5e5e5;
-    border-radius: 8px;
-    overflow: hidden;
-  }
-  th,
-  td {
-    text-align: left;
-    padding: 0.55rem 0.7rem;
-    font-size: 0.92rem;
-    border-bottom: 1px solid #eee;
-  }
-  th {
-    background: #f7f7f7;
-    font-weight: 600;
-  }
-  tr:last-child td {
-    border-bottom: none;
-  }
-  tr.editing {
+  :global(.editing) {
     background: #eef4ff;
   }
   .actions {
@@ -260,25 +241,18 @@
     margin: 0 0 0.3rem;
     font-size: 1rem;
   }
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    font-size: 0.88rem;
-    color: #333;
-  }
-  input,
-  select,
-  textarea {
+  :global(input),
+  :global(select),
+  :global(textarea) {
     padding: 0.45rem 0.55rem;
     border: 1px solid #ccc;
     border-radius: 5px;
     font-size: 0.92rem;
     font-family: inherit;
   }
-  input:focus,
-  select:focus,
-  textarea:focus {
+  :global(input:focus),
+  :global(select:focus),
+  :global(textarea:focus) {
     outline: 2px solid #2563eb;
     outline-offset: 1px;
     border-color: #2563eb;
@@ -290,12 +264,5 @@
   }
   .note {
     color: #777;
-  }
-  .error {
-    color: #b91c1c;
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    border-radius: 6px;
-    padding: 0.6rem 0.8rem;
   }
 </style>

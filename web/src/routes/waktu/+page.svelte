@@ -1,7 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, ApiError } from '$lib/api';
+  import { ApiError } from '$lib/api';
+  import { timeEntryApi } from '$lib/timeEntries';
+  import { projectApi } from '$lib/projects';
   import type { Project, TimeEntry, TimeEntryInput } from '$lib/types';
+  import PageHeader from '$components/PageHeader.svelte';
+  import DataTable from '$components/DataTable.svelte';
+  import FormField from '$components/FormField.svelte';
+  import ErrorBanner from '$components/ErrorBanner.svelte';
+  import ConfirmDialog from '$components/ConfirmDialog.svelte';
 
   let entries = $state<TimeEntry[]>([]);
   let projects = $state<Project[]>([]);
@@ -10,31 +17,24 @@
 
   let editingId = $state<number | null>(null);
   let form = $state<TimeEntryInput>(emptyForm());
-  let hours = $state<string>('');       // input jam (desimal)
+  let hours = $state<string>('');
   let saving = $state(false);
 
-  function emptyForm(): TimeEntryInput {
-    return {
-      projectId: null,
-      workDate: today(),
-      minutes: 0,
-      description: '',
-      billable: true
-    };
-  }
+  let pendingDelete = $state<TimeEntry | null>(null);
 
   function today(): string {
     return new Date().toISOString().slice(0, 10);
+  }
+
+  function emptyForm(): TimeEntryInput {
+    return { projectId: null, workDate: today(), minutes: 0, description: '', billable: true };
   }
 
   async function load() {
     loading = true;
     error = '';
     try {
-      [entries, projects] = await Promise.all([
-        api<TimeEntry[]>('/time-entries'),
-        api<Project[]>('/projects')
-      ]);
+      [entries, projects] = await Promise.all([timeEntryApi.list(), projectApi.list()]);
     } catch (e) {
       error = e instanceof ApiError ? e.message : 'Gagal memuat data';
     } finally {
@@ -59,19 +59,13 @@
       description: t.description ?? '',
       billable: t.billable
     };
-    hours = minutesToHours(t.minutes);
+    hours = String(Math.round((t.minutes / 60) * 100) / 100);
   }
 
   function cancel() {
     editingId = null;
     form = emptyForm();
     hours = '';
-  }
-
-  function minutesToHours(min: number): string {
-    const h = min / 60;
-    // buang nol di belakang koma
-    return String(Math.round(h * 100) / 100);
   }
 
   async function submit(e: SubmitEvent) {
@@ -86,11 +80,15 @@
 
     saving = true;
     try {
-      const body = { ...form, minutes: mins, description: form.description || undefined };
+      const body: TimeEntryInput = {
+        ...form,
+        minutes: mins,
+        description: form.description || undefined
+      };
       if (editingId === null) {
-        await api('/time-entries', { method: 'POST', body });
+        await timeEntryApi.create(body);
       } else {
-        await api(`/time-entries/${editingId}`, { method: 'PUT', body });
+        await timeEntryApi.update(editingId, body);
       }
       cancel();
       await load();
@@ -101,11 +99,13 @@
     }
   }
 
-  async function remove(t: TimeEntry) {
-    if (!confirm('Hapus catatan jam ini?')) return;
+  async function confirmDelete() {
+    const t = pendingDelete;
+    pendingDelete = null;
+    if (!t) return;
     error = '';
     try {
-      await api(`/time-entries/${t.id}`, { method: 'DELETE' });
+      await timeEntryApi.remove(t.id);
       await load();
     } catch (e) {
       error = e instanceof ApiError ? e.message : 'Gagal menghapus';
@@ -121,8 +121,11 @@
   }
 
   function fmtDate(d: string): string {
-    const dt = new Date(d + 'T00:00:00');
-    return dt.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    return new Date(d + 'T00:00:00').toLocaleDateString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    });
   }
 </script>
 
@@ -130,21 +133,17 @@
   <title>Waktu · fond</title>
 </svelte:head>
 
-<h1>Catatan Waktu</h1>
+<PageHeader title="Catatan Waktu" />
 
-{#if error}
-  <p class="error">{error}</p>
-{/if}
+<ErrorBanner message={error} />
 
 <div class="cols">
   <section>
     {#if loading}
       <p class="note">Memuat…</p>
-    {:else if entries.length === 0}
-      <p class="note">Belum ada catatan waktu.</p>
     {:else}
-      <table>
-        <thead>
+      <DataTable empty={entries.length === 0} emptyText="Belum ada catatan waktu.">
+        {#snippet head()}
           <tr>
             <th>Tanggal</th>
             <th>Project</th>
@@ -152,8 +151,8 @@
             <th>Keterangan</th>
             <th></th>
           </tr>
-        </thead>
-        <tbody>
+        {/snippet}
+        {#snippet body()}
           {#each entries as t (t.id)}
             <tr class:editing={editingId === t.id}>
               <td>{fmtDate(t.workDate)}</td>
@@ -165,12 +164,12 @@
               <td class="desc">{t.description ?? '—'}</td>
               <td class="actions">
                 <button onclick={() => startEdit(t)}>Ubah</button>
-                <button class="danger" onclick={() => remove(t)}>Hapus</button>
+                <button class="danger" onclick={() => (pendingDelete = t)}>Hapus</button>
               </td>
             </tr>
           {/each}
-        </tbody>
-      </table>
+        {/snippet}
+      </DataTable>
     {/if}
   </section>
 
@@ -182,31 +181,26 @@
         <p class="note">Buat project dulu di halaman Project.</p>
       {/if}
 
-      <label>
-        Project
+      <FormField label="Project">
         <select bind:value={form.projectId} required>
           <option value={null} disabled>Pilih project…</option>
           {#each projects as p (p.id)}
             <option value={p.id}>{p.name}</option>
           {/each}
         </select>
-      </label>
-      <label>
-        Tanggal
+      </FormField>
+      <FormField label="Tanggal">
         <input type="date" bind:value={form.workDate} required />
-      </label>
-      <label>
-        Durasi (jam)
+      </FormField>
+      <FormField label="Durasi (jam)">
         <input type="number" min="0" step="0.25" bind:value={hours} required />
-      </label>
-      <label>
-        Keterangan
+      </FormField>
+      <FormField label="Keterangan">
         <input bind:value={form.description} maxlength="500" />
-      </label>
-      <label class="checkbox">
+      </FormField>
+      <FormField label="Ditagihkan">
         <input type="checkbox" bind:checked={form.billable} />
-        Ditagihkan
-      </label>
+      </FormField>
 
       <div class="form-actions">
         <button type="submit" disabled={saving || projects.length === 0}>
@@ -220,11 +214,16 @@
   </aside>
 </div>
 
+<ConfirmDialog
+  open={pendingDelete !== null}
+  title="Hapus catatan"
+  message="Hapus catatan waktu ini?"
+  confirmLabel="Hapus"
+  onConfirm={confirmDelete}
+  onCancel={() => (pendingDelete = null)}
+/>
+
 <style>
-  h1 {
-    font-size: 1.4rem;
-    margin: 0 0 1rem;
-  }
   .cols {
     display: grid;
     grid-template-columns: 1fr 20rem;
@@ -236,29 +235,7 @@
       grid-template-columns: 1fr;
     }
   }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    background: #fff;
-    border: 1px solid #e5e5e5;
-    border-radius: 8px;
-    overflow: hidden;
-  }
-  th,
-  td {
-    text-align: left;
-    padding: 0.55rem 0.7rem;
-    font-size: 0.92rem;
-    border-bottom: 1px solid #eee;
-  }
-  th {
-    background: #f7f7f7;
-    font-weight: 600;
-  }
-  tr:last-child td {
-    border-bottom: none;
-  }
-  tr.editing {
+  :global(.editing) {
     background: #eef4ff;
   }
   .desc {
@@ -319,31 +296,19 @@
     margin: 0 0 0.3rem;
     font-size: 1rem;
   }
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    font-size: 0.88rem;
-    color: #333;
-  }
-  label.checkbox {
-    flex-direction: row;
-    align-items: center;
-    gap: 0.4rem;
-  }
-  input,
-  select {
+  :global(input),
+  :global(select) {
     padding: 0.45rem 0.55rem;
     border: 1px solid #ccc;
     border-radius: 5px;
     font-size: 0.92rem;
     font-family: inherit;
   }
-  input[type='checkbox'] {
+  :global(input[type='checkbox']) {
     width: auto;
   }
-  input:focus,
-  select:focus {
+  :global(input:focus),
+  :global(select:focus) {
     outline: 2px solid #2563eb;
     outline-offset: 1px;
     border-color: #2563eb;
@@ -355,12 +320,5 @@
   }
   .note {
     color: #777;
-  }
-  .error {
-    color: #b91c1c;
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    border-radius: 6px;
-    padding: 0.6rem 0.8rem;
   }
 </style>

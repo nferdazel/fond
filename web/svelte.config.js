@@ -9,7 +9,11 @@ const config = {
     // SPA fallback agar route dinamis (CRUD) tetap jalan tanpa prerender semua.
     adapter: adapter({
       fallback: 'index.html'
-    })
+    }),
+    alias: {
+      // Komponen UI generik. `$lib` disediakan SvelteKit.
+      $components: 'src/components'
+    }
   }
 };
 

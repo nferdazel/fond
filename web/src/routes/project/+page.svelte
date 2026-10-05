@@ -1,7 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, ApiError } from '$lib/api';
+  import { ApiError } from '$lib/api';
+  import { projectApi } from '$lib/projects';
+  import { clientApi } from '$lib/clients';
   import type { Client, Project, ProjectInput } from '$lib/types';
+  import PageHeader from '$components/PageHeader.svelte';
+  import DataTable from '$components/DataTable.svelte';
+  import FormField from '$components/FormField.svelte';
+  import ErrorBanner from '$components/ErrorBanner.svelte';
+  import ConfirmDialog from '$components/ConfirmDialog.svelte';
 
   let projects = $state<Project[]>([]);
   let clients = $state<Client[]>([]);
@@ -11,6 +18,8 @@
   let editingId = $state<number | null>(null);
   let form = $state<ProjectInput>(emptyForm());
   let saving = $state(false);
+
+  let pendingDelete = $state<Project | null>(null);
 
   function emptyForm(): ProjectInput {
     return {
@@ -28,10 +37,7 @@
     loading = true;
     error = '';
     try {
-      [projects, clients] = await Promise.all([
-        api<Project[]>('/projects'),
-        api<Client[]>('/clients')
-      ]);
+      [projects, clients] = await Promise.all([projectApi.list(), clientApi.list()]);
     } catch (e) {
       error = e instanceof ApiError ? e.message : 'Gagal memuat data';
     } finally {
@@ -69,7 +75,7 @@
     saving = true;
     error = '';
     try {
-      const body = {
+      const body: ProjectInput = {
         clientId: form.clientId,
         name: form.name,
         status: form.status,
@@ -79,9 +85,9 @@
         endedAt: form.endedAt || null
       };
       if (editingId === null) {
-        await api('/projects', { method: 'POST', body });
+        await projectApi.create(body);
       } else {
-        await api(`/projects/${editingId}`, { method: 'PUT', body });
+        await projectApi.update(editingId, body);
       }
       cancel();
       await load();
@@ -92,11 +98,13 @@
     }
   }
 
-  async function remove(p: Project) {
-    if (!confirm(`Hapus project "${p.name}"?`)) return;
+  async function confirmDelete() {
+    const p = pendingDelete;
+    pendingDelete = null;
+    if (!p) return;
     error = '';
     try {
-      await api(`/projects/${p.id}`, { method: 'DELETE' });
+      await projectApi.remove(p.id);
       await load();
     } catch (e) {
       error = e instanceof ApiError ? e.message : 'Gagal menghapus';
@@ -114,21 +122,17 @@
   <title>Project · fond</title>
 </svelte:head>
 
-<h1>Project</h1>
+<PageHeader title="Project" />
 
-{#if error}
-  <p class="error">{error}</p>
-{/if}
+<ErrorBanner message={error} />
 
 <div class="cols">
   <section>
     {#if loading}
       <p class="note">Memuat…</p>
-    {:else if projects.length === 0}
-      <p class="note">Belum ada project.</p>
     {:else}
-      <table>
-        <thead>
+      <DataTable empty={projects.length === 0} emptyText="Belum ada project.">
+        {#snippet head()}
           <tr>
             <th>Nama</th>
             <th>Klien</th>
@@ -136,8 +140,8 @@
             <th>Tarif/jam</th>
             <th></th>
           </tr>
-        </thead>
-        <tbody>
+        {/snippet}
+        {#snippet body()}
           {#each projects as p (p.id)}
             <tr class:editing={editingId === p.id}>
               <td>{p.name}</td>
@@ -152,12 +156,12 @@
               </td>
               <td class="actions">
                 <button onclick={() => startEdit(p)}>Ubah</button>
-                <button class="danger" onclick={() => remove(p)}>Hapus</button>
+                <button class="danger" onclick={() => (pendingDelete = p)}>Hapus</button>
               </td>
             </tr>
           {/each}
-        </tbody>
-      </table>
+        {/snippet}
+      </DataTable>
     {/if}
   </section>
 
@@ -166,49 +170,42 @@
       <h2>{editingId === null ? 'Tambah project' : 'Ubah project'}</h2>
 
       {#if clients.length === 0}
-        <p class="note">Buat klien dulu di halaman Freelance.</p>
+        <p class="note">Buat klien dulu di halaman Klien.</p>
       {/if}
 
-      <label>
-        Klien
+      <FormField label="Klien">
         <select bind:value={form.clientId} required>
           <option value={null} disabled>Pilih klien…</option>
           {#each clients as c (c.id)}
             <option value={c.id}>{c.name}</option>
           {/each}
         </select>
-      </label>
-      <label>
-        Nama project
+      </FormField>
+      <FormField label="Nama project">
         <input bind:value={form.name} required maxlength="200" />
-      </label>
-      <label>
-        Status
+      </FormField>
+      <FormField label="Status">
         <select bind:value={form.status}>
           <option value="active">Aktif</option>
           <option value="paused">Jeda</option>
           <option value="done">Selesai</option>
         </select>
-      </label>
-      <label>
-        Tarif per jam
+      </FormField>
+      <FormField label="Tarif per jam">
         <input type="number" min="0" step="1000" bind:value={form.hourlyRate} />
-      </label>
-      <label>
-        Mata uang
+      </FormField>
+      <FormField label="Mata uang">
         <select bind:value={form.currency}>
           <option value="IDR">IDR</option>
           <option value="USD">USD</option>
         </select>
-      </label>
-      <label>
-        Mulai
+      </FormField>
+      <FormField label="Mulai">
         <input type="date" bind:value={form.startedAt} />
-      </label>
-      <label>
-        Selesai
+      </FormField>
+      <FormField label="Selesai">
         <input type="date" bind:value={form.endedAt} />
-      </label>
+      </FormField>
 
       <div class="form-actions">
         <button type="submit" disabled={saving || clients.length === 0}>
@@ -222,11 +219,16 @@
   </aside>
 </div>
 
+<ConfirmDialog
+  open={pendingDelete !== null}
+  title="Hapus project"
+  message={`Hapus project "${pendingDelete?.name ?? ''}"?`}
+  confirmLabel="Hapus"
+  onConfirm={confirmDelete}
+  onCancel={() => (pendingDelete = null)}
+/>
+
 <style>
-  h1 {
-    font-size: 1.4rem;
-    margin: 0 0 1rem;
-  }
   .cols {
     display: grid;
     grid-template-columns: 1fr 20rem;
@@ -238,29 +240,7 @@
       grid-template-columns: 1fr;
     }
   }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    background: #fff;
-    border: 1px solid #e5e5e5;
-    border-radius: 8px;
-    overflow: hidden;
-  }
-  th,
-  td {
-    text-align: left;
-    padding: 0.55rem 0.7rem;
-    font-size: 0.92rem;
-    border-bottom: 1px solid #eee;
-  }
-  th {
-    background: #f7f7f7;
-    font-weight: 600;
-  }
-  tr:last-child td {
-    border-bottom: none;
-  }
-  tr.editing {
+  :global(.editing) {
     background: #eef4ff;
   }
   .actions {
@@ -309,23 +289,16 @@
     margin: 0 0 0.3rem;
     font-size: 1rem;
   }
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    font-size: 0.88rem;
-    color: #333;
-  }
-  input,
-  select {
+  :global(input),
+  :global(select) {
     padding: 0.45rem 0.55rem;
     border: 1px solid #ccc;
     border-radius: 5px;
     font-size: 0.92rem;
     font-family: inherit;
   }
-  input:focus,
-  select:focus {
+  :global(input:focus),
+  :global(select:focus) {
     outline: 2px solid #2563eb;
     outline-offset: 1px;
     border-color: #2563eb;
@@ -337,12 +310,5 @@
   }
   .note {
     color: #777;
-  }
-  .error {
-    color: #b91c1c;
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    border-radius: 6px;
-    padding: 0.6rem 0.8rem;
   }
 </style>
