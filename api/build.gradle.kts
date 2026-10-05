@@ -46,7 +46,7 @@ dependencies {
     implementation("io.quarkus:quarkus-elytron-security-common")
 
     // --- PDF (invoice) ---
-    implementation("com.github.librepdf:openpdf:1.3.39")
+    implementation("com.github.librepdf:openpdf:3.0.5")
 
     // --- Test ---
     testImplementation("io.quarkus:quarkus-junit5")
