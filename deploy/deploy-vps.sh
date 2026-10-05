@@ -26,21 +26,30 @@ fi
 : "${FOND_GIT_URL:=github-fond:nferdazel/fond.git}"
 
 MONO_DIR="$APP_DIR/monorepo"
+STATE_FILE="$APP_DIR/.deployed_rev"   # revisi yang terakhir BENAR-BENAR di-build
 IS_FIRST=0
 
 if [ -d "$MONO_DIR/.git" ]; then
   cd "$MONO_DIR"
-  OLD_REV=$(git rev-parse HEAD 2>/dev/null || echo "")
+  # Bandingkan dengan revisi yang terakhir di-build (state), bukan HEAD git.
+  # Ini mencegah deploy terlewat saat dua push cepat (HEAD sudah bergerak).
+  if [ -f "$STATE_FILE" ]; then
+    OLD_REV=$(cat "$STATE_FILE")
+  else
+    OLD_REV=""
+  fi
   git fetch origin main && git reset --hard origin/main 2>&1 | tee -a "$LOG"
   NEW_REV=$(git rev-parse HEAD 2>/dev/null || echo "")
-  if [ "$OLD_REV" != "$NEW_REV" ] && [ -n "$OLD_REV" ]; then
+  if [ -n "$OLD_REV" ] && [ "$OLD_REV" != "$NEW_REV" ]; then
     CHANGED_FILES=$(git diff --name-only "$OLD_REV" "$NEW_REV" 2>/dev/null || echo "api/ web/")
   else
+    # Tidak ada state (deploy pertama) atau revisi sama: build semua untuk aman.
     CHANGED_FILES="api/ web/"
   fi
 else
   log "Cloning fond -> $MONO_DIR"
   git clone "$FOND_GIT_URL" "$MONO_DIR" 2>&1 | tee -a "$LOG"
+  NEW_REV=$(git -C "$MONO_DIR" rev-parse HEAD 2>/dev/null || echo "")
   CHANGED_FILES="api/ web/"
   IS_FIRST=1
 fi
@@ -103,3 +112,8 @@ if echo "$CHANGED_FILES" | grep -q "^web/" || [ "$IS_FIRST" -eq 1 ]; then
 fi
 
 log "Deployment completed successfully for $REPO"
+
+# Catat revisi yang sudah di-build, untuk perbandingan deploy berikutnya.
+if [ -n "${NEW_REV:-}" ]; then
+  echo "$NEW_REV" > "$STATE_FILE"
+fi
