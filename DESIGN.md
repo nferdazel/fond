@@ -27,33 +27,36 @@ MOTION 1.*
 
 ## 2. Palet (maksimal 2 core + 1 aksen)
 
-Neutral sebagai fondasi; satu aksen sebagai penanda.
+**Aksen diambil dari identitas Qouver** (`qouver_web/web/styles.css`, "Workshop
+Broadsheet"): terakota `#b23a1a`. Ini aksen brand yang sudah ada, bukan pilihan
+baru, dan kontrasnya terverifikasi.
 
 | Peran | Light | Dark | Alasan |
 |---|---|---|---|
-| Latar kanvas | `#f7f7f6` | `#16181c` | Abu hangat (bukan putih steril), lembut untuk mata kerja lama |
+| Latar kanvas | `#f3f1ec` | `#16181c` | Kertas hangat (selaras paper `#edeae3` qouver), lembut untuk kerja lama |
 | Permukaan | `#ffffff` | `#1e2126` | Pemisah dari kanvas dengan makna elevasi |
-| Teks utama | `#1b1d21` | `#e8e9ea` | Kontras tinggi (≥ 4.5:1) |
-| Teks sekunder | `#5b6068` | `#a3a8b0` | Metadata/label, tetap ≥ 4.5:1 |
-| Garis | `#e3e4e2` | `#2c3036` | Batas halus, bukan dekorasi |
-| **Aksen** | `#2f6f4f` (hijau hutan) | `#5fae85` | Penanda aksi utama. Hijau = "kerja/tenang", bukan biru-ungu default AI |
+| Teks utama | `#141311` | `#eceae4` | Tinta (sama dengan `--ink` qouver), kontras tinggi |
+| Teks sekunder | `#5f5c55` | `#a8a49b` | Metadata/label, tetap >= 4.5:1 |
+| Garis | `#d9d4c8` | `#2c3036` | Batas halus (keluarga `--rule` qouver) |
+| **Aksen** | `#b23a1a` | `#e4683f` | **Terakota Qouver.** Putih di atasnya 5.98:1 (lolos AA) |
 | Bahaya | `#b3261e` | `#f2837c` | Hapus/peringatan saja |
-
-Alasan aksen hijau, bukan biru: biru adalah default model (dan biru-ungu gradien
-dilarang R-01). Hijau hutan memberi `fond` karakter yang tenang dan spesifik, dan
-lolos kontras di kedua tema.
 
 **Aturan:** aksen hanya di aksi utama, fokus, dan satu penanda aktif. Tidak untuk
 semua tombol/ikon/garis (R-29). Tidak ada gradien (R-01).
+Catatan: `--signal #e24e1b` qouver hanya 3.93:1 dengan teks putih, jadi **tidak**
+dipakai untuk tombol; terakota `#b23a1a` yang dipakai.
 
 ## 3. Tipografi
 
 - **Satu keluarga sans** untuk semuanya, alasan: panel padat data, butuh keseragaman
-  dan angka yang rapi. Bukan font "khas AI".
+  dan angka yang rapi.
 - **Pilihan:** `system-ui` stack (San Francisco / Segoe UI / Roboto / Noto). Alasan:
   (1) nol biaya webfont, penting untuk VPS kecil dan aplikasi internal; (2) terasa
-  native di tiap OS; (3) tidak terikat tren font yang berumur pendek. Boleh diganti
-  ke webfont kalau kelak ada identitas brand.
+  native di tiap OS; (3) tidak terikat tren font berumur pendek.
+- **Catatan keseragaman brand:** situs publik `qouver_web` memakai **Archivo**
+  (sans) + **Fraunces** (serif display). `fond` belum mengadopsinya agar tetap
+  tanpa webfont. Bila ingin identitas penuh, `--font-sans` tinggal diarahkan ke
+  Archivo (file `archivo-var.woff2` sudah ada di repo `qouver_web`).
 - **Mono** hanya untuk angka teknis (port, id, log) dengan rasio proporsional,
   bukan heading besar bergaya terminal (R-06).
 - **Skala tipe (fluid, `clamp`):** body 0.9–1rem, label 0.8rem, judul halaman

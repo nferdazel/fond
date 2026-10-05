@@ -1,19 +1,19 @@
 /* fond: design tokens dan dasar. Lihat DESIGN.md untuk alasan tiap keputusan. */
 
 :root {
-  /* Palet: light */
-  --canvas: #f7f7f6;
+  /* Palet: light. Aksen terakota diambil dari identitas Qouver (#b23a1a). */
+  --canvas: #f3f1ec;
   --surface: #ffffff;
-  --surface-2: #f1f1ef;
-  --text: #1b1d21;
-  --text-muted: #5b6068;
-  --line: #e3e4e2;
-  --accent: #2f6f4f;
+  --surface-2: #f1efe9;
+  --text: #141311;
+  --text-muted: #5f5c55;
+  --line: #d9d4c8;
+  --accent: #b23a1a;
   --accent-contrast: #ffffff;
-  --accent-soft: #e7f0eb;
+  --accent-soft: #f6e5df;
   --danger: #b3261e;
   --danger-soft: #fdecea;
-  --focus: #2f6f4f;
+  --focus: #b23a1a;
 
   /* Bentuk */
   --radius-sm: 6px;
@@ -45,15 +45,15 @@
   --canvas: #16181c;
   --surface: #1e2126;
   --surface-2: #24282e;
-  --text: #e8e9ea;
-  --text-muted: #a3a8b0;
+  --text: #eceae4;
+  --text-muted: #a8a49b;
   --line: #2c3036;
-  --accent: #5fae85;
-  --accent-contrast: #10231a;
-  --accent-soft: #1d2b24;
+  --accent: #e4683f;
+  --accent-contrast: #1c0f0a;
+  --accent-soft: #2a1d16;
   --danger: #f2837c;
   --danger-soft: #2a1c1b;
-  --focus: #5fae85;
+  --focus: #e4683f;
 
   color-scheme: dark;
 }
