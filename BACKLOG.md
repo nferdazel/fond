@@ -57,12 +57,11 @@
 
 ## Temuan audit & follow-up (loop berikutnya)
 
-- [x] **A1** — jOOQ codegen disiapkan (plugin `nu.studer.jooq` + `DDLDatabase`
-  membaca `V1__init.sql`; tanpa DB hidup). Output: `build/generated-sources/jooq`.
-  ⚠️ **RISIKO:** `DDLDatabase` (jooq-meta-extensions) parsing SQL via H2 dan dikenal
-  rewel pada beberapa dialek. **Belum diuji** (tidak bisa build di mesin ini).
-  Jika gagal di CI, alternatif: (a) codegen dari DB hidup di CI (service postgres),
-  atau (b) buang codegen, pakai `DSL.field(...)` manual. Keputusan ditunda sampai CI.
+- [ ] **A1** — jOOQ codegen DIBATALKAN sementara. Plugin `nu.studer.jooq` gagal
+  compile di build pertama (24 error "Unresolved reference" pada DSL `generator`/
+  `target`; API plugin belum tervalidasi). Keputusan: jOOQ **tanpa codegen**
+  (query via `DSLContext`) sampai bisa diuji. Menambahkannya kelak tidak
+  mengubah kode domain.
 - [~] **A2** — Auth: **fondasi selesai, integrasi HTTP belum.**
   - Sudah: `V2__user_auth.sql` (app_user, user_session), `PasswordHasher` (bcrypt
     via `BcryptUtil` Quarkus — bukan library pihak ketiga), `SessionTokens`
