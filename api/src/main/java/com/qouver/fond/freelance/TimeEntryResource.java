@@ -34,6 +34,12 @@ public class TimeEntryResource {
     }
 
     @GET
+    @Path("/billable")
+    public List<TimeEntryRepository.BillableRow> billable(@QueryParam("clientId") long clientId) {
+        return service.billableByClient(clientId);
+    }
+
+    @GET
     @Path("/{id}")
     public TimeEntry get(@PathParam("id") long id) {
         return service.get(id);

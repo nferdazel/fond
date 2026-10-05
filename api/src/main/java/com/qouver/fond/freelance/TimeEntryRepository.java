@@ -39,6 +39,45 @@ public class TimeEntryRepository {
                 .fetchOptional().map(TimeEntryRepository::map);
     }
 
+    /**
+     * Baris siap tagih untuk klien: billable dan belum ditautkan ke invoice.
+     * Mengembalikan (id, nama project, tarif, mata uang, menit).
+     */
+    public List<BillableRow> findBillableByClient(long clientId) {
+        return dsl.resultQuery(
+                        "SELECT t.id, p.id AS project_id, p.name AS project_name, p.hourly_rate, "
+                                + "p.currency, t.minutes, t.work_date "
+                                + "FROM time_entry t JOIN project p ON p.id = t.project_id "
+                                + "WHERE p.client_id = ? AND t.billable = true AND t.invoice_id IS NULL "
+                                + "ORDER BY p.name, t.work_date",
+                        clientId)
+                .fetch(r -> new BillableRow(
+                        r.get("id", Long.class),
+                        r.get("project_id", Long.class),
+                        r.get("project_name", String.class),
+                        r.get("hourly_rate", java.math.BigDecimal.class),
+                        r.get("currency", String.class),
+                        r.get("minutes", Integer.class)));
+    }
+
+    /** Tandai time entry sebagai sudah ditagih. */
+    public void linkToInvoice(java.util.List<Long> timeEntryIds, long invoiceId) {
+        for (Long id : timeEntryIds) {
+            dsl.resultQuery("UPDATE time_entry SET invoice_id = ? WHERE id = ?", invoiceId, id)
+                    .execute();
+        }
+    }
+
+    public void unlinkFromInvoice(long invoiceId) {
+        dsl.resultQuery("UPDATE time_entry SET invoice_id = NULL WHERE invoice_id = ?", invoiceId)
+                .execute();
+    }
+
+    /** Proyeksi baris siap tagih. */
+    public record BillableRow(long timeEntryId, long projectId, String projectName,
+                              java.math.BigDecimal hourlyRate, String currency, int minutes) {
+    }
+
     public long create(long projectId, LocalDate workDate, int minutes,
                        String description, boolean billable) {
         Long id = dsl.resultQuery(

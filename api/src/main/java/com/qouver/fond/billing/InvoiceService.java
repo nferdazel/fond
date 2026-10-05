@@ -2,13 +2,17 @@ package com.qouver.fond.billing;
 
 import com.qouver.fond.common.ApiException;
 import com.qouver.fond.freelance.ClientRepository;
+import com.qouver.fond.freelance.TimeEntryRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -24,6 +28,9 @@ public class InvoiceService {
 
     @Inject
     ClientRepository clientRepository;
+
+    @Inject
+    TimeEntryRepository timeEntryRepository;
 
     public List<Invoice> list() {
         return repository.findAll();
@@ -76,12 +83,92 @@ public class InvoiceService {
 
     @Transactional
     public void delete(long id) {
+        // Lepas tautan time entry agar bisa ditagih lagi.
+        timeEntryRepository.unlinkFromInvoice(id);
         if (!repository.delete(id)) {
             throw ApiException.notFound("invoice tidak ditemukan");
         }
     }
 
     // ── internal ──
+
+    /**
+     * Buat invoice dari catatan waktu terpilih.
+     *
+     * Aturan:
+     * - Semua time entry harus billable, belum ditagih, dan milik klien ini.
+     * - Item dikelompokkan per project: jam (menit/60) x tarif per jam.
+     * - Semua project harus bermata uang sama (invoice satu mata uang).
+     * - Setelah dibuat, time entry ditautkan ke invoice (cegah double-billing).
+     */
+    @Transactional
+    public Invoice createFromTimeEntries(InvoiceFromTimeEntriesInput in) {
+        requireClient(in.clientId());
+
+        // Ambil semua baris siap tagih klien, indeks per id.
+        var billable = timeEntryRepository.findBillableByClient(in.clientId());
+        Map<Long, TimeEntryRepository.BillableRow> byId = new LinkedHashMap<>();
+        for (var row : billable) {
+            byId.put(row.timeEntryId(), row);
+        }
+
+        // Validasi: setiap id yang diminta harus siap tagih untuk klien ini.
+        List<TimeEntryRepository.BillableRow> selected = new ArrayList<>();
+        for (Long id : in.timeEntryIds()) {
+            var row = byId.get(id);
+            if (row == null) {
+                throw ApiException.badRequest(
+                        "catatan waktu " + id + " tidak valid (bukan milik klien, belum billable, atau sudah ditagih)");
+            }
+            selected.add(row);
+        }
+
+        // Tentukan mata uang: harus seragam.
+        String currency = selected.get(0).currency();
+        for (var row : selected) {
+            if (!currency.equals(row.currency())) {
+                throw ApiException.badRequest(
+                        "catatan waktu punya mata uang berbeda; pisahkan per mata uang");
+            }
+        }
+
+        // Kelompokkan menit (dan tarif) per project.
+        Map<Long, ProjectAgg> agg = new LinkedHashMap<>();
+        for (var row : selected) {
+            agg.computeIfAbsent(row.projectId(), k -> new ProjectAgg(row.projectName(), row.hourlyRate()))
+                    .minutes += row.minutes();
+        }
+
+        // Bangun item: jumlah = jam (2 desimal), harga = tarif per jam.
+        List<InvoiceItemInput> items = new ArrayList<>();
+        for (var entry : agg.entrySet()) {
+            var a = entry.getValue();
+            BigDecimal hours = BigDecimal.valueOf(a.minutes)
+                    .divide(BigDecimal.valueOf(60), 2, java.math.RoundingMode.HALF_UP);
+            BigDecimal rate = a.hourlyRate == null ? BigDecimal.ZERO : a.hourlyRate;
+            items.add(new InvoiceItemInput("Tagihan " + a.projectName, hours, rate));
+        }
+
+        InvoiceInput input = new InvoiceInput(
+                in.clientId(), currency, null, in.issuedAt(),
+                in.dueDays() == null ? 14 : in.dueDays(),
+                in.taxRate(), in.notes(), items);
+
+        Invoice invoice = create(input);
+        timeEntryRepository.linkToInvoice(in.timeEntryIds(), invoice.id());
+        return invoice;
+    }
+
+    private static final class ProjectAgg {
+        final String projectName;
+        final BigDecimal hourlyRate;
+        int minutes;
+
+        ProjectAgg(String projectName, BigDecimal hourlyRate) {
+            this.projectName = projectName;
+            this.hourlyRate = hourlyRate;
+        }
+    }
 
     private Invoice loadWithTotals(long id) {
         Invoice header = repository.findById(id)

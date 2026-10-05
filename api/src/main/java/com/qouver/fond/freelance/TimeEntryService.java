@@ -23,6 +23,11 @@ public class TimeEntryService {
         return repository.findAll(projectId);
     }
 
+    /** Baris siap tagih untuk klien (billable, belum ditagih). */
+    public List<TimeEntryRepository.BillableRow> billableByClient(long clientId) {
+        return repository.findBillableByClient(clientId);
+    }
+
     public TimeEntry get(long id) {
         return repository.findById(id)
                 .orElseThrow(() -> ApiException.notFound("catatan waktu tidak ditemukan"));
