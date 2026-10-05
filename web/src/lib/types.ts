@@ -119,3 +119,27 @@ export type InvoiceInput = {
   notes?: string;
   items: InvoiceItemInput[];
 };
+
+export type Payment = {
+  id: number;
+  invoiceId: number | null;
+  invoiceNumber: string | null;
+  paidAt: string;
+  amount: number;
+  currency: string;
+  exchangeRate: number;
+  amountIdr: number;
+  method: string | null;
+  note: string | null;
+  createdAt: string;
+};
+
+export type PaymentInput = {
+  invoiceId: number | null;
+  paidAt: string;
+  amount: number;
+  currency?: string;
+  exchangeRate?: number | null;
+  method?: string;
+  note?: string;
+};

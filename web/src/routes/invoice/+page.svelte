@@ -4,12 +4,14 @@
   import { invoiceApi } from '$lib/invoices';
   import { clientApi } from '$lib/clients';
   import { timeEntryApi } from '$lib/timeEntries';
+  import { paymentApi } from '$lib/payments';
   import type { BillableRow, Client, Invoice, InvoiceInput, InvoiceItemInput } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
   import DataTable from '$components/DataTable.svelte';
   import FormField from '$components/FormField.svelte';
   import ErrorBanner from '$components/ErrorBanner.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
+  import Modal from '$components/Modal.svelte';
 
   let invoices = $state<Invoice[]>([]);
   let clients = $state<Client[]>([]);
@@ -212,6 +214,40 @@
     return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(n || 0);
   }
 
+  // ── Dialog pembayaran ──
+  let payInvoice = $state<Invoice | null>(null);
+  let payForm = $state({ paidAt: today(), amount: 0, method: '', note: '' });
+  let payBusy = $state(false);
+
+  async function openPay(inv: Invoice) {
+    payInvoice = inv;
+    payForm = { paidAt: today(), amount: inv.total, method: '', note: '' };
+  }
+
+  async function submitPay(e: SubmitEvent) {
+    e.preventDefault();
+    if (!payInvoice) return;
+    payBusy = true;
+    error = '';
+    try {
+      await paymentApi.create({
+        invoiceId: payInvoice.id,
+        paidAt: payForm.paidAt,
+        amount: payForm.amount,
+        currency: payInvoice.currency,
+        exchangeRate: payInvoice.exchangeRate,
+        method: payForm.method || undefined,
+        note: payForm.note || undefined
+      });
+      payInvoice = null;
+      await load();
+    } catch (e) {
+      error = e instanceof ApiError ? e.message : 'Gagal menyimpan pembayaran';
+    } finally {
+      payBusy = false;
+    }
+  }
+
   const statusLabels: Record<string, string> = {
     draft: 'Draf',
     sent: 'Terkirim',
@@ -261,8 +297,8 @@
                 <button onclick={() => startEdit(inv)}>Ubah</button>
                 {#if inv.status === 'draft'}
                   <button onclick={() => setStatus(inv, 'sent')}>Kirim</button>
-                {:else if inv.status === 'sent'}
-                  <button onclick={() => setStatus(inv, 'paid')}>Tandai dibayar</button>
+                {:else if inv.status === 'sent' || inv.status === 'paid'}
+                  <button onclick={() => openPay(inv)}>Bayar</button>
                 {/if}
                 <button class="danger" onclick={() => (pendingDelete = inv)}>Hapus</button>
               </td>
@@ -430,6 +466,33 @@
   onConfirm={confirmDelete}
   onCancel={() => (pendingDelete = null)}
 />
+
+<Modal
+  open={payInvoice !== null}
+  title={`Pembayaran ${payInvoice?.number ?? ''}`}
+  onClose={() => (payInvoice = null)}
+>
+  <form onsubmit={submitPay}>
+    <FormField label="Tanggal bayar">
+      <input type="date" bind:value={payForm.paidAt} required />
+    </FormField>
+    <FormField label={`Jumlah (${payInvoice?.currency ?? 'IDR'})`}>
+      <input type="number" min="0" step="100" bind:value={payForm.amount} required />
+    </FormField>
+    <FormField label="Metode" hint="opsional">
+      <input bind:value={payForm.method} maxlength="100" placeholder="Transfer, tunai, ..." />
+    </FormField>
+    <FormField label="Catatan" hint="opsional">
+      <input bind:value={payForm.note} maxlength="500" />
+    </FormField>
+    <div class="form-actions">
+      <button class="primary" type="submit" disabled={payBusy}>
+        {payBusy ? 'Menyimpan…' : 'Simpan pembayaran'}
+      </button>
+      <button type="button" onclick={() => (payInvoice = null)}>Batal</button>
+    </div>
+  </form>
+</Modal>
 
 <style>
   .loading,
