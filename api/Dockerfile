@@ -1,30 +1,38 @@
-# Native image build untuk fond-api.
-# Build ini BERAT (GraalVM) — jalankan di CI, JANGAN di VPS.
-# Hasil: image kecil, startup cepat, RAM rendah.
+# fond-api — build JVM (bukan native).
+# Dibangun DI VPS via deploy-vps.sh (pola sama dengan cbs/sds): tanpa registry.
+# Dua optimasi diterapkan:
+#   1. AppCDS (Class Data Sharing) — diaktifkan di application.properties;
+#      Quarkus men-generate archive saat build untuk mempercepat startup.
+#   2. JVM tuning di runtime — batasi heap & GC kecil (lihat JAVA_OPTS).
 
-# ── Stage 1: build native ──
-# Pakai gradle image untuk copy binary gradle (tanpa wrapper, agar repo rapi).
-FROM gradle:8.10-jdk21 AS gradle-dist
-FROM quay.io/quarkus/ubi-quarkus-mandrel-builder-image:jdk-21 AS build
-USER root
-COPY --from=gradle-dist /opt/gradle /opt/gradle
-ENV PATH="/opt/gradle/bin:${PATH}"
+# ── Stage 1: build ──
+FROM gradle:8.10-jdk21 AS build
 WORKDIR /project
-
-# Cache dependensi dulu (layer lebih stabil)
-COPY --chown=quarkus:quarkus settings.gradle.kts build.gradle.kts gradle.properties ./
-USER quarkus
+COPY settings.gradle.kts build.gradle.kts gradle.properties ./
+# Cache dependency layer
 RUN gradle dependencies --no-daemon || true
+COPY src/ src/
+RUN gradle build -DskipTests --no-daemon
 
-# Source
-COPY --chown=quarkus:quarkus src/ src/
-RUN gradle build -Dquarkus.native.enabled=true -DskipTests --no-daemon
+# ── Stage 2: runtime ──
+FROM eclipse-temurin:21-jre
+WORKDIR /deployments
 
-# ── Stage 2: runtime minimal ──
-FROM quay.io/quarkus/quarkus-micro-image:2.0
-WORKDIR /work/
-COPY --from=build /project/build/*-runner /work/application
-RUN chmod 775 /work/application
+# Quarkus fast-jar: quarkus-app/ berisi app + lib.
+COPY --from=build /project/build/quarkus-app/ /deployments/
+
+# JVM tuning untuk VPS kecil:
+#   -XX:MaxRAMPercentage     : pakai sebagian memori container, bukan seluruh host
+#   -XX:+UseSerialGC         : GC ringan, hemat CPU untuk service traffic rendah
+#   -XX:TieredStopAtLevel=1  : startup lebih cepat (kurangi JIT agresif)
+#   -Xshare:auto             : pakai CDS archive BILA ADA; jika tidak ada, JVM tetap
+#                              jalan (penting: tanpa 'auto', archive yang hilang =
+#                              JVM gagal start)
+#   -XX:SharedArchiveFile    : lokasi archive CDS hasil build Quarkus
+# ⚠️ Nama/letak archive (`app-cds.jsa`) HARUS diverifikasi setelah build pertama:
+#    lihat isi /deployments/ di image. Quarkus menaruh CDS di dalam quarkus-app/.
+#    Jika nama berbeda, sesuaikan path ini. (Belum bisa diuji di mesin pengembangan.)
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=50 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xshare:auto -XX:SharedArchiveFile=/deployments/app-cds.jsa -Djava.util.logging.manager=org.jboss.logmanager.LogManager"
+
 EXPOSE 8099
-USER 1001
-ENTRYPOINT ["/work/application"]
+ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar /deployments/quarkus-run.jar"]

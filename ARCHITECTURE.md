@@ -19,7 +19,9 @@ Browser ── HTTPS ──► fond.qouver.com (Caddy)
 2. **Skema DB dimiliki bersama** oleh `qouver-postgres`; diperintah Flyway.
 3. **Semua nilai uang** menyimpan `amount`, `currency`, `exchange_rate`, `amount_idr`
    (kurs di-freeze saat transaksi). Lihat `V1__init.sql`.
-4. **Native image** agar RAM kecil (VPS terbatas). Build di CI.
+4. **JVM Quarkus + AppCDS + JVM tuning** (bukan native). Native GraalVM terlalu
+   berat untuk di-build di VPS 2 vCPU. Build tetap **di VPS** (pola sama dengan
+   project lain) — tidak ada registry.
 5. **Kontrak deploy seragam** dengan project Qouver lain (ref-guard, HMAC, health gate).
 
 ## Modul (paket Java)
@@ -31,6 +33,7 @@ com.qouver.fond.freelance   Klien, project, time entry
 com.qouver.fond.billing     Invoice, payment, expense, PDF
 com.qouver.fond.cms         Post, integrasi git
 com.qouver.fond.server      Dashboard (read-only)
+com.qouver.fond.auth        User, hashing, sesi
 ```
 
 ## Integrasi blog ke qouver.com
@@ -38,28 +41,30 @@ com.qouver.fond.server      Dashboard (read-only)
 `fond` menulis markdown + commit ke repo `qouver_web`; push memicu CI situs.
 Situs tetap statis.
 
-## Perbedaan dari project lain
+## Deploy
 
-| | project lain | fond |
-|---|---|---|
-| Build API | di VPS (webhook) | di CI (Java native terlalu berat untuk VPS) |
-| Runtime | Go | Java native |
-| Web | campur (statis/Next.js) | statis (Svelte) |
-
-## Jalur deploy (dua lintasan)
-
-Karena API dibangun di CI sementara webhook GitHub terpicu saat push (sebelum
-image siap), deploy dipisah:
+Satu jalur, mengikuti pola cbs/sds/majadu:
 
 ```
 push main
-   ├─► GitHub webhook ──► deploy-vps.sh ──► build+deploy WEB (di VPS)
-   │
-   └─► Actions "Build & Deploy API"
-         ├─ build native image (Dockerfile)
-         ├─ push ke ghcr.io
-         └─ job deploy-api: SSH ke VPS ──► podman pull + tag + restart fond-api
+   └─► GitHub webhook ──► deploy/deploy-vps.sh (di VPS)
+          ├─ git fetch + reset
+          ├─ podman build API (JVM) -> localhost/fond-api:local -> restart
+          └─ npm run build web -> swap folder statis
 ```
 
-- **Web**: `deploy/deploy-vps.sh` (build di VPS, swap atomik `web.new` → `web`).
-- **API**: `.github/workflows/build-deploy.yml` job `deploy-api` (SSH, setelah push image).
+- **Tanpa registry / GHCR.** Tanpa secrets GitHub.
+- CI (`.github/workflows/ci.yml`) hanya menjalankan test (`gradle test`, `npm`),
+  bukan build/deploy.
+
+## Optimasi runtime
+
+| Optimasi | Efek |
+|---|---|
+| **AppCDS** (`quarkus.package.jar.appcds.enabled`) | archive kelas → startup lebih cepat |
+| `-XX:MaxRAMPercentage=50` | batasi heap |
+| `-XX:+UseSerialGC` | GC ringan, hemat CPU |
+| `-XX:TieredStopAtLevel=1` | startup lebih cepat |
+| `-Xshare:auto` | pakai CDS bila ada; aman bila tidak |
+
+Native image (GraalVM) ditunda — perlu build di mesin dengan RAM besar (bukan VPS ini).

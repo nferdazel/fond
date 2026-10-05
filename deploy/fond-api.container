@@ -1,9 +1,9 @@
-# Quadlet unit — fond API (Java native image)
+# Quadlet unit — fond API (Quarkus JVM)
 # Salin ke VPS: ~/.config/containers/systemd/fond-api.container
 # Reload: systemctl --user daemon-reload && systemctl --user enable --now fond-api
 
 [Unit]
-Description=fond API (Quarkus native)
+Description=fond API (Quarkus JVM)
 After=network-online.target
 Wants=network-online.target
 
@@ -13,6 +13,7 @@ ContainerName=fond-api
 Network=qouver
 PublishPort=127.0.0.1:8099:8099
 EnvironmentFile=/srv/qouver/apps/fond/env/fond-api.env
+# JVM tuning ada di Dockerfile (ENV JAVA_OPTS). Bisa dioverride di sini bila perlu.
 Pull=never
 
 [Service]

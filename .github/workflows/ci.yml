@@ -1,5 +1,5 @@
-# CI fond — test & pemeriksaan statis. Cepat, tanpa build native.
-# Build native ada di build-deploy.yml (hanya main).
+# CI fond — test & pemeriksaan statis.
+# Hanya test; build & deploy dilakukan di VPS (pola sama dengan project lain).
 name: CI
 
 on:

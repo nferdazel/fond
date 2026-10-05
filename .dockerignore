@@ -1,8 +1,6 @@
+# Konteks build dari root repo (bila ada). Build API memakai api/.dockerignore.
 .git
-.gitignore
 .github
-*.md
-BACKLOG.md
 node_modules
 web/.svelte-kit
 web/build
@@ -11,3 +9,4 @@ build
 .env
 .env.*
 deploy
+*.md

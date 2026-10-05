@@ -15,7 +15,7 @@ Panel internal untuk kerja freelance, invoice, blog, dan server.
 
 ## Stack
 
-- **API**: Java 21 + Quarkus, native image (GraalVM), jOOQ + PostgreSQL + Flyway.
+- **API**: Java 21 + Quarkus (JVM, AppCDS + JVM tuning), jOOQ + PostgreSQL + Flyway.
 - **Web**: Svelte 5 + TypeScript, SvelteKit `adapter-static` (tanpa SSR).
 - **DB**: PostgreSQL (`qouver-postgres`), database `fond`.
 
@@ -43,11 +43,12 @@ Web dev mem-proxy `/api` ke `http://127.0.0.1:8099` (lihat `web/vite.config.ts`)
 
 ## Build & deploy
 
-- **CI** (`.github/workflows/ci.yml`): test + check, tiap push/PR.
-- **Native build & deploy** (`.github/workflows/build-deploy.yml`): hanya `main`.
-  Native image dibangun **di CI** (bukan VPS) lalu di-push ke registry; VPS menariknya.
+- **CI** (`.github/workflows/ci.yml`): test + check, tiap push/PR. Hanya test.
+- **Deploy**: GitHub webhook → `deploy/deploy-vps.sh` di VPS (pola sama dengan
+  project Qouver lain). API di-build **di VPS** (JVM), web di-build di VPS.
+  **Tanpa registry, tanpa secrets GitHub.**
 
-Alasan: build GraalVM terlalu berat untuk VPS 2 vCPU.
+Optimasi JVM (AppCDS + tuning) ada di `api/Dockerfile` dan `application.properties`.
 
 ## Konfigurasi
 

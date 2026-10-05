@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
-# Deploy fond.
+# Deploy fond — pola SAMA dengan cbs/sds/majadu: build DI VPS.
+# Tanpa registry, tanpa GHCR, tanpa secrets GitHub.
 #
-# Pembagian tanggung jawab (penting):
-#   - WEB  : dibangun & dideploy OLEH SCRIPT INI (terpicu webhook GitHub saat push;
-#            VPS punya Node, build web ringan).
-#   - API  : dibangun di CI (Java native terlalu berat untuk VPS 2 vCPU) dan
-#            di-roll OLEH JOB `deploy-api` di GitHub Actions SETELAH image ter-push.
-#            Script ini TIDAK menyentuh fond-api.
+#   - API : podman build (JVM mode) -> localhost/fond-api:local
+#   - Web : npm run build -> folder statis (Caddy serve)
 #
-# Kontrak tetap: ref-guard fail-closed, fetch+reset.
+# Kontrak tetap: ref-guard fail-closed, fetch+reset, health gate.
 set -euo pipefail
 
 REPO="${1:-fond}"
@@ -37,18 +34,42 @@ if [ -d "$MONO_DIR/.git" ]; then
   git fetch origin main && git reset --hard origin/main 2>&1 | tee -a "$LOG"
   NEW_REV=$(git rev-parse HEAD 2>/dev/null || echo "")
   if [ "$OLD_REV" != "$NEW_REV" ] && [ -n "$OLD_REV" ]; then
-    CHANGED_FILES=$(git diff --name-only "$OLD_REV" "$NEW_REV" 2>/dev/null || echo "web/")
+    CHANGED_FILES=$(git diff --name-only "$OLD_REV" "$NEW_REV" 2>/dev/null || echo "api/ web/")
   else
-    CHANGED_FILES="web/"
+    CHANGED_FILES="api/ web/"
   fi
 else
   log "Cloning fond -> $MONO_DIR"
   git clone "$FOND_GIT_URL" "$MONO_DIR" 2>&1 | tee -a "$LOG"
-  CHANGED_FILES="web/"
+  CHANGED_FILES="api/ web/"
   IS_FIRST=1
 fi
 
-# ── Web (statis) ──
+# ── 1. API (build JVM di VPS) ──
+if echo "$CHANGED_FILES" | grep -q "^api/" || [ "$IS_FIRST" -eq 1 ]; then
+  log "==> Build API (JVM)..."
+  cd "$MONO_DIR/api"
+  podman build -t localhost/fond-api:local . 2>&1 | tail -15 | tee -a "$LOG"
+  systemctl --user restart fond-api 2>&1 | tee -a "$LOG"
+  sleep 4
+  systemctl --user is-active fond-api 2>&1 | tee -a "$LOG"
+
+  healthy=0
+  for i in $(seq 1 15); do
+    if curl -fsS http://127.0.0.1:8099/q/health/live >/dev/null 2>&1; then
+      healthy=1
+      break
+    fi
+    sleep 2
+  done
+  if [ "$healthy" -eq 1 ]; then
+    log "==> fond-api healthy"
+  else
+    log "==> WARN: fond-api health timeout (cek manual)"
+  fi
+fi
+
+# ── 2. Web (statis) ──
 if echo "$CHANGED_FILES" | grep -q "^web/" || [ "$IS_FIRST" -eq 1 ]; then
   log "==> Build web (static)..."
   cd "$MONO_DIR/web"
@@ -67,8 +88,6 @@ if echo "$CHANGED_FILES" | grep -q "^web/" || [ "$IS_FIRST" -eq 1 ]; then
     log "==> ERROR: build web tidak menghasilkan folder build/"
     exit 1
   fi
-else
-  log "==> web tidak berubah, skip."
 fi
 
 log "Deployment completed successfully for $REPO"

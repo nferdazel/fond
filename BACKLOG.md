@@ -27,12 +27,32 @@
 - [x] **B3** — Frontend skeleton: SvelteKit static (`package.json`, `svelte.config.js`, `vite.config.ts`, `tsconfig.json`, `app.html`, layout, halaman index)
 - [x] **B4** — `.gitignore` menyeluruh (Java/Gradle, Node, editor, env)
 - [x] **B5** — Kontrak deploy: `deploy/fond-api.container`, `deploy/webhook.json`, `deploy/deploy-vps.sh`, `deploy/env/fond-api.env.example`
-- [x] **B6** — CI: `.github/workflows/ci.yml` (test + build; native di CI)
+- [x] **B6** — CI: `.github/workflows/ci.yml` (test saja).
 - [x] **B7** — Dokumen repo: `README.md`, `ARCHITECTURE.md`, `SECURITY.md`, `CONTRIBUTING.md`
 - [x] **B8** — Sanity/security: `.gitleaks.toml`, `.editorconfig`, `.dockerignore`
 - [x] **B9** — Halaman frontend inti: layout nav + halaman (freelance, invoice, cms, server) sebagai placeholder
 - [x] **B10** — `.gitattributes` (line ending, linguist)
-- [x] **B11** — `api/Dockerfile` (JVM mode, fallback bila native gagal di CI)
+- [x] **B11** — `api/Dockerfile` (JVM + AppCDS).
+
+## Keputusan arsitektur (2026-10-02)
+
+- **Build di VPS, JVM mode, TANPA registry/GHCR, TANPA secrets GitHub** (pola
+  sama dengan cbs/sds/majadu). Menggantikan rancangan awal (CI native + GHCR).
+- **Optimasi**: AppCDS + JVM tuning (`MaxRAMPercentage`, `UseSerialGC`,
+  `TieredStopAtLevel`, `-Xshare:auto`). Native GraalVM ditunda (butuh RAM besar,
+  tidak layak di VPS ini).
+- **DB**: database baru `fond` (bukan schema di DB existing), mengikuti pola server.
+
+## Open (butuh repo GitHub / CI / server)
+- Push ke GitHub + branch protection.
+- Uji build API di VPS (AppCDS + verifikasi nama archive `app-cds.jsa`).
+- DNS/Caddy `fond.qouver.com` di server.
+- Database `fond` + role di `qouver-postgres`.
+- **`web/package-lock.json` belum ada** — `npm install` menggantung di mesin
+  pengembangan (jaringan). Hasilkan dari CI/mesin lain, lalu ganti `npm install`
+  → `npm ci` di `ci.yml` dan `deploy-vps.sh`.
+- **Env server** untuk webhook: `FOND_GIT_URL`.
+- **Nol secrets GitHub** (tidak ada `VPS_*` / `GHCR_*` — deploy lewat webhook).
 - [x] **B12** — Audit akhir menyeluruh + fix
 
 ## Temuan audit & follow-up (loop berikutnya)
@@ -61,23 +81,12 @@
 - [ ] **A5** — Caddy `fond.qouver.com` (blok server, belum ditambah; contoh ada
   di `deploy/Caddyfile.fond.example`).
 - [x] **A6** — Dependabot config + PR template.
-- [x] **A7** — Pisahkan jalur deploy API vs WEB:
-  - **WEB** dibangun+deploy oleh `deploy-vps.sh` (webhook GitHub, saat push).
-  - **API** dibangun di CI lalu di-roll oleh job `deploy-api` (SSH) SETELAH image
-    ter-push — karena webhook terpicu sebelum image siap.
-  - Sebelumnya rancangan men-deploy API dengan image lama / salah. **Fixed.**
+- [x] **A7** — ~~Pisahkan jalur deploy API vs WEB~~ → **DIBATALKAN.** Rancangan
+  "API via CI+SSH" digantikan keputusan build-di-VPS (lihat §Keputusan arsitektur).
+  Satu jalur: `deploy-vps.sh` build API + web di VPS.
 - [ ] **A8** — Webhook GitHub untuk repo `fond` belum dikonfigurasi (butuh repo).
 - [ ] **A9** — `deploy-vps.sh` bergantung pada `npm install` (lockfile belum ada).
   Setelah lockfile ada → ganti ke `npm ci`.
 - [ ] **A10** — Pastikan `PingResourceTest` hijau (belum dijalankan; butuh CI).
-
-## Open (butuh repo GitHub / keputusan lain)
-- Push ke GitHub + branch protection + Dependabot.
-- Uji CI build native di Actions (belum ada repo).
-- DNS/Caddy `fond.qouver.com` di server.
-- DB `fond` di `qouver-postgres`.
-- **`web/package-lock.json` belum ada** — `npm install` menggantung di mesin
-  pengembangan (jaringan). Hasilkan dari CI atau mesin lain, lalu ganti
-  `npm install` → `npm ci` di `ci.yml`. **(blocker untuk reproducibility web)**
-- **Secrets GitHub**: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` (deploy API via SSH).
-- **Env server** untuk webhook: `FOND_GIT_URL`.
+- [ ] **A11** — Verifikasi nama archive CDS (`app-cds.jsa`) setelah build pertama;
+  sesuaikan `-XX:SharedArchiveFile` bila berbeda.
