@@ -4,39 +4,14 @@
   import { invoiceApi } from '$lib/invoices';
   import { clientApi } from '$lib/clients';
   import { paymentApi } from '$lib/payments';
-  import { expenseApi } from '$lib/expenses';
   import { i18n, t } from '$lib/i18n.svelte';
-  import type {
-    Client,
-    Invoice,
-    InvoiceInput,
-    InvoiceItemInput,
-    Payment
-  } from '$lib/types';
+  import type { Client, Invoice, InvoiceInput, InvoiceItemInput } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
   import DataTable from '$components/DataTable.svelte';
   import FormField from '$components/FormField.svelte';
   import ErrorBanner from '$components/ErrorBanner.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
   import Modal from '$components/Modal.svelte';
-  import ExpensesPanel from '$components/ExpensesPanel.svelte';
-
-  let tab = $state<'invoice' | 'pengeluaran'>('invoice');
-  let payments = $state<Payment[]>([]);
-  let expensesTotalIdr = $state(0);
-
-  const incomeIdr = $derived(payments.reduce((s, p) => s + Number(p.amountIdr), 0));
-  const balanceIdr = $derived(incomeIdr - expensesTotalIdr);
-
-  async function loadCashflow() {
-    try {
-      const [pays, exps] = await Promise.all([paymentApi.list(), expenseApi.list()]);
-      payments = pays;
-      expensesTotalIdr = exps.reduce((s, e) => s + Number(e.amountIdr), 0);
-    } catch {
-      // diamkan; tabel tetap tampil
-    }
-  }
 
   let invoices = $state<Invoice[]>([]);
   let clients = $state<Client[]>([]);
@@ -76,7 +51,6 @@
     error = '';
     try {
       [invoices, clients] = await Promise.all([invoiceApi.list(), clientApi.list()]);
-      loadCashflow();
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
@@ -177,19 +151,7 @@
     return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(n || 0);
   }
 
-  function idr(n: number): string {
-    return new Intl.NumberFormat(i18n.intlLocale(), { style: 'currency', currency: 'IDR' }).format(n || 0);
-  }
 
-  /** Navigasi tab dengan panah kiri/kanan (roving tabindex). */
-  function onTabKey(e: KeyboardEvent, current: 'invoice' | 'pengeluaran') {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    e.preventDefault();
-    const next: 'invoice' | 'pengeluaran' = current === 'invoice' ? 'pengeluaran' : 'invoice';
-    tab = next;
-    const id = next === 'invoice' ? 'tab-invoices' : 'tab-expenses';
-    requestAnimationFrame(() => document.getElementById(id)?.focus());
-  }
 
   // ── Dialog pembayaran ──
   let payInvoice = $state<Invoice | null>(null);
@@ -238,70 +200,13 @@
 </svelte:head>
 
 <PageHeader eyebrow={t('billing.eyebrow')} title={t('billing.title')}>
-  {#if tab === 'invoice'}
-    <button class="primary" onclick={startCreate} disabled={clients.length === 0}>{t('invoices.add')}</button>
-  {/if}
+  <button class="primary" onclick={startCreate} disabled={clients.length === 0}>{t('invoices.add')}</button>
 </PageHeader>
 
 <ErrorBanner message={error} />
 
-<div class="tabs" role="tablist" aria-label={t('invoices.title')}>
-  <button
-    id="tab-invoices"
-    role="tab"
-    aria-selected={tab === 'invoice'}
-    aria-controls="panel-invoices"
-    tabindex={tab === 'invoice' ? 0 : -1}
-    class:active={tab === 'invoice'}
-    onclick={() => (tab = 'invoice')}
-    onkeydown={(e) => onTabKey(e, 'invoice')}
-  >
-    {t('invoices.tabInvoices')}
-  </button>
-  <button
-    id="tab-expenses"
-    role="tab"
-    aria-selected={tab === 'pengeluaran'}
-    aria-controls="panel-expenses"
-    tabindex={tab === 'pengeluaran' ? 0 : -1}
-    class:active={tab === 'pengeluaran'}
-    onclick={() => (tab = 'pengeluaran')}
-    onkeydown={(e) => onTabKey(e, 'pengeluaran')}
-  >
-    {t('invoices.tabExpenses')}
-  </button>
-</div>
-
-{#if tab === 'invoice'}
-  {@const maxVal = Math.max(1, incomeIdr, expensesTotalIdr)}
-  <div id="panel-invoices" role="tabpanel" aria-labelledby="tab-invoices">
-  <div class="summary">
-    <div class="card">
-      <dt>{t('billing.income')}</dt>
-      <dd class="pos">{idr(incomeIdr)}</dd>
-      <div class="bar"><span class="fill income" style="width: {(incomeIdr / maxVal) * 100}%"></span></div>
-    </div>
-    <div class="card">
-      <dt>{t('billing.expense')}</dt>
-      <dd class="neg">{idr(expensesTotalIdr)}</dd>
-      <div class="bar"><span class="fill expense" style="width: {(expensesTotalIdr / maxVal) * 100}%"></span></div>
-    </div>
-    <div class="card">
-      <dt>{t('billing.balance')}</dt>
-      <dd class:neg={balanceIdr < 0}>{idr(balanceIdr)}</dd>
-      <div class="spacer"></div>
-    </div>
-  </div>
-  </div>
-{/if}
-
-{#if tab === 'pengeluaran'}
-  <div id="panel-expenses" role="tabpanel" aria-labelledby="tab-expenses">
-    <ExpensesPanel onChanged={loadCashflow} />
-  </div>
-{:else}
 {#if !loading && clients.length === 0}
-  <p class="hint">{t('invoices.needClient')} <a href="/freelance">{t('nav.clients')}</a>.</p>
+  <p class="hint">{t('invoices.needClient')} <a href="/work">{t('nav.clients')}</a>.</p>
 {/if}
 
 <div class="crud">
@@ -447,7 +352,6 @@
     </form>
   </aside>
 </div>
-{/if}
 
 <ConfirmDialog
   open={pendingDelete !== null}
@@ -571,86 +475,4 @@
     }
   }
 
-  /* Tab Invoice | Pengeluaran */
-  .tabs {
-    display: flex;
-    gap: var(--space-1);
-    border-bottom: 1px solid var(--line);
-    margin-bottom: var(--space-4);
-  }
-  .tabs button {
-    border: none;
-    background: none;
-    border-radius: 0;
-    border-bottom: 2px solid transparent;
-    padding: 0.5rem 0.75rem;
-    color: var(--text-muted);
-    font-weight: 600;
-  }
-  .tabs button:hover {
-    background: none;
-    color: var(--text);
-  }
-  .tabs button.active {
-    color: var(--text);
-    border-bottom-color: var(--accent);
-  }
-
-  /* Ringkasan cashflow */
-  .summary {
-    margin: 0 0 var(--space-5);
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-    gap: var(--space-3);
-  }
-  .summary .card {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-4);
-  }
-  .summary dt {
-    color: var(--text-muted);
-    font-size: var(--fs-label);
-    margin-bottom: var(--space-1);
-  }
-  .summary dd {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
-  }
-  .summary dd.pos {
-    color: var(--accent);
-  }
-  .summary dd.neg {
-    color: var(--danger);
-  }
-  .bar {
-    margin-top: var(--space-2);
-    height: 6px;
-    background: var(--surface-2);
-    border-radius: 999px;
-    overflow: hidden;
-  }
-  .fill {
-    display: block;
-    height: 100%;
-    border-radius: 999px;
-    transition: width 700ms ease-out;
-  }
-  .fill.income {
-    background: var(--accent);
-  }
-  .fill.expense {
-    background: var(--danger);
-  }
-  .spacer {
-    height: 14px;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .fill {
-      transition: none;
-    }
-  }
 </style>

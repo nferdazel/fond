@@ -42,8 +42,6 @@ class SummaryResourceTest {
                 .body("$", hasKey("clients"))
                 .body("$", hasKey("projects"))
                 .body("$", hasKey("invoicesPaid"))
-                .body("$", hasKey("expenses"))
-                .body("$", hasKey("incomeIdr"))
-                .body("$", hasKey("expenseIdr"));
+                .body("$", hasKey("incomeIdr"));
     }
 }

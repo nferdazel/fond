@@ -116,27 +116,6 @@ export type PaymentInput = {
   note?: string;
 };
 
-export type Expense = {
-  id: number;
-  projectId: number | null;
-  projectName: string | null;
-  incurredAt: string;
-  description: string;
-  amount: number;
-  currency: string;
-  exchangeRate: number;
-  amountIdr: number;
-  createdAt: string;
-};
-
-export type ExpenseInput = {
-  projectId: number | null;
-  incurredAt: string;
-  description: string;
-  amount: number;
-  currency?: string;
-  exchangeRate?: number | null;
-};
 
 export type ServiceHealth = {
   name: string;
@@ -161,13 +140,29 @@ export type ServerStatus = {
   host: HostMetrics;
 };
 
+export type ProjectRow = {
+  id: number;
+  name: string;
+  clientName: string;
+  status: string;
+};
+
+export type InvoiceRow = {
+  id: number;
+  number: string;
+  clientName: string;
+  status: string;
+  total: number;
+  currency: string;
+};
+
 export type Summary = {
   clients: number;
   projects: number;
   invoicesDraft: number;
   invoicesSent: number;
   invoicesPaid: number;
-  expenses: number;
   incomeIdr: number;
-  expenseIdr: number;
+  activeProjects: ProjectRow[];
+  openInvoices: InvoiceRow[];
 };
