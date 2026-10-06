@@ -44,6 +44,7 @@
   type Packet = { mesh: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t: number; speed: number };
   let packets: Packet[] = [];
 
+  const OK = new THREE.Color('#1f7a4d');
   const ACCENT = new THREE.Color('#b23a1a');
   const DANGER = new THREE.Color('#a5271f');
   const MUTED = new THREE.Color('#5f5c55');
@@ -116,7 +117,7 @@
       const group = new THREE.Group();
       group.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
 
-      const color = s.up ? ACCENT : DANGER;
+      const color = s.up ? OK : DANGER;
       const sphere = new THREE.Mesh(
         new THREE.SphereGeometry(0.5, 24, 24),
         new THREE.MeshStandardMaterial({
@@ -172,9 +173,9 @@
       const gmat = n.glow.material as THREE.MeshBasicMaterial;
       if (s.up) {
         mat.color.set(0xf4f1ea);
-        mat.emissive.copy(ACCENT);
+        mat.emissive.copy(OK);
         mat.emissiveIntensity = 0.5;
-        gmat.color.copy(ACCENT);
+        gmat.color.copy(OK);
       } else {
         mat.color.set(0x7a3b36);
         mat.emissive.copy(DANGER);
@@ -193,7 +194,7 @@
 
     const mesh = new THREE.Mesh(
       new THREE.SphereGeometry(0.09, 10, 10),
-      new THREE.MeshBasicMaterial({ color: ACCENT })
+      new THREE.MeshBasicMaterial({ color: OK })
     );
     scene.add(mesh);
     packets.push({
@@ -322,8 +323,8 @@
   .scene {
     position: relative;
     width: 100%;
-    aspect-ratio: 16 / 9;
-    max-height: 60vh;
+    aspect-ratio: 21 / 9;
+    max-height: 38vh;
     background: radial-gradient(circle at 50% 40%, var(--surface-2), var(--canvas));
     border: 1px solid var(--line);
     border-radius: var(--radius-md);

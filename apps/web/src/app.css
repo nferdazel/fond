@@ -22,6 +22,8 @@
   --accent-soft: #f3e2da;
   --danger: #a5271f;
   --danger-soft: #f7e2df;
+  --ok: #1f7a4d;
+  --ok-soft: #e2f0e8;
   --focus: #b23a1a;
 
   /* Bentuk */
@@ -63,6 +65,8 @@
   --accent-soft: #2a1d16;
   --danger: #f0827a;
   --danger-soft: #2a1a18;
+  --ok: #5fbf8a;
+  --ok-soft: #17271e;
   --focus: #e4683f;
 
   color-scheme: dark;

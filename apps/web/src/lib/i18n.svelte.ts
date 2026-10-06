@@ -213,6 +213,7 @@ const en: Dict = {
 
   'server.eyebrow': 'Infrastructure',
   'server.title': 'Server',
+  'server.servicesUp': '{up} of {total} services up',
   'server.mapTitle': 'Operations map',
   'server.legendPacket': 'Active traffic',
   'server.legendCore': 'Host core',
@@ -451,6 +452,7 @@ const id: Dict = {
 
   'server.eyebrow': 'Infrastruktur',
   'server.title': 'Server',
+  'server.servicesUp': '{up} dari {total} layanan hidup',
   'server.mapTitle': 'Peta operasi',
   'server.legendPacket': 'Trafik aktif',
   'server.legendCore': 'Inti host',
