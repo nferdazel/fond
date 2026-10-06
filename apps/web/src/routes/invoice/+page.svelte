@@ -65,22 +65,32 @@
     form = emptyForm();
   }
 
-  function startEdit(inv: Invoice) {
-    editingId = inv.id;
-    form = {
-      clientId: inv.clientId,
-      currency: inv.currency,
-      exchangeRate: inv.exchangeRate,
-      issuedAt: inv.issuedAt,
-      dueDays: inv.dueDays,
-      taxRate: inv.taxRate,
-      notes: inv.notes ?? '',
-      items: inv.items.map((i) => ({
-        description: i.description,
-        quantity: i.quantity,
-        unitPrice: i.unitPrice
-      }))
-    };
+  async function startEdit(inv: Invoice) {
+    error = '';
+    try {
+      // Ambil detail (items pasti ada) — jangan bergantung bentuk list.
+      const full = await invoiceApi.get(inv.id);
+      editingId = full.id;
+      form = {
+        clientId: full.clientId,
+        currency: full.currency,
+        exchangeRate: full.exchangeRate,
+        issuedAt: full.issuedAt,
+        dueDays: full.dueDays,
+        taxRate: full.taxRate,
+        notes: full.notes ?? '',
+        items:
+          full.items.length > 0
+            ? full.items.map((i) => ({
+                description: i.description,
+                quantity: i.quantity,
+                unitPrice: i.unitPrice
+              }))
+            : [blankItem()]
+      };
+    } catch (e) {
+      error = e instanceof ApiError ? e.message : t('auth.error');
+    }
   }
 
   function cancel() {

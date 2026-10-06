@@ -28,7 +28,8 @@ public class InvoiceRepository {
         return dsl.resultQuery(
                         "SELECT " + INVOICE_COLUMNS + " FROM invoice i JOIN client c ON c.id = i.client_id "
                                 + "ORDER BY i.issued_at DESC, i.id DESC")
-                .fetch().map(r -> mapHeader(r, List.of()));
+                .fetch()
+                .map(r -> mapHeader(r, findItems(r.get("id", Long.class))));
     }
 
     public Optional<Invoice> findById(long id) {
