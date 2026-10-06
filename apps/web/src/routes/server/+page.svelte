@@ -198,7 +198,7 @@
     display: grid;
     grid-template-columns: 1fr 22rem;
     gap: var(--space-5);
-    align-items: start;
+    align-items: stretch;
   }
   @media (max-width: 960px) {
     .grid {
@@ -212,10 +212,41 @@
     min-width: 0;
   }
 
+  /* Desktop: isi tinggi viewport, tanpa scroll halaman. */
+  @media (min-width: 961px) {
+    .grid {
+      height: calc(100dvh - var(--space-5) * 2 - 6rem);
+      min-height: 26rem;
+    }
+    .left {
+      min-height: 0;
+    }
+    .left :global(.scene) {
+      flex: 1 1 auto;
+      min-height: 0;
+      max-height: none;
+      aspect-ratio: auto;
+    }
+    .right {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .right .services {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+    }
+  }
+  .right {
+    min-width: 0;
+  }
+
   .metrics {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: var(--space-3);
+    flex: none;
   }
   @media (max-width: 560px) {
     .metrics {
