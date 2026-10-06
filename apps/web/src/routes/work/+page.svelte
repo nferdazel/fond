@@ -7,6 +7,7 @@
   import { toast } from '$lib/toast.svelte';
   import type { Client, Project } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
+  import DataTable from '$components/DataTable.svelte';
   import ErrorBanner from '$components/ErrorBanner.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
   import Modal from '$components/Modal.svelte';
@@ -15,28 +16,25 @@
 
   let clients = $state<Client[]>([]);
   let projects = $state<Project[]>([]);
-  let selectedClientId = $state<number | null>(null);
   let loading = $state(true);
   let error = $state('');
 
+  // filter: null = semua klien
+  let filterClientId = $state<number | null>(null);
+
   let clientDialog = $state<{ open: boolean; editing: Client | null }>({ open: false, editing: null });
-  let projectDialog = $state<{ open: boolean; editing: Project | null }>({ open: false, editing: null });
+  let projectDialog = $state<{ open: boolean; editing: Project | null }>({
+    open: false,
+    editing: null
+  });
 
   let pendingDelete = $state<{ kind: 'client' | 'project'; id: number; name: string } | null>(null);
 
-  const selectedClient = $derived(clients.find((c) => c.id === selectedClientId) ?? null);
-
-  async function loadClients() {
+  async function load() {
     loading = true;
     error = '';
     try {
-      clients = await clientApi.list();
-      if (clients.length > 0 && selectedClientId === null) {
-        await selectClient(clients[0].id);
-      } else if (selectedClientId !== null && !clients.some((c) => c.id === selectedClientId)) {
-        selectedClientId = null;
-        projects = [];
-      }
+      [clients, projects] = await Promise.all([clientApi.list(), projectApi.list()]);
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
@@ -44,20 +42,18 @@
     }
   }
 
-  async function selectClient(id: number) {
-    selectedClientId = id;
-    try {
-      projects = await projectApi.list(id);
-    } catch (e) {
-      error = e instanceof ApiError ? e.message : t('auth.error');
-    }
-  }
+  onMount(load);
 
-  async function reloadProjects() {
-    if (selectedClientId !== null) await selectClient(selectedClientId);
-  }
+  const shown = $derived(
+    filterClientId === null ? projects : projects.filter((p) => p.clientId === filterClientId)
+  );
 
-  onMount(loadClients);
+  function startCreateProject() {
+    projectDialog = {
+      open: true,
+      editing: null
+    };
+  }
 
   async function confirmDelete() {
     const d = pendingDelete;
@@ -67,17 +63,22 @@
     try {
       if (d.kind === 'client') {
         await clientApi.remove(d.id);
-        if (selectedClientId === d.id) selectedClientId = null;
-        await loadClients();
+        if (filterClientId === d.id) filterClientId = null;
       } else {
         await projectApi.remove(d.id);
-        await reloadProjects();
       }
+      await load();
       toast.show(t('common.deleted'));
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
     }
   }
+
+  const statusLabels = $derived<Record<string, string>>({
+    active: t('status.active'),
+    paused: t('status.paused'),
+    done: t('status.done')
+  });
 </script>
 
 <svelte:head>
@@ -85,8 +86,9 @@
 </svelte:head>
 
 <PageHeader eyebrow={t('work.eyebrow')} title={t('work.title')}>
-  <button class="primary" onclick={() => (clientDialog = { open: true, editing: null })}>
-    {t('clients.add')}
+  <button onclick={() => (clientDialog = { open: true, editing: null })}>{t('clients.add')}</button>
+  <button class="primary" onclick={startCreateProject} disabled={clients.length === 0}>
+    {t('projects.add')}
   </button>
 </PageHeader>
 
@@ -95,88 +97,82 @@
 {#if loading}
   <p class="muted">{t('app.loading')}</p>
 {:else}
-  <div class="work">
-    <aside class="col clients">
-      <div class="col-head">
-        <span class="eyebrow">{t('clients.title')}</span>
-        <span class="count">{clients.length}</span>
-      </div>
-      {#if clients.length === 0}
-        <p class="empty">{t('clients.empty')}</p>
-      {:else}
-        <ul class="list" role="listbox" aria-label={t('clients.title')}>
-          {#each clients as c (c.id)}
-            <li>
-              <button
-                class:active={c.id === selectedClientId}
-                aria-selected={c.id === selectedClientId}
-                role="option"
-                onclick={() => selectClient(c.id)}
-              >
-                <span class="name">{c.name}</span>
-                <span class="meta">{c.defaultCurrency}</span>
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </aside>
+  <div class="clients-bar">
+    <button class:active={filterClientId === null} onclick={() => (filterClientId = null)}>
+      {t('work.all')} <span class="n">{projects.length}</span>
+    </button>
+    {#each clients as c (c.id)}
+      <button
+        class:active={filterClientId === c.id}
+        onclick={() => (filterClientId = c.id)}
+        ondblclick={() => (clientDialog = { open: true, editing: c })}
+        title={t('clients.edit')}
+      >
+        {c.name}
+        <span class="n">{projects.filter((p) => p.clientId === c.id).length}</span>
+      </button>
+    {/each}
+  </div>
 
-    <section class="col projects">
-      <div class="col-head">
-        <span class="eyebrow">{t('projects.title')}</span>
-        {#if selectedClient}<span class="who">{selectedClient.name}</span>{/if}
-      </div>
-      {#if !selectedClient}
-        <p class="empty">{t('work.pickClient')}</p>
-      {:else}
-        <div class="col-actions">
-          <button class="primary small" onclick={() => (projectDialog = { open: true, editing: null })}>
-            {t('projects.add')}
-          </button>
-          <button class="small ghost" onclick={() => (clientDialog = { open: true, editing: selectedClient })}>
-            {t('clients.edit')}
+  <DataTable empty={shown.length === 0} emptyText={t('projects.empty')}>
+    {#snippet head()}
+      <tr>
+        <th>{t('projects.name')}</th>
+        <th>{t('projects.client')}</th>
+        <th>{t('projects.status')}</th>
+        <th>{t('projects.rate')}</th>
+        <th></th>
+      </tr>
+    {/snippet}
+    {#snippet body()}
+      {#each shown as p (p.id)}
+        <tr>
+          <td class="r-main">{p.name}</td>
+          <td class="r-sub">{p.clientName}</td>
+          <td>{statusLabels[p.status] ?? p.status}</td>
+          <td class="r-num">
+            {#if p.hourlyRate !== null}
+              {p.currency} {p.hourlyRate.toLocaleString()}
+            {:else}
+              -
+            {/if}
+          </td>
+          <td class="table-actions">
+            <button onclick={() => (projectDialog = { open: true, editing: p })}>
+              {t('common.edit')}
+            </button>
+            <button
+              class="danger"
+              onclick={() => (pendingDelete = { kind: 'project', id: p.id, name: p.name })}
+            >
+              {t('common.delete')}
+            </button>
+          </td>
+        </tr>
+      {/each}
+    {/snippet}
+  </DataTable>
+
+  <h2>{t('clients.title')}</h2>
+  <ul class="client-list">
+    {#each clients as c (c.id)}
+      <li>
+        <span class="c-name">{c.name}</span>
+        <span class="c-meta">{c.defaultCurrency}{#if c.email} · {c.email}{/if}</span>
+        <span class="c-actions">
+          <button class="tiny" onclick={() => (clientDialog = { open: true, editing: c })}>
+            {t('common.edit')}
           </button>
           <button
-            class="small danger"
-            onclick={() =>
-              (pendingDelete = { kind: 'client', id: selectedClient.id, name: selectedClient.name })}
+            class="tiny danger"
+            onclick={() => (pendingDelete = { kind: 'client', id: c.id, name: c.name })}
           >
             {t('common.delete')}
           </button>
-        </div>
-        {#if projects.length === 0}
-          <p class="empty">{t('projects.empty')}</p>
-        {:else}
-          <ul class="list">
-            {#each projects as p (p.id)}
-              <li class="project-row">
-                <span class="pname">{p.name}</span>
-                <span class="pmeta">
-                  {t('status.' + p.status)}
-                  {#if p.hourlyRate !== null}
-                    · {p.currency} {p.hourlyRate.toLocaleString()}
-                  {/if}
-                </span>
-                <span class="pactions">
-                  <button class="tiny" onclick={() => (projectDialog = { open: true, editing: p })}>
-                    {t('common.edit')}
-                  </button>
-                  <button
-                    class="tiny danger"
-                    onclick={() =>
-                      (pendingDelete = { kind: 'project', id: p.id, name: p.name })}
-                  >
-                    {t('common.delete')}
-                  </button>
-                </span>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      {/if}
-    </section>
-  </div>
+        </span>
+      </li>
+    {/each}
+  </ul>
 {/if}
 
 <Modal
@@ -188,7 +184,7 @@
     client={clientDialog.editing}
     onSaved={async () => {
       clientDialog = { open: false, editing: null };
-      await loadClients();
+      await load();
       toast.show(t('common.created'));
     }}
     onError={(m) => (error = m)}
@@ -202,10 +198,10 @@
 >
   <ProjectForm
     project={projectDialog.editing}
-    clientId={selectedClientId}
+    clientId={filterClientId}
     onSaved={async () => {
       projectDialog = { open: false, editing: null };
-      await reloadProjects();
+      await load();
       toast.show(t('common.created'));
     }}
     onError={(m) => (error = m)}
@@ -225,94 +221,67 @@
   .muted {
     color: var(--text-muted);
   }
-  .work {
-    display: grid;
-    grid-template-columns: minmax(12rem, 18rem) 1fr;
-    gap: var(--space-3);
-    align-items: start;
-  }
-  @media (max-width: 760px) {
-    .work {
-      grid-template-columns: 1fr;
-    }
-  }
-  .col {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-3);
-    min-height: 12rem;
-  }
-  .col-head {
+  .clients-bar {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-2);
-    margin-bottom: var(--space-3);
-  }
-  .count,
-  .who {
-    color: var(--text-muted);
-    font-size: 0.8rem;
-  }
-  .empty {
-    color: var(--text-muted);
-    font-size: 0.88rem;
-  }
-  .col-actions {
-    display: flex;
-    gap: var(--space-2);
-    align-items: center;
-    margin-bottom: var(--space-3);
     flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
   }
-  .list {
+  .clients-bar button {
+    min-height: 30px;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.85rem;
+    border-radius: 999px;
+  }
+  .clients-bar button.active {
+    background: var(--accent);
+    color: var(--accent-contrast);
+    border-color: var(--accent);
+  }
+  .clients-bar .n {
+    margin-left: 0.35rem;
+    font-size: 0.75rem;
+    opacity: 0.75;
+  }
+  .r-main {
+    font-weight: 600;
+  }
+  .r-sub {
+    color: var(--text-muted);
+  }
+  .r-num {
+    font-variant-numeric: tabular-nums;
+  }
+  h2 {
+    font-size: 1.05rem;
+    margin: var(--space-5) 0 var(--space-3);
+  }
+  .client-list {
     list-style: none;
     margin: 0;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
   }
-  .list button {
-    width: 100%;
-    justify-content: space-between;
-    border: none;
-    background: none;
-    border-radius: var(--radius-sm);
-    padding: 0.5rem 0.6rem;
-    text-align: left;
-    font-weight: 500;
-  }
-  .list button:hover {
-    background: var(--surface-2);
-  }
-  .list button.active {
-    background: var(--accent);
-    color: var(--accent-contrast);
-  }
-  .list .meta {
-    font-size: 0.78rem;
-    opacity: 0.7;
-  }
-  .project-row {
+  .client-list li {
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    padding: 0.5rem 0.6rem;
+    padding: 0.55rem 0.8rem;
     border-bottom: 1px solid var(--line);
   }
-  .project-row:last-child {
+  .client-list li:last-child {
     border-bottom: none;
   }
-  .pname {
+  .c-name {
     font-weight: 600;
   }
-  .pmeta {
+  .c-meta {
     color: var(--text-muted);
-    font-size: 0.82rem;
+    font-size: 0.85rem;
   }
-  .pactions {
+  .c-actions {
     margin-left: auto;
     display: flex;
     gap: var(--space-1);
@@ -321,13 +290,5 @@
     min-height: 26px;
     padding: 0.1rem 0.4rem;
     font-size: 0.78rem;
-  }
-  .small {
-    min-height: 30px;
-    padding: 0.2rem 0.55rem;
-    font-size: 0.82rem;
-  }
-  .ghost {
-    background: none;
   }
 </style>
