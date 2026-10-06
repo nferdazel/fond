@@ -117,9 +117,10 @@
 
   /* Shell: sidebar + konten FULL WIDTH (tanpa max-width). */
   .shell {
-    min-height: 100dvh;
     display: grid;
     grid-template-columns: 14rem 1fr;
+    height: 100dvh;
+    overflow: hidden;
   }
 
   .sidebar {
@@ -193,10 +194,13 @@
     color: var(--text-muted);
   }
 
-  /* Konten full width dengan padding proporsional. */
+  /* Konten full width; scroll terjadi DI DALAM main (halaman Server bisa
+     memakai tinggi penuh tanpa scroll halaman). */
   .content {
     padding: var(--space-5) var(--space-6);
     min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
   }
   .content:focus {
     outline: none;

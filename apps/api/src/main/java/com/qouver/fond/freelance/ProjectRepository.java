@@ -19,7 +19,7 @@ public class ProjectRepository {
 
     private static final String BASE_SELECT =
             "SELECT p.id, p.client_id, c.name AS client_name, p.name, p.status, "
-                    + "p.hourly_rate, p.currency, p.started_at, p.ended_at, p.created_at "
+                    + "p.price, p.hours, p.currency, p.started_at, p.ended_at, p.created_at "
                     + "FROM project p JOIN client c ON c.id = p.client_id ";
 
     @Inject
@@ -40,12 +40,12 @@ public class ProjectRepository {
                 .fetchOptional().map(ProjectRepository::map);
     }
 
-    public long create(long clientId, String name, String status, BigDecimal hourlyRate,
+    public long create(long clientId, String name, String status, BigDecimal price, BigDecimal hours,
                        String currency, LocalDate startedAt, LocalDate endedAt) {
         Long id = dsl.resultQuery(
-                        "INSERT INTO project (client_id, name, status, hourly_rate, currency, started_at, ended_at) "
-                                + "VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
-                        clientId, name, status == null ? "active" : status, hourlyRate,
+                        "INSERT INTO project (client_id, name, status, price, hours, currency, started_at, ended_at) "
+                                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+                        clientId, name, status == null ? "active" : status, price, hours,
                         currency == null ? "IDR" : currency,
                         startedAt == null ? null : java.sql.Date.valueOf(startedAt),
                         endedAt == null ? null : java.sql.Date.valueOf(endedAt))
@@ -56,12 +56,12 @@ public class ProjectRepository {
         return id;
     }
 
-    public boolean update(long id, long clientId, String name, String status, BigDecimal hourlyRate,
+    public boolean update(long id, long clientId, String name, String status, BigDecimal price, BigDecimal hours,
                           String currency, LocalDate startedAt, LocalDate endedAt) {
         int rows = dsl.resultQuery(
-                        "UPDATE project SET client_id = ?, name = ?, status = ?, hourly_rate = ?, "
+                        "UPDATE project SET client_id = ?, name = ?, status = ?, price = ?, hours = ?, "
                                 + "currency = ?, started_at = ?, ended_at = ? WHERE id = ?",
-                        clientId, name, status, hourlyRate,
+                        clientId, name, status, price, hours,
                         currency == null ? "IDR" : currency,
                         startedAt == null ? null : java.sql.Date.valueOf(startedAt),
                         endedAt == null ? null : java.sql.Date.valueOf(endedAt), id)
@@ -80,7 +80,8 @@ public class ProjectRepository {
                 r.get("client_name", String.class),
                 r.get("name", String.class),
                 r.get("status", String.class),
-                r.get("hourly_rate", BigDecimal.class),
+                r.get("price", BigDecimal.class),
+                r.get("hours", BigDecimal.class),
                 r.get("currency", String.class),
                 r.get("started_at", LocalDate.class),
                 r.get("ended_at", LocalDate.class),

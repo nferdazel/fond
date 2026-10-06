@@ -64,7 +64,7 @@ class ProjectResourceTest {
         long id = given().cookie("fond_session", cookie)
                 .contentType(ContentType.JSON)
                 .body("""
-                        {"clientId":%d,"name":"Proyek A","currency":"USD","hourlyRate":150000}
+                        {"clientId":%d,"name":"Proyek A","currency":"USD","price":3000000,"hours":20}
                         """.formatted(clientId))
                 .when().post("/api/projects")
                 .then().statusCode(201)

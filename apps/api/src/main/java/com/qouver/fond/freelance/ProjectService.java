@@ -31,7 +31,7 @@ public class ProjectService {
     @Transactional
     public Project create(ProjectInput in) {
         requireClient(in.clientId());
-        long id = repository.create(in.clientId(), in.name(), in.status(), in.hourlyRate(),
+        long id = repository.create(in.clientId(), in.name(), in.status(), in.price(), in.hours(),
                 in.currency(), in.startedAt(), in.endedAt());
         return get(id);
     }
@@ -39,7 +39,7 @@ public class ProjectService {
     @Transactional
     public Project update(long id, ProjectInput in) {
         requireClient(in.clientId());
-        if (!repository.update(id, in.clientId(), in.name(), in.status(), in.hourlyRate(),
+        if (!repository.update(id, in.clientId(), in.name(), in.status(), in.price(), in.hours(),
                 in.currency(), in.startedAt(), in.endedAt())) {
             throw ApiException.notFound("project tidak ditemukan");
         }

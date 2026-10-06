@@ -15,7 +15,8 @@ public record ProjectInput(
         @NotNull Long clientId,
         @NotBlank @Size(max = 200) String name,
         String status,
-        @PositiveOrZero BigDecimal hourlyRate,
+        @PositiveOrZero BigDecimal price,
+        @PositiveOrZero BigDecimal hours,
         @Size(min = 3, max = 3) String currency,
         LocalDate startedAt,
         LocalDate endedAt) {

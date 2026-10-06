@@ -79,6 +79,20 @@
     paused: t('status.paused'),
     done: t('status.done')
   });
+
+  function derivedRate(p: Project): string {
+    const price = Number(p.price) || 0;
+    const hours = Number(p.hours) || 0;
+    if (price <= 0 || hours <= 0) return '-';
+    return `${p.currency} ${(price / hours).toLocaleString(undefined, { maximumFractionDigits: 0 })}/${t('projects.hourShort')}`;
+  }
+
+  function dateRange(p: Project): string {
+    if (!p.startedAt && !p.endedAt) return '-';
+    const s = p.startedAt ?? '?';
+    const e = p.endedAt ?? '…';
+    return `${s} → ${e}`;
+  }
 </script>
 
 <svelte:head>
@@ -120,7 +134,9 @@
         <th>{t('projects.name')}</th>
         <th>{t('projects.client')}</th>
         <th>{t('projects.status')}</th>
+        <th>{t('projects.price')}</th>
         <th>{t('projects.rate')}</th>
+        <th>{t('projects.dates')}</th>
         <th></th>
       </tr>
     {/snippet}
@@ -131,12 +147,10 @@
           <td class="r-sub">{p.clientName}</td>
           <td>{statusLabels[p.status] ?? p.status}</td>
           <td class="r-num">
-            {#if p.hourlyRate !== null}
-              {p.currency} {p.hourlyRate.toLocaleString()}
-            {:else}
-              -
-            {/if}
+            {#if p.price !== null}{p.currency} {p.price.toLocaleString()}{:else}-{/if}
           </td>
+          <td class="r-num">{derivedRate(p)}</td>
+          <td class="r-sub">{dateRange(p)}</td>
           <td class="table-actions">
             <button onclick={() => (projectDialog = { open: true, editing: p })}>
               {t('common.edit')}

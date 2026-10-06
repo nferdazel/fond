@@ -20,12 +20,22 @@
   let form = $state<ProjectInput>(empty());
   let saving = $state(false);
 
+  // Tarif per jam dihitung (tidak editable).
+  const derivedRate = $derived.by(() => {
+    const price = Number(form.price) || 0;
+    const hours = Number(form.hours) || 0;
+    if (price <= 0 || hours <= 0) return '-';
+    const rate = price / hours;
+    return `${form.currency} ${rate.toLocaleString(undefined, { maximumFractionDigits: 2 })} / ${t('projects.hourShort')}`;
+  });
+
   function empty(): ProjectInput {
     return {
       clientId,
       name: '',
       status: 'active',
-      hourlyRate: null,
+      price: null,
+      hours: null,
       currency: 'IDR',
       startedAt: null,
       endedAt: null
@@ -38,7 +48,8 @@
         clientId: project.clientId,
         name: project.name,
         status: project.status,
-        hourlyRate: project.hourlyRate,
+        price: project.price,
+        hours: project.hours,
         currency: project.currency,
         startedAt: project.startedAt,
         endedAt: project.endedAt
@@ -55,7 +66,8 @@
       const body: ProjectInput = {
         ...form,
         clientId: form.clientId ?? clientId,
-        hourlyRate: form.hourlyRate ?? null,
+        price: form.price ?? null,
+        hours: form.hours ?? null,
         startedAt: form.startedAt || null,
         endedAt: form.endedAt || null
       };
@@ -89,8 +101,22 @@
       </select>
     </FormField>
   </div>
-  <FormField label={t('projects.rate')}>
-    <input type="number" min="0" step="1000" bind:value={form.hourlyRate} />
+  <div class="row">
+    <FormField label={t('projects.price')}>
+      <input type="number" min="0" step="1000" bind:value={form.price} />
+    </FormField>
+    <FormField label={t('projects.hours')}>
+      <input type="number" min="0" step="0.5" bind:value={form.hours} />
+    </FormField>
+  </div>
+  <FormField label={t('projects.rate')} hint={t('projects.rateDerived')}>
+    <input
+      type="text"
+      readonly
+      value={derivedRate}
+      tabindex="-1"
+      aria-readonly="true"
+    />
   </FormField>
   <div class="row">
     <FormField label={t('projects.started')}>

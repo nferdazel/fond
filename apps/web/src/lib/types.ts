@@ -30,7 +30,8 @@ export type Project = {
   clientName: string;
   name: string;
   status: string;
-  hourlyRate: number | null;
+  price: number | null;
+  hours: number | null;
   currency: string;
   startedAt: string | null;
   endedAt: string | null;
@@ -41,7 +42,8 @@ export type ProjectInput = {
   clientId: number | null;
   name: string;
   status?: string;
-  hourlyRate?: number | null;
+  price?: number | null;
+  hours?: number | null;
   currency?: string;
   startedAt?: string | null;
   endedAt?: string | null;

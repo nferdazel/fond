@@ -111,6 +111,7 @@
 {#if loading}
   <p class="muted">{t('app.loading')}</p>
 {:else if host}
+  <div class="page">
   <!-- Baris status & ringkas -->
   <div class="bar">
     <span class="stamp">
@@ -195,6 +196,7 @@
       {/if}
     </section>
   </div>
+  </div>
 {:else}
   <p class="muted">{t('app.loading')}</p>
 {/if}
@@ -202,6 +204,13 @@
 <style>
   .muted {
     color: var(--text-muted);
+  }
+  /* Isi tinggi main (layout sudah membatasi .content). */
+  .page {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
   }
   .bar {
     display: flex;
@@ -255,11 +264,11 @@
     min-width: 0;
   }
 
-  /* Desktop: isi tinggi viewport, tanpa scroll halaman. */
+  /* Desktop: isi tinggi main (yang sudah dibatasi layout), tanpa scroll halaman. */
   @media (min-width: 961px) {
     .grid {
-      height: calc(100dvh - var(--space-5) * 2 - 6rem);
-      min-height: 26rem;
+      flex: 1 1 auto;
+      min-height: 0;
     }
     .left {
       min-height: 0;
@@ -274,6 +283,7 @@
       display: flex;
       flex-direction: column;
       min-height: 0;
+      max-height: 100%;
     }
     .right .services {
       flex: 1 1 auto;

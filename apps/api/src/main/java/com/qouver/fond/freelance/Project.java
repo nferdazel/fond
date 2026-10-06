@@ -7,7 +7,8 @@ import java.time.OffsetDateTime;
 /**
  * Project milik seorang klien.
  *
- * Harga pakai BigDecimal (kolom NUMERIC) — jangan floating point untuk uang.
+ * Model harga: harga project (price) + durasi jam (hours) + rentang tanggal.
+ * Tarif per jam DIHITUNG di klien (price / hours), tidak disimpan, tidak editable.
  */
 public record Project(
         long id,
@@ -15,7 +16,8 @@ public record Project(
         String clientName,       // join untuk tampilan daftar
         String name,
         String status,           // active|paused|done
-        BigDecimal hourlyRate,
+        BigDecimal price,        // harga project (mata uang `currency`)
+        BigDecimal hours,        // durasi jam (mis. 40)
         String currency,
         LocalDate startedAt,
         LocalDate endedAt,
