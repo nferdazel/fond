@@ -37,22 +37,21 @@
   type Node3D = {
     name: string;
     group: THREE.Group;
-    sphere: THREE.Mesh;
+    box: THREE.Mesh;
+    edge: THREE.LineSegments;
     glow: THREE.Mesh;
+    pipe: THREE.Mesh;
+    flow: THREE.Mesh;
+    dir: THREE.Vector3;
     angle: number;
     up: boolean;
     millis: number;
   };
   let nodes: Node3D[] = [];
-  let lines: THREE.Line[] = [];
-
-  type Packet = { mesh: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t: number; speed: number };
-  let packets: Packet[] = [];
 
   const OK = new THREE.Color('#1f7a4d');
   const ACCENT = new THREE.Color('#b23a1a');
   const DANGER = new THREE.Color('#a5271f');
-  const MUTED = new THREE.Color('#5f5c55');
 
   function buildScene() {
     if (!canvasEl) return;
@@ -120,69 +119,133 @@
     );
     scene.add(coreGlow);
 
-    // Lantai sampler
-    const grid = new THREE.GridHelper(14, 14, 0x2e2b26, 0x211e18);
+    // Lantai sampler + refleksi samar (plane metalik, terima cahaya).
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(40, 40),
+      new THREE.MeshStandardMaterial({
+        color: 0x14120f,
+        roughness: 0.35,
+        metalness: 0.85,
+        transparent: true,
+        opacity: 0.9
+      })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -1.62;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(16, 16, 0x2e2b26, 0x211e18);
     grid.position.y = -1.6;
     scene.add(grid);
+
+    // Partikel latar (kedalaman ruang).
+    const pcount = 350;
+    const pos = new Float32Array(pcount * 3);
+    for (let i = 0; i < pcount; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 40;
+      pos[i * 3 + 1] = Math.random() * 14 - 2;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 40;
+    }
+    const pgeo = new THREE.BufferGeometry();
+    pgeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const particles = new THREE.Points(
+      pgeo,
+      new THREE.PointsMaterial({ color: 0x8a857a, size: 0.05, transparent: true, opacity: 0.5 })
+    );
+    scene.add(particles);
   }
 
   function rebuildNodes(list: ServiceHealth[]) {
     if (!scene) return;
-    // Hapus node + garis lama (cegah kebocoran saat rebuild).
+    // Hapus node + pipa lama (cegah kebocoran saat rebuild).
     for (const n of nodes) {
       scene.remove(n.group);
-      n.sphere.geometry.dispose();
-      (n.sphere.material as THREE.Material).dispose();
+      scene.remove(n.pipe);
+      scene.remove(n.flow);
+      n.box.geometry.dispose();
+      (n.box.material as THREE.Material).dispose();
+      n.edge.geometry.dispose();
+      (n.edge.material as THREE.Material).dispose();
       n.glow.geometry.dispose();
       (n.glow.material as THREE.Material).dispose();
-    }
-    for (const l of lines) {
-      scene.remove(l);
-      l.geometry.dispose();
-      (l.material as THREE.Material).dispose();
+      n.pipe.geometry.dispose();
+      (n.pipe.material as THREE.Material).dispose();
+      n.flow.geometry.dispose();
+      (n.flow.material as THREE.Material).dispose();
     }
     nodes = [];
-    lines = [];
 
     const count = Math.max(1, list.length);
     list.forEach((s, i) => {
       const angle = (i / count) * Math.PI * 2;
-      const radius = 3.4;
-      const group = new THREE.Group();
-      group.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
-
+      const radius = 3.6;
+      const pos = new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
       const color = s.up ? OK : DANGER;
-      const sphere = new THREE.Mesh(
-        new THREE.SphereGeometry(0.5, 24, 24),
+
+      const group = new THREE.Group();
+      group.position.copy(pos);
+
+      // Node = KUBUS berlapis + garis tepi terang (gaya instrumen).
+      const size = 0.7;
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(size, size, size),
         new THREE.MeshStandardMaterial({
-          color: s.up ? 0xf4f1ea : 0x7a3b36,
+          color: s.up ? 0x1c1a17 : 0x3a1f1c,
           emissive: color,
-          emissiveIntensity: s.up ? 0.5 : 0.25,
-          roughness: 0.45
+          emissiveIntensity: s.up ? 0.55 : 0.3,
+          roughness: 0.3,
+          metalness: 0.6
         })
       );
-      group.add(sphere);
+      group.add(box);
+
+      const edge = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(size * 1.03, size * 1.03, size * 1.03)),
+        new THREE.LineBasicMaterial({ color, transparent: true, opacity: s.up ? 0.9 : 0.5 })
+      );
+      group.add(edge);
 
       const glow = new THREE.Mesh(
-        new THREE.SphereGeometry(0.75, 20, 20),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.12 })
+        new THREE.BoxGeometry(size * 1.6, size * 1.6, size * 1.6),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.06 })
       );
       group.add(glow);
 
-      // Garis ke inti
-      const line = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), group.position.clone()]),
-        new THREE.LineBasicMaterial({ color: 0x3a352c, transparent: true, opacity: 0.6 })
-      );
-      scene!.add(line);
-      lines.push(line);
-
       scene!.add(group);
+
+      // Pipa (cylinder) dari inti (0,0,0) ke node + titik data mengalir.
+      const pipeLen = pos.length();
+      const pipeGeo = new THREE.CylinderGeometry(0.03, 0.03, pipeLen, 8);
+      const pipe = new THREE.Mesh(
+        pipeGeo,
+        new THREE.MeshBasicMaterial({ color: 0x3a352c, transparent: true, opacity: 0.5 })
+      );
+      // Posisikan: tengah antara origin & node; arah dari sumbu Y default.
+      const mid = pos.clone().multiplyScalar(0.5);
+      pipe.position.copy(mid);
+      pipe.quaternion.setFromUnitVectors(
+        new THREE.Vector3(0, 1, 0),
+        pos.clone().normalize()
+      );
+      scene!.add(pipe);
+
+      const flow = new THREE.Mesh(
+        new THREE.SphereGeometry(0.06, 8, 8),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 })
+      );
+      flow.position.copy(pos);
+      scene!.add(flow);
+
+      const dir = pos.clone().normalize();
       const node: Node3D = {
         name: s.name,
         group,
-        sphere,
+        box,
+        edge,
         glow,
+        pipe,
+        flow,
+        dir,
         angle,
         up: s.up,
         millis: s.millis
@@ -203,43 +266,26 @@
       const n = nodes[i];
       n.up = s.up;
       n.millis = s.millis;
-      const mat = n.sphere.material as THREE.MeshStandardMaterial;
+      const mat = n.box.material as THREE.MeshStandardMaterial;
+      const emat = n.edge.material as THREE.LineBasicMaterial;
       const gmat = n.glow.material as THREE.MeshBasicMaterial;
       if (s.up) {
-        mat.color.set(0xf4f1ea);
+        mat.color.set(0x1c1a17);
         mat.emissive.copy(OK);
-        mat.emissiveIntensity = 0.5;
+        mat.emissiveIntensity = 0.55;
+        emat.color.copy(OK);
         gmat.color.copy(OK);
       } else {
-        mat.color.set(0x7a3b36);
+        mat.color.set(0x3a1f1c);
         mat.emissive.copy(DANGER);
-        mat.emissiveIntensity = 0.25;
+        mat.emissiveIntensity = 0.3;
+        emat.color.copy(DANGER);
         gmat.color.copy(DANGER);
       }
     });
   }
 
-  function spawnPacket() {
-    if (!scene || !core || nodes.length === 0) return;
-    // Pilih node hidup acak; jika tidak ada, jangan spawn (jujur: tak ada aktivitas).
-    const live = nodes.filter((n) => n.up);
-    if (live.length === 0) return;
-    const target = live[Math.floor(Math.random() * live.length)];
 
-    const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.09, 10, 10),
-      new THREE.MeshBasicMaterial({ color: OK })
-    );
-    scene.add(mesh);
-    packets.push({
-      mesh,
-      from: new THREE.Vector3(0, 0, 0),
-      to: target.group.position.clone(),
-      t: 0,
-      // Kecepatan mengikuti latensi nyata (ms): makin lambat, makin pelan.
-      speed: 0.9 / Math.max(0.4, target.millis / 1000)
-    });
-  }
 
   function animate() {
     if (!running || !renderer || !scene || !camera) return;
@@ -267,25 +313,23 @@
       coreWire.rotation.x = now * 0.05;
     }
 
-    // Node hidup berdenyut lembut.
+    // Node: denyut + aliran data di pipa (hanya bila layanan hidup).
     for (const n of nodes) {
-      const s = n.up ? 1 + Math.sin(now * 2 + n.angle * 3) * 0.05 : 0.92;
-      n.sphere.scale.setScalar(s);
-    }
+      const s = n.up ? 1 + Math.sin(now * 2 + n.angle * 3) * 0.05 : 1;
+      n.box.scale.setScalar(s);
+      n.edge.scale.setScalar(s);
 
-    // Paket bergerak; jika ada berarti aktivitas health nyata.
-    if (Math.random() < 0.06) spawnPacket();
-    for (let i = packets.length - 1; i >= 0; i--) {
-      const p = packets[i];
-      p.t += p.speed * 0.016;
-      if (p.t >= 1) {
-        scene.remove(p.mesh);
-        p.mesh.geometry.dispose();
-        (p.mesh.material as THREE.Material).dispose();
-        packets.splice(i, 1);
-        continue;
+      if (n.up) {
+        // Titik data bergerak dari inti ke node; kecepatan dari latensi nyata.
+        const speed = 0.5 / Math.max(0.3, n.millis / 250);
+        const t = (now * speed + n.angle) % 1;
+        const len = n.group.position.length();
+        n.flow.visible = true;
+        n.flow.position.copy(n.dir).multiplyScalar(t * len);
+        (n.flow.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - Math.abs(t - 0.5) * 0.6);
+      } else {
+        n.flow.visible = false;
       }
-      p.mesh.position.lerpVectors(p.from, p.to, p.t);
     }
 
     if (composer) composer.render();
