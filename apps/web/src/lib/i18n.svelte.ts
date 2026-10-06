@@ -181,8 +181,7 @@ const en: Dict = {
   'server.copyToken': 'Copy push token',
 
   'server.mapTitle': 'Operations map',
-  'server.legendPacket': 'Active traffic',
-  'server.legendCore': 'Host core',
+  'server.legendActivity': 'Blinking = activity',
   'server.mapHint': 'Each sphere is a service, live from server data. Packets move on health checks; the core pulses with load.',
   'server.host': 'Host',
   'server.load': 'Load 1 min',
@@ -386,8 +385,7 @@ const id: Dict = {
   'server.copyToken': 'Salin token push',
 
   'server.mapTitle': 'Peta operasi',
-  'server.legendPacket': 'Trafik aktif',
-  'server.legendCore': 'Inti host',
+  'server.legendActivity': 'Berkedip = aktivitas',
   'server.mapHint': 'Tiap bola adalah satu layanan, langsung dari data server. Paket bergerak saat health check; inti berdenyut mengikuti beban.',
   'server.host': 'Host',
   'server.load': 'Beban 1 menit',

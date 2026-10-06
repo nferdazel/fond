@@ -127,6 +127,11 @@
   <div class="grid">
     <section class="left">
       <ServerScene {services} {host} />
+      <ul class="legend" aria-hidden="true">
+        <li><span class="swatch up"></span>{t('server.up')}</li>
+        <li><span class="swatch down"></span>{t('server.down')}</li>
+        <li><span class="swatch blink"></span>{t('server.legendActivity')}</li>
+      </ul>
 
       <div class="metrics">
         <div class="metric">
@@ -204,6 +209,37 @@
 <style>
   .muted {
     color: var(--text-muted);
+  }
+  .legend {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+  }
+  .legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .swatch {
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .swatch.up {
+    background: var(--ok);
+  }
+  .swatch.down {
+    background: var(--danger);
+  }
+  .swatch.blink {
+    background: var(--accent);
+    animation: pulse 1.4s ease-in-out infinite;
   }
   /* Isi tinggi main (layout memberi .content.full tinggi viewport). */
   .page {
