@@ -63,6 +63,22 @@ if [ -f "$REPO_SCRIPT" ] && ! cmp -s "$REPO_SCRIPT" "$SELF_SCRIPT"; then
     && log "==> scripts/deploy-vps.sh diperbarui dari repo (berlaku deploy berikutnya)"
 fi
 
+# Self-update unit quadlet: samakan unit di ~/.config/containers/systemd dengan
+# repo, agar tak drift. daemon-reload agar unit baru dipakai saat restart di bawah.
+REPO_UNIT="$MONO_DIR/deploy/fond-api.container"
+UNIT_DIR="$HOME/.config/containers/systemd"
+LIVE_UNIT="$UNIT_DIR/fond-api.container"
+UNIT_CHANGED=0
+if [ -f "$REPO_UNIT" ]; then
+  mkdir -p "$UNIT_DIR"
+  if ! cmp -s "$REPO_UNIT" "$LIVE_UNIT"; then
+    cp -f "$REPO_UNIT" "$LIVE_UNIT" \
+      && systemctl --user daemon-reload \
+      && UNIT_CHANGED=1 \
+      && log "==> unit fond-api.container diperbarui dari repo"
+  fi
+fi
+
 # ── 1. API (build JVM di VPS) ──
 if echo "$CHANGED_FILES" | grep -q "^apps/api/" || [ "$IS_FIRST" -eq 1 ]; then
   log "==> Build API (JVM)..."
@@ -85,6 +101,14 @@ if echo "$CHANGED_FILES" | grep -q "^apps/api/" || [ "$IS_FIRST" -eq 1 ]; then
   else
     log "==> WARN: fond-api health timeout (cek manual)"
   fi
+fi
+
+# Bila unit berubah tapi API tidak di-restart di blok atas, terapkan unit baru.
+if [ "$UNIT_CHANGED" -eq 1 ] && ! echo "${CHANGED_FILES:-}" | grep -q "^apps/api/"; then
+  log "==> unit berubah; restart fond-api agar unit baru berlaku"
+  systemctl --user restart fond-api 2>&1 | tee -a "$LOG"
+  sleep 3
+  systemctl --user is-active fond-api 2>&1 | tee -a "$LOG"
 fi
 
 # ── 2. Web (statis) ──
