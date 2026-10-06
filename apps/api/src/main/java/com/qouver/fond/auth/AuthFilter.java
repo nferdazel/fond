@@ -36,11 +36,13 @@ public class AuthFilter implements ContainerRequestFilter {
 
     @Override
     public void filter(ContainerRequestContext ctx) {
-        String path = ctx.getUriInfo().getPath();          // mis. "api/auth/login"
+        String raw = ctx.getUriInfo().getPath();
+        String path = raw.startsWith("/") ? raw.substring(1) : raw;
         String method = ctx.getMethod();
 
-        // Endpoint internal Quarkus (health/openapi) tidak diautentikasi.
-        if (path.startsWith("q/")) {
+        // Hanya jaga rute /api/*. Rute lain (mis. /hooks/*) tidak diautentikasi
+        // di sini (mis. heartbeat monitor, yang dilindungi token sendiri).
+        if (!path.startsWith("api/")) {
             return;
         }
         if ("OPTIONS".equalsIgnoreCase(method) || isPublic(path)) {

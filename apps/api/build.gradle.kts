@@ -22,6 +22,7 @@ dependencies {
     implementation("io.quarkus:quarkus-hibernate-validator")    // validasi input
     implementation("io.quarkus:quarkus-smallrye-health")        // /q/health
     implementation("io.quarkus:quarkus-smallrye-openapi")       // /q/openapi (dev)
+    implementation("io.quarkus:quarkus-scheduler")              // cek monitor berkala
 
     // --- Database: jOOQ + PostgreSQL + Flyway ---
     // jOOQ ada di Quarkiverse (BUKAN core Quarkus): io.quarkiverse.jooq:quarkus-jooq.
