@@ -12,6 +12,9 @@
    */
   import { onMount, onDestroy } from 'svelte';
   import * as THREE from 'three';
+  import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+  import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+  import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
   import type { HostMetrics, ServiceHealth } from '$lib/types';
 
   let { services = [], host = null }: { services: ServiceHealth[]; host: HostMetrics | null } =
@@ -22,9 +25,11 @@
 
   // Objek Three.js
   let renderer: THREE.WebGLRenderer | null = null;
+  let composer: EffectComposer | null = null;
   let scene: THREE.Scene | null = null;
   let camera: THREE.PerspectiveCamera | null = null;
   let core: THREE.Mesh | null = null;
+  let coreWire: THREE.Mesh | null = null;
   let coreGlow: THREE.Mesh | null = null;
   let raf = 0;
   let running = false;
@@ -52,7 +57,7 @@
   function buildScene() {
     if (!canvasEl) return;
     scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x16181c, 8, 20);
+    scene.fog = new THREE.Fog(0x16181c, 9, 22);
 
     const w = canvasEl.clientWidth || 600;
     const h = canvasEl.clientHeight || 360;
@@ -65,29 +70,58 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(w, h, false);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-    const key = new THREE.DirectionalLight(0xffffff, 1.1);
+    // Bloom ringan: bikin glow inti & node terasa "menyala" (post-processing).
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(
+      new THREE.Vector2(w, h),
+      0.55, // kekuatan
+      0.8, // radius
+      0.85 // ambang (hanya bagian terang yang bloom)
+    );
+    composer.addPass(bloom);
+    composer.setSize(w, h);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+    const key = new THREE.DirectionalLight(0xffffff, 1.05);
     key.position.set(4, 8, 6);
     scene.add(key);
     const rim = new THREE.DirectionalLight(0xffd9c9, 0.5);
     rim.position.set(-6, -2, -4);
     scene.add(rim);
 
-    // Inti host
+    // Inti host: solid + wireframe (dua lapis -> terasa "instrumen").
     core = new THREE.Mesh(
       new THREE.IcosahedronGeometry(0.9, 1),
-      new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.4, metalness: 0.1 })
+      new THREE.MeshStandardMaterial({
+        color: 0xf4f1ea,
+        roughness: 0.35,
+        metalness: 0.15,
+        emissive: new THREE.Color(0x2a1d16),
+        emissiveIntensity: 0.4
+      })
     );
     scene.add(core);
 
+    coreWire = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1.02, 1),
+      new THREE.MeshBasicMaterial({
+        color: OK,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.25
+      })
+    );
+    scene.add(coreWire);
+
     coreGlow = new THREE.Mesh(
-      new THREE.SphereGeometry(1.25, 24, 24),
-      new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.12 })
+      new THREE.SphereGeometry(1.35, 24, 24),
+      new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.14 })
     );
     scene.add(coreGlow);
 
     // Lantai sampler
-    const grid = new THREE.GridHelper(12, 12, 0x2e2b26, 0x24211a);
+    const grid = new THREE.GridHelper(14, 14, 0x2e2b26, 0x211e18);
     grid.position.y = -1.6;
     scene.add(grid);
   }
@@ -212,6 +246,12 @@
     raf = requestAnimationFrame(animate);
     const now = performance.now() / 1000;
 
+    // Orbit kamera lembut (tanpa klik). Perlahan mengelilingi inti.
+    const orbitR = 8;
+    const ang = now * 0.06;
+    camera.position.set(Math.sin(ang) * orbitR, 5.5, Math.cos(ang) * orbitR);
+    camera.lookAt(0, 0, 0);
+
     // Inti berdenyut mengikuti load (metrik nyata).
     if (core && coreGlow) {
       const load = host?.load1 ?? 0;
@@ -220,6 +260,11 @@
       const glowMat = coreGlow.material as THREE.MeshBasicMaterial;
       glowMat.opacity = 0.1 + Math.min(0.25, load * 0.08);
       coreGlow.scale.setScalar(1 + Math.min(0.5, load * 0.08));
+    }
+    // Wireframe inti berputar pelan (ciri "instrumen").
+    if (coreWire) {
+      coreWire.rotation.y = now * 0.15;
+      coreWire.rotation.x = now * 0.05;
     }
 
     // Node hidup berdenyut lembut.
@@ -243,15 +288,17 @@
       p.mesh.position.lerpVectors(p.from, p.to, p.t);
     }
 
-    renderer.render(scene, camera);
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
   }
 
   function resize() {
-    if (!canvasEl || !renderer || !camera) return;
+    if (!canvasEl || !renderer || !composer || !camera) return;
     const w = canvasEl.clientWidth;
     const h = canvasEl.clientHeight;
     if (w === 0 || h === 0) return;
     renderer.setSize(w, h, false);
+    composer.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
@@ -269,7 +316,7 @@
       running = true;
       animate();
     } else if (renderer && scene && camera) {
-      // Sekali render statis.
+      // Sekali render statis (tanpa composer agar tak perlu bloom pada frame diam).
       renderer.render(scene, camera);
     }
 
@@ -311,6 +358,7 @@
         else mat?.dispose();
       });
     }
+    composer?.dispose();
     renderer?.dispose();
   });
 </script>
