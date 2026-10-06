@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import { ApiError } from '$lib/api';
   import { serverApi } from '$lib/server';
+  import { monitorApi } from '$lib/monitors';
+  import type { MonitorStatus, Incident } from '$lib/monitors';
   import { t } from '$lib/i18n.svelte';
   import type { HostMetrics, ServiceHealth } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
@@ -13,6 +15,8 @@
 
   let host = $state<HostMetrics | null>(null);
   let services = $state<ServiceHealth[]>([]);
+  let monitors = $state<MonitorStatus[]>([]);
+  let incidents = $state<Incident[]>([]);
   let loading = $state(true);
   let error = $state('');
   let live = $state(false);
@@ -40,9 +44,15 @@
     loading = true;
     error = '';
     try {
-      const st = await serverApi.status();
+      const [st, mons, incs] = await Promise.all([
+        serverApi.status(),
+        monitorApi.list(),
+        monitorApi.incidents()
+      ]);
       services = st.services;
       applyMetrics(st.host);
+      monitors = mons;
+      incidents = incs;
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
@@ -72,7 +82,16 @@
     return Math.round(kb / 1024) + ' MB';
   }
 
-  const upCount = $derived(services.filter((s) => s.up).length);
+  const upCount = $derived(monitors.filter((m) => m.up === true).length);
+
+  function formatIncident(inc: { startedAt: string; resolvedAt: string | null }): string {
+    const start = new Date(inc.startedAt);
+    const dur = inc.resolvedAt
+      ? Math.round((new Date(inc.resolvedAt).getTime() - start.getTime()) / 60000)
+      : null;
+    const when = start.toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return dur === null ? `${when} · ${t('server.ongoing')}` : `${when} · ${dur}m`;
+  }
   const memUsedPct = $derived(host && host.memTotalKb ? (host.memTotalKb - host.memAvailableKb) / host.memTotalKb : 0);
   const diskUsedPct = $derived(
     host && host.diskTotalBytes ? (host.diskTotalBytes - host.diskFreeBytes) / host.diskTotalBytes : 0
@@ -99,7 +118,7 @@
       {live ? t('server.live') : t('server.disconnected')} · {lastRefresh}
     </span>
     <span class="summary-ok">
-      {t('server.servicesUp', { up: upCount, total: services.length })}
+      {t('server.servicesUp', { up: upCount, total: monitors.length })}
     </span>
   </div>
 
@@ -137,19 +156,43 @@
     </section>
 
     <section class="right">
-      <h2>{t('server.layersTitle')}</h2>
+      <h2>{t('server.monitorsTitle')}</h2>
       <ul class="services">
-        {#each services as s (s.name)}
-          <li class:down={!s.up}>
-            <span class="badge" class:ok={s.up} aria-hidden="true">
-              {s.up ? '✓' : '✕'}
+        {#each monitors as m (m.id)}
+          <li class:down={m.up === false} class:unknown={m.up === null}>
+            <span class="badge" class:ok={m.up === true} class:unk={m.up === null} aria-hidden="true">
+              {m.up === true ? '✓' : m.up === false ? '✕' : '·'}
             </span>
-            <span class="svc-name">{s.name}</span>
-            <span class="svc-status">{s.up ? t('server.up') : t('server.down')}</span>
-            <a class="svc-link" href={s.url} target="_blank" rel="noopener">{t('common.open')}</a>
+            <span class="svc-name">{m.name}</span>
+            <span class="svc-status">
+              {m.up === true ? t('server.up') : m.up === false ? t('server.down') : t('server.pending')}
+              {#if m.kind === 'push' && m.pushToken && m.up !== true}
+                <button
+                  class="tiny"
+                  title={t('server.copyToken')}
+                  onclick={() => navigator.clipboard?.writeText(m.pushToken ?? '')}
+                >token</button>
+              {/if}
+            </span>
+            <span class="svc-uptime" title={t('server.uptime24hTitle')}>
+              {m.uptime24h.toFixed(1)}%
+            </span>
+            <a class="svc-link" href={m.url} target="_blank" rel="noopener">{t('common.open')}</a>
           </li>
         {/each}
       </ul>
+
+      {#if incidents.length > 0}
+        <h2>{t('server.incidentsTitle')}</h2>
+        <ul class="incidents">
+          {#each incidents.slice(0, 6) as inc (inc.id)}
+            <li>
+              <span class="inc-name">{inc.monitorName}</span>
+              <span class="inc-time">{formatIncident(inc)}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
     </section>
   </div>
 {:else}
@@ -307,6 +350,43 @@
   }
   .services li.down {
     border-left-color: var(--danger);
+  }
+  .services li.unknown {
+    border-left-color: var(--text-muted);
+  }
+  .svc-uptime {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+  }
+  .badge.unk {
+    background: var(--text-muted);
+  }
+  .tiny {
+    min-height: 20px;
+    padding: 0 0.35rem;
+    font-size: 0.72rem;
+    margin-left: 0.3rem;
+  }
+  .incidents {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    font-size: 0.82rem;
+  }
+  .incidents li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    color: var(--text-muted);
+  }
+  .inc-name {
+    color: var(--text);
+    font-weight: 500;
   }
   .badge {
     display: inline-flex;
