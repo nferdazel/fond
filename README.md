@@ -19,7 +19,8 @@ invoices, payments, expenses, and server monitoring, in a single place.
 | **Invoices** | Create invoices, or **generate them from unbilled time**; multi-currency (IDR/USD, rate frozen at issue); **PDF export** (ID/EN); status flow | Done |
 | **Payments** | Record payments; invoice status follows the total paid automatically | Done |
 | **Expenses** | Track spending (multi-currency); cashflow summary | Done |
-| **Server** | Live host metrics (load, memory, disk) over **SSE**, service health, deploy logs | Done |
+| **Server** | 3D operations map + live host metrics (load, memory, disk) over **SSE**; uptime monitors and incidents | Done |
+| **Monitoring** | Uptime checks (HTTP/TCP/push), incidents, Telegram alerts (replaces Uptime Kuma) | Done |
 | **Blog / CMS** | Manage articles for `qouver.com` | Planned |
 
 It is a tool, not a showcase: dense, fast, usable on a phone.

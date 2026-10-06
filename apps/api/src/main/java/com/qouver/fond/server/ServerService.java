@@ -1,6 +1,5 @@
 package com.qouver.fond.server;
 
-import com.qouver.fond.common.ApiException;
 import io.quarkus.logging.Log;
 import jakarta.enterprise.context.ApplicationScoped;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -26,16 +25,10 @@ import java.util.List;
 @ApplicationScoped
 public class ServerService {
 
-    /** Direktori host yang di-mount read-only, berisi subdir <project>/logs. */
-    @ConfigProperty(name = "fond.server.apps-dir", defaultValue = "/host/apps")
-    String appsDir;
-
     @ConfigProperty(name = "fond.server.proc-dir", defaultValue = "/host/proc")
     String procDir;
 
     /** Batas byte log yang dibaca (dari ekor) untuk mencegah beban. */
-    private static final int LOG_TAIL_BYTES = 64 * 1024;
-
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(3))
             .followRedirects(HttpClient.Redirect.NEVER)
@@ -132,36 +125,4 @@ public class ServerService {
         }
     }
 
-    // ── Log deploy ──
-
-    /** Ekor file deploy.log sebuah project. Project dibatasi ke nama sederhana. */
-    public String deployLog(String project, int lines) {
-        if (!project.matches("[a-z0-9-]+")) {
-            throw ApiException.badRequest("nama project tidak valid");
-        }
-        Path file = Path.of(appsDir, project, "logs", "deploy.log");
-        if (!Files.isRegularFile(file)) {
-            throw ApiException.notFound("log deploy tidak ada untuk " + project);
-        }
-        try {
-            long size = Files.size(file);
-            long from = Math.max(0, size - LOG_TAIL_BYTES);
-            try (var raf = new java.io.RandomAccessFile(file.toFile(), "r")) {
-                raf.seek(from);
-                byte[] buf = new byte[(int) Math.min(LOG_TAIL_BYTES, size - from)];
-                raf.readFully(buf);
-                String text = new String(buf, java.nio.charset.StandardCharsets.UTF_8);
-                // Buang baris pertama (mungkin terpotong) bila kita memotong di tengah.
-                String[] all = text.split("\n", -1);
-                int take = Math.max(1, Math.min(lines, all.length));
-                StringBuilder sb = new StringBuilder();
-                for (int i = all.length - take; i < all.length; i++) {
-                    sb.append(all[i]).append('\n');
-                }
-                return sb.toString();
-            }
-        } catch (IOException e) {
-            throw new ApiException(500, "gagal membaca log: " + e.getMessage());
-        }
-    }
 }

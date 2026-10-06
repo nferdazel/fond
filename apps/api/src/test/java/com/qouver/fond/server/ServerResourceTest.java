@@ -49,16 +49,4 @@ class ServerResourceTest {
                 .body("host", hasKey("diskTotalBytes"));
     }
 
-    @Test
-    void unknownProjectLogIsNotFoundOrBadRequest() {
-        String cookie = loginAsOwner();
-        // nama valid tapi tidak ada
-        given().cookie("fond_session", cookie)
-                .when().get("/api/server/logs/tidakada")
-                .then().statusCode(404);
-        // nama tidak valid (path traversal dsb)
-        given().cookie("fond_session", cookie)
-                .when().get("/api/server/logs/bad..name")
-                .then().statusCode(400);
-    }
 }
