@@ -18,7 +18,6 @@
   import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
   import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
   import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-  import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
   import type { HostMetrics, ServiceHealth } from '$lib/types';
 
   let { services = [], host = null }: { services: ServiceHealth[]; host: HostMetrics | null } =
@@ -26,6 +25,7 @@
 
   let canvasEl: HTMLCanvasElement | undefined = $state();
   let reduced = $state(false);
+  let sceneError = $state('');
 
   let renderer: THREE.WebGLRenderer | null = null;
   let composer: EffectComposer | null = null;
@@ -86,9 +86,36 @@
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
 
+    // Environment (IBL) dibuat manual dari gradient: aman lintas versi Three,
+    // tanpa bergantung API RoomEnvironment.
+    const envScene = new THREE.Scene();
+    {
+      const { dark } = themeColors();
+      const top = new THREE.Color(dark ? 0x3a3730 : 0xffffff);
+      const bottom = new THREE.Color(dark ? 0x14120f : 0xd8d2c4);
+      const g = new THREE.SphereGeometry(10, 16, 8);
+      const colors: number[] = [];
+      const posAttr = g.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        const y = posAttr.getY(i) / 10;
+        const c = bottom.clone().lerp(top, (y + 1) / 2);
+        colors.push(c.r, c.g, c.b);
+      }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      const sphere = new THREE.Mesh(
+        g,
+        new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })
+      );
+      envScene.add(sphere);
+    }
     pmrem = new THREE.PMREMGenerator(renderer);
-    envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    envRT = pmrem.fromScene(envScene, 0.04);
     scene.environment = envRT.texture;
+    envScene.traverse((o: THREE.Object3D) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      (m.material as THREE.Material)?.dispose();
+    });
 
     composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
@@ -398,9 +425,14 @@
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    buildScene();
-    syncGraph(services);
-    resize();
+    try {
+      buildScene();
+      syncGraph(services);
+      resize();
+    } catch (e) {
+      sceneError = e instanceof Error ? e.message : String(e);
+      return;
+    }
 
     if (!reduced) {
       running = true;
@@ -473,6 +505,9 @@
 
 <div class="scene">
   <canvas bind:this={canvasEl} aria-hidden="true"></canvas>
+  {#if sceneError}
+    <p class="scene-error">3D gagal dimuat: {sceneError}</p>
+  {/if}
 </div>
 
 <style>
@@ -490,5 +525,16 @@
     display: block;
     width: 100%;
     height: 100%;
+  }
+  .scene-error {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--danger);
+    font-size: 0.85rem;
+    padding: var(--space-4);
+    text-align: center;
   }
 </style>
