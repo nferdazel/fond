@@ -41,7 +41,7 @@ public class InvoiceService {
         String number = generateNumber(in.issuedAt());
         BigDecimal rate = in.exchangeRate() == null ? BigDecimal.ONE : in.exchangeRate();
         String currency = in.currency() == null ? "IDR" : in.currency();
-        long id = repository.createHeader(in.clientId(), number, currency, rate,
+        long id = repository.createHeader(in.clientId(), in.projectId(), number, currency, rate,
                 in.issuedAt(), in.dueDays(), taxRate(in), in.notes());
         insertItems(id, in.items());
         return loadWithTotals(id);
@@ -52,7 +52,7 @@ public class InvoiceService {
         requireClient(in.clientId());
         validate(in);
         // Status tidak diubah lewat update (lihat updateStatus).
-        if (!repository.updateHeader(id, in.clientId(),
+        if (!repository.updateHeader(id, in.clientId(), in.projectId(),
                 in.currency() == null ? "IDR" : in.currency(),
                 in.exchangeRate() == null ? BigDecimal.ONE : in.exchangeRate(),
                 in.issuedAt(), in.dueDays(), taxRate(in), in.notes())) {
@@ -95,7 +95,8 @@ public class InvoiceService {
         BigDecimal subtotal = InvoiceMath.subtotal(items);
         BigDecimal tax = InvoiceMath.tax(subtotal, header.taxRate());
         BigDecimal total = InvoiceMath.total(subtotal, tax);
-        return new Invoice(header.id(), header.clientId(), header.clientName(), header.number(),
+        return new Invoice(header.id(), header.clientId(), header.clientName(),
+                header.projectId(), header.projectName(), header.number(),
                 header.status(), header.currency(), header.exchangeRate(), header.issuedAt(),
                 header.dueDays(), header.taxRate(), header.notes(), header.createdAt(),
                 subtotal, tax, total, items);

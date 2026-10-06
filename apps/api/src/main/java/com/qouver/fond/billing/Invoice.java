@@ -13,6 +13,8 @@ public record Invoice(
         long id,
         long clientId,
         String clientName,
+        Long projectId,
+        String projectName,
         String number,
         String status,
         String currency,

@@ -14,6 +14,7 @@ import java.util.List;
  */
 public record InvoiceInput(
         @NotNull Long clientId,
+        Long projectId,
         @Size(min = 3, max = 3) String currency,
         @Positive BigDecimal exchangeRate,
         LocalDate issuedAt,

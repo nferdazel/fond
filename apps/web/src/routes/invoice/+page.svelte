@@ -3,9 +3,10 @@
   import { ApiError } from '$lib/api';
   import { invoiceApi } from '$lib/invoices';
   import { clientApi } from '$lib/clients';
+  import { projectApi } from '$lib/projects';
   import { paymentApi } from '$lib/payments';
   import { i18n, t } from '$lib/i18n.svelte';
-  import type { Client, Invoice, InvoiceInput, InvoiceItemInput } from '$lib/types';
+  import type { Client, Invoice, InvoiceInput, InvoiceItemInput, Project } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
   import DataTable from '$components/DataTable.svelte';
   import FormField from '$components/FormField.svelte';
@@ -15,6 +16,7 @@
 
   let invoices = $state<Invoice[]>([]);
   let clients = $state<Client[]>([]);
+  let projects = $state<Project[]>([]);
   let loading = $state(true);
   let error = $state('');
 
@@ -36,6 +38,7 @@
   function emptyForm(): InvoiceInput {
     return {
       clientId: null,
+      projectId: null,
       currency: 'IDR',
       exchangeRate: null,
       issuedAt: today(),
@@ -71,8 +74,10 @@
       // Ambil detail (items pasti ada) — jangan bergantung bentuk list.
       const full = await invoiceApi.get(inv.id);
       editingId = full.id;
+      projects = full.clientId ? await projectApi.list(full.clientId).catch(() => []) : [];
       form = {
         clientId: full.clientId,
+        projectId: full.projectId,
         currency: full.currency,
         exchangeRate: full.exchangeRate,
         issuedAt: full.issuedAt,
@@ -100,6 +105,31 @@
 
   function addItem() {
     form.items = [...form.items, blankItem()];
+  }
+
+  /** Saat klien dipilih: muat project-nya, reset project terpilih. */
+  async function onClientChange() {
+    form.projectId = null;
+    projects = [];
+    if (form.clientId === null) return;
+    try {
+      projects = await projectApi.list(form.clientId);
+    } catch {
+      projects = [];
+    }
+  }
+
+  /** Saat project dipilih: isi item awal dari harga project (bisa diubah). */
+  function onProjectChange() {
+    const p = projects.find((x) => x.id === form.projectId);
+    if (!p) return;
+    const price = Number(p.price) || 0;
+    form.currency = p.currency;
+    if (price > 0) {
+      form.items = [{ description: p.name, quantity: 1, unitPrice: price }];
+    } else {
+      form.items = [{ description: p.name, quantity: 1, unitPrice: 0 }];
+    }
   }
 
   /** Tulis satu field item secara eksplisit (bind: ke item di each tidak andal). */
@@ -268,10 +298,19 @@
       <h2>{editingId === null ? t('billing.new') : `${t('billing.edit')} ${invoices.find((i) => i.id === editingId)?.number ?? ''}`}</h2>
 
       <FormField label={t('invoices.client')}>
-        <select bind:value={form.clientId} required>
+        <select bind:value={form.clientId} onchange={onClientChange} required>
           <option value={null} disabled>{t('billing.selectClient')}</option>
           {#each clients as c (c.id)}
             <option value={c.id}>{c.name}</option>
+          {/each}
+        </select>
+      </FormField>
+
+      <FormField label={t('invoices.project')} hint={t('common.optional')}>
+        <select bind:value={form.projectId} onchange={onProjectChange} disabled={projects.length === 0}>
+          <option value={null}>{t('invoices.noProject')}</option>
+          {#each projects as p (p.id)}
+            <option value={p.id}>{p.name}</option>
           {/each}
         </select>
       </FormField>

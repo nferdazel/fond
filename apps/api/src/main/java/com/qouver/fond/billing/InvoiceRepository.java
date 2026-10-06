@@ -21,12 +21,14 @@ public class InvoiceRepository {
     DSLContext dsl;
 
     private static final String INVOICE_COLUMNS =
-            "i.id, i.client_id, c.name AS client_name, i.number, i.status, i.currency, "
-                    + "i.exchange_rate, i.issued_at, i.due_days, i.tax_rate, i.notes, i.created_at";
+            "i.id, i.client_id, c.name AS client_name, i.project_id, p.name AS project_name, "
+                    + "i.number, i.status, i.currency, i.exchange_rate, i.issued_at, "
+                    + "i.due_days, i.tax_rate, i.notes, i.created_at";
 
     public List<Invoice> findAll() {
         return dsl.resultQuery(
                         "SELECT " + INVOICE_COLUMNS + " FROM invoice i JOIN client c ON c.id = i.client_id "
+                                + "LEFT JOIN project p ON p.id = i.project_id "
                                 + "ORDER BY i.issued_at DESC, i.id DESC")
                 .fetch()
                 .map(r -> mapHeader(r, findItems(r.get("id", Long.class))));
@@ -35,7 +37,7 @@ public class InvoiceRepository {
     public Optional<Invoice> findById(long id) {
         var header = dsl.resultQuery(
                         "SELECT " + INVOICE_COLUMNS + " FROM invoice i JOIN client c ON c.id = i.client_id "
-                                + "WHERE i.id = ?", id)
+                                + "LEFT JOIN project p ON p.id = i.project_id WHERE i.id = ?", id)
                 .fetchOptional();
         if (header.isEmpty()) {
             return Optional.empty();
@@ -64,12 +66,12 @@ public class InvoiceRepository {
         return (max == null ? 0 : max) + 1;
     }
 
-    public long createHeader(long clientId, String number, String currency, BigDecimal exchangeRate,
+    public long createHeader(long clientId, Long projectId, String number, String currency, BigDecimal exchangeRate,
                              LocalDate issuedAt, int dueDays, BigDecimal taxRate, String notes) {
         Long id = dsl.resultQuery(
-                        "INSERT INTO invoice (client_id, number, currency, exchange_rate, issued_at, "
-                                + "due_days, tax_rate, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-                        clientId, number, currency, exchangeRate,
+                        "INSERT INTO invoice (client_id, project_id, number, currency, exchange_rate, issued_at, "
+                                + "due_days, tax_rate, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+                        clientId, projectId, number, currency, exchangeRate,
                         java.sql.Date.valueOf(issuedAt == null ? LocalDate.now() : issuedAt),
                         dueDays, taxRate, notes)
                 .fetchOne("id", Long.class);
@@ -92,12 +94,12 @@ public class InvoiceRepository {
         dsl.resultQuery("DELETE FROM invoice_item WHERE invoice_id = ?", invoiceId).execute();
     }
 
-    public boolean updateHeader(long id, long clientId, String currency, BigDecimal exchangeRate,
+    public boolean updateHeader(long id, long clientId, Long projectId, String currency, BigDecimal exchangeRate,
                                 LocalDate issuedAt, int dueDays, BigDecimal taxRate, String notes) {
         int rows = dsl.resultQuery(
-                        "UPDATE invoice SET client_id = ?, currency = ?, exchange_rate = ?, issued_at = ?, "
+                        "UPDATE invoice SET client_id = ?, project_id = ?, currency = ?, exchange_rate = ?, issued_at = ?, "
                                 + "due_days = ?, tax_rate = ?, notes = ? WHERE id = ?",
-                        clientId, currency, exchangeRate,
+                        clientId, projectId, currency, exchangeRate,
                         java.sql.Date.valueOf(issuedAt == null ? LocalDate.now() : issuedAt),
                         dueDays, taxRate, notes, id)
                 .execute();
@@ -119,6 +121,8 @@ public class InvoiceRepository {
                 r.get("id", Long.class),
                 r.get("client_id", Long.class),
                 r.get("client_name", String.class),
+                r.get("project_id", Long.class),
+                r.get("project_name", String.class),
                 r.get("number", String.class),
                 r.get("status", String.class),
                 r.get("currency", String.class),

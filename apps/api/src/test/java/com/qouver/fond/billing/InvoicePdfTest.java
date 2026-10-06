@@ -19,7 +19,7 @@ class InvoicePdfTest {
                         new BigDecimal("50000.00"), 1));
         BigDecimal subtotal = InvoiceMath.subtotal(items);
         BigDecimal tax = InvoiceMath.tax(subtotal, taxRate);
-        return new Invoice(1, 1, "PT Klien", "INV-2026-0001", "sent", "IDR", BigDecimal.ONE,
+        return new Invoice(1, 1, "PT Klien", null, null, "INV-2026-0001", "sent", "IDR", BigDecimal.ONE,
                 LocalDate.of(2026, 10, 1), 14, taxRate, null, null,
                 subtotal, tax, InvoiceMath.total(subtotal, tax), items);
     }

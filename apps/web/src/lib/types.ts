@@ -62,6 +62,8 @@ export type Invoice = {
   id: number;
   clientId: number;
   clientName: string;
+  projectId: number | null;
+  projectName: string | null;
   number: string;
   status: string;
   currency: string;
@@ -85,6 +87,7 @@ export type InvoiceItemInput = {
 
 export type InvoiceInput = {
   clientId: number | null;
+  projectId?: number | null;
   currency: string;
   exchangeRate?: number | null;
   issuedAt?: string | null;
