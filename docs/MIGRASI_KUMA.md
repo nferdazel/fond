@@ -27,6 +27,17 @@ fond terbukti stabil (lihat "Kriteria sunset").
   kamu daftar Healthchecks.io (gratis) dan isi URL-nya di env. Tanpa ini,
   matinya seluruh box tetap tidak terdeteksi.
 
+## Keputusan pemilik (2026-10-06)
+
+**Watchdog eksternal (item 4): DIABAIKAN.** Pemilik memilih menerima risiko
+"seluruh box mati tanpa alarm". Kode `Watchdog` tetap ada (no-op bila
+`FOND_WATCHDOG_URL` kosong) supaya bisa diaktifkan kapan saja.
+
+Konsekuensi yang diterima sadar:
+- Bila VPS mati total, **tidak ada** alarm dari mana pun (fond mati, Kuma pun
+  berada di box yang sama).
+- Alarm `fond` hanya bekerja saat `fond-api` hidup.
+
 ## Kriteria sunset (harus semua terpenuhi)
 
 1. ~~**Telegram fond aktif dan teruji**~~ ✅ (DOWN buatan `_UJI_DOWN` ->
