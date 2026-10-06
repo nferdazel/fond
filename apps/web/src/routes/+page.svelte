@@ -12,8 +12,7 @@
   let loading = $state(true);
   let error = $state('');
 
-  // Counter animasi: nilai yang ditampilkan merangkak naik ke nilai target.
-  let shown = $state({ clients: 0, projects: 0, timeEntries: 0, invoicesPaid: 0 });
+  let shown = $state({ clients: 0, projects: 0, invoicesPaid: 0 });
 
   function prefersReduced(): boolean {
     return (
@@ -27,7 +26,6 @@
       shown = {
         clients: target.clients,
         projects: target.projects,
-        timeEntries: target.timeEntries,
         invoicesPaid: target.invoicesPaid
       };
       return;
@@ -35,14 +33,12 @@
     const start = performance.now();
     const dur = 700;
     const from = { ...shown };
-    const keys = ['clients', 'projects', 'timeEntries', 'invoicesPaid'] as const;
+    const keys = ['clients', 'projects', 'invoicesPaid'] as const;
     function frame(now: number) {
-      const t = Math.min(1, (now - start) / dur);
-      const e = 1 - Math.pow(1 - t, 3); // ease-out
-      for (const k of keys) {
-        shown[k] = Math.round(from[k] + (target[k] - from[k]) * e);
-      }
-      if (t < 1) requestAnimationFrame(frame);
+      const p = Math.min(1, (now - start) / dur);
+      const e = 1 - Math.pow(1 - p, 3);
+      for (const k of keys) shown[k] = Math.round(from[k] + (target[k] - from[k]) * e);
+      if (p < 1) requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
   }
@@ -63,16 +59,20 @@
   onMount(load);
 
   function idr(n: number): string {
-    return new Intl.NumberFormat(i18n.intlLocale(), { style: 'currency', currency: 'IDR' }).format(n || 0);
+    return new Intl.NumberFormat(i18n.intlLocale(), { style: 'currency', currency: 'IDR' }).format(
+      n || 0
+    );
   }
+
+  const net = $derived((summary?.incomeIdr ?? 0) - (summary?.expenseIdr ?? 0));
 
   const flow = $derived(
     summary
       ? [
           { key: 'clients', label: t('flow.clients'), value: summary.clients },
           { key: 'projects', label: t('flow.projects'), value: summary.projects },
-          { key: 'time', label: t('flow.time'), value: summary.timeEntries },
-          { key: 'billed', label: t('flow.billed'), value: summary.timeEntries - summary.unbilledEntries },
+          { key: 'draft', label: t('flow.draft'), value: summary.invoicesDraft },
+          { key: 'sent', label: t('flow.sent'), value: summary.invoicesSent },
           { key: 'paid', label: t('flow.paid'), value: summary.invoicesPaid }
         ]
       : []
@@ -88,34 +88,34 @@
 <ErrorBanner message={error} />
 
 {#if loading}
-  <p class="muted">Memuat…</p>
+  <p class="muted">{t('app.loading')}</p>
 {:else if summary}
-  <dl class="stats">
+  <div class="stat-grid">
     <div>
-      <dt>{t('overview.clients')}</dt>
-      <dd>{shown.clients}</dd>
+      <span class="eyebrow">{t('overview.clients')}</span>
+      <strong>{shown.clients}</strong>
     </div>
     <div>
-      <dt>{t('overview.projects')}</dt>
-      <dd>{shown.projects}</dd>
+      <span class="eyebrow">{t('overview.projects')}</span>
+      <strong>{shown.projects}</strong>
     </div>
     <div>
-      <dt>{t('overview.timeEntries')}</dt>
-      <dd>{shown.timeEntries}</dd>
+      <span class="eyebrow">{t('overview.invoicesPaid')}</span>
+      <strong>{shown.invoicesPaid}</strong>
     </div>
     <div>
-      <dt>{t('overview.unbilled')}</dt>
-      <dd>{summary.unbilledEntries}</dd>
+      <span class="eyebrow">{t('overview.income')}</span>
+      <strong class="pos">{idr(summary.incomeIdr)}</strong>
     </div>
     <div>
-      <dt>{t('overview.income')}</dt>
-      <dd class="pos">{idr(summary.incomeIdr)}</dd>
+      <span class="eyebrow">{t('overview.expenses')}</span>
+      <strong class="neg">{idr(summary.expenseIdr)}</strong>
     </div>
     <div>
-      <dt>{t('overview.expenses')}</dt>
-      <dd class="neg">{idr(summary.expenseIdr)}</dd>
+      <span class="eyebrow">{t('overview.net')}</span>
+      <strong class:neg={net < 0}>{idr(net)}</strong>
     </div>
-  </dl>
+  </div>
 
   <h2>{t('overview.flowTitle')}</h2>
   <p class="hint">{t('overview.flowHint')}</p>
@@ -125,45 +125,30 @@
 {/if}
 
 <style>
-  .muted,
-  .hint {
+  .muted {
     color: var(--text-muted);
-  }
-  .hint {
-    margin: 0 0 var(--space-3);
-    font-size: 0.88rem;
   }
   h2 {
     font-size: 1.05rem;
-    margin: var(--space-5) 0 var(--space-3);
+    margin: var(--space-6) 0 var(--space-3);
   }
-  .stats {
-    margin: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-    gap: var(--space-3);
-  }
-  .stats > div {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-4);
-  }
-  dt {
+  .hint {
     color: var(--text-muted);
-    font-size: var(--fs-label);
-    margin-bottom: var(--space-1);
+    font-size: 0.88rem;
+    margin: 0 0 var(--space-3);
   }
-  dd {
-    margin: 0;
-    font-size: 1.35rem;
-    font-weight: 650;
+  .stat-grid strong {
+    display: block;
+    font-size: 1.6rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
+    margin-top: 0.15rem;
   }
-  dd.pos {
+  .stat-grid .pos {
     color: var(--accent);
   }
-  dd.neg {
+  .stat-grid .neg {
     color: var(--danger);
   }
 </style>

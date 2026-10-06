@@ -18,8 +18,6 @@ public class SummaryService {
     public record Summary(
             long clients,
             long projects,
-            long timeEntries,
-            long unbilledEntries,
             long invoicesDraft,
             long invoicesSent,
             long invoicesPaid,
@@ -32,8 +30,6 @@ public class SummaryService {
         return new Summary(
                 count("SELECT count(*) FROM client"),
                 count("SELECT count(*) FROM project"),
-                count("SELECT count(*) FROM time_entry"),
-                count("SELECT count(*) FROM time_entry WHERE billable = true AND invoice_id IS NULL"),
                 count("SELECT count(*) FROM invoice WHERE status = 'draft'"),
                 count("SELECT count(*) FROM invoice WHERE status = 'sent'"),
                 count("SELECT count(*) FROM invoice WHERE status = 'paid'"),

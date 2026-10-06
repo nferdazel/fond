@@ -47,34 +47,6 @@ export type ProjectInput = {
   endedAt?: string | null;
 };
 
-export type TimeEntry = {
-  id: number;
-  projectId: number;
-  projectName: string;
-  workDate: string;
-  minutes: number;
-  description: string | null;
-  billable: boolean;
-  createdAt: string;
-};
-
-export type TimeEntryInput = {
-  projectId: number | null;
-  workDate: string;
-  minutes: number;
-  description?: string;
-  billable?: boolean;
-};
-
-export type BillableRow = {
-  timeEntryId: number;
-  projectId: number;
-  projectName: string;
-  hourlyRate: number | null;
-  currency: string;
-  minutes: number;
-};
-
 export type InvoiceItem = {
   id: number;
   description: string;
@@ -192,8 +164,6 @@ export type ServerStatus = {
 export type Summary = {
   clients: number;
   projects: number;
-  timeEntries: number;
-  unbilledEntries: number;
   invoicesDraft: number;
   invoicesSent: number;
   invoicesPaid: number;

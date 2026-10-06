@@ -3,12 +3,10 @@
   import { ApiError } from '$lib/api';
   import { invoiceApi } from '$lib/invoices';
   import { clientApi } from '$lib/clients';
-  import { timeEntryApi } from '$lib/timeEntries';
   import { paymentApi } from '$lib/payments';
   import { expenseApi } from '$lib/expenses';
   import { i18n, t } from '$lib/i18n.svelte';
   import type {
-    BillableRow,
     Client,
     Invoice,
     InvoiceInput,
@@ -51,69 +49,6 @@
 
   let form = $state<InvoiceInput>(emptyForm());
 
-  // Mode "tagih dari waktu"
-  let billOpen = $state(false);
-  let billClientId = $state<number | null>(null);
-  let billable = $state<BillableRow[]>([]);
-  let billSelected = $state<Set<number>>(new Set());
-  let billLoading = $state(false);
-  let billBusy = $state(false);
-
-  async function openBill() {
-    billOpen = true;
-    billClientId = null;
-    billable = [];
-    billSelected = new Set();
-    cancel();
-  }
-
-  async function loadBillable() {
-    if (billClientId === null) return;
-    billLoading = true;
-    error = '';
-    billSelected = new Set();
-    try {
-      billable = await timeEntryApi.billableByClient(billClientId);
-    } catch (e) {
-      error = e instanceof ApiError ? e.message : t('auth.error');
-      billable = [];
-    } finally {
-      billLoading = false;
-    }
-  }
-
-  function toggleBillSelected(id: number) {
-    const next = new Set(billSelected);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    billSelected = next;
-  }
-
-  async function submitBill() {
-    if (billClientId === null || billSelected.size === 0) return;
-    billBusy = true;
-    error = '';
-    try {
-      await invoiceApi.fromTimeEntries({
-        clientId: billClientId,
-        timeEntryIds: [...billSelected]
-      });
-      billOpen = false;
-      await load();
-    } catch (e) {
-      error = e instanceof ApiError ? e.message : t('auth.error');
-    } finally {
-      billBusy = false;
-    }
-  }
-
-  function fmtDuration(min: number): string {
-    const h = Math.floor(min / 60);
-    const m = min % 60;
-    if (h === 0) return `${m}m`;
-    if (m === 0) return `${h}j`;
-    return `${h}j ${m}m`;
-  }
 
   function today(): string {
     return new Date().toISOString().slice(0, 10);
@@ -304,7 +239,6 @@
 
 <PageHeader eyebrow={t('billing.eyebrow')} title={t('billing.title')}>
   {#if tab === 'invoice'}
-    <button onclick={openBill} disabled={clients.length === 0}>{t('invoices.billFromTime')}</button>
     <button class="primary" onclick={startCreate} disabled={clients.length === 0}>{t('invoices.add')}</button>
   {/if}
 </PageHeader>
@@ -410,49 +344,6 @@
   </section>
 
   <aside class="panel">
-    {#if billOpen}
-      <form onsubmit={(e) => { e.preventDefault(); submitBill(); }}>
-        <h2>{t('billing.billTitle')}</h2>
-
-        <FormField label={t('invoices.client')}>
-          <select bind:value={billClientId} onchange={loadBillable} required>
-            <option value={null} disabled>{t('billing.selectClient')}</option>
-            {#each clients as c (c.id)}
-              <option value={c.id}>{c.name}</option>
-            {/each}
-          </select>
-        </FormField>
-
-        {#if billLoading}
-          <p class="loading">Memuat…</p>
-        {:else if billClientId !== null && billable.length === 0}
-          <p class="loading">{t('billing.noBillable')}</p>
-        {:else if billable.length > 0}
-          <ul class="bill-list">
-            {#each billable as b (b.timeEntryId)}
-              <li>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={billSelected.has(b.timeEntryId)}
-                    onchange={() => toggleBillSelected(b.timeEntryId)}
-                  />
-                  <span class="bl-proj">{b.projectName}</span>
-                  <span class="bl-dur">{fmtDuration(b.minutes)}</span>
-                </label>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-
-        <div class="form-actions">
-          <button class="primary" type="submit" disabled={billBusy || billSelected.size === 0}>
-            {billBusy ? t('common.saving') : t('billing.charge')}
-          </button>
-          <button type="button" onclick={() => (billOpen = false)}>{t('common.cancel')}</button>
-        </div>
-      </form>
-    {:else}
     <form onsubmit={submit}>
       <h2>{editingId === null ? t('billing.new') : `${t('billing.edit')} ${invoices.find((i) => i.id === editingId)?.number ?? ''}`}</h2>
 
@@ -554,7 +445,6 @@
         {/if}
       </div>
     </form>
-    {/if}
   </aside>
 </div>
 {/if}
@@ -660,43 +550,6 @@
   .totals .grand {
     font-weight: 650;
     font-size: 1rem;
-  }
-  .bill-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    max-height: 16rem;
-    overflow-y: auto;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-  }
-  .bill-list li {
-    border-bottom: 1px solid var(--line);
-  }
-  .bill-list li:last-child {
-    border-bottom: none;
-  }
-  .bill-list label {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-    cursor: pointer;
-    font-size: 0.88rem;
-  }
-  .bill-list input[type='checkbox'] {
-    width: auto;
-  }
-  .bl-proj {
-    flex: 1;
-  }
-  .bl-dur {
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-  }
-  :global(.bill-list input[type='checkbox']) {
-    width: auto;
-    min-height: 0;
   }
   @media (max-width: 720px) {
     .item {

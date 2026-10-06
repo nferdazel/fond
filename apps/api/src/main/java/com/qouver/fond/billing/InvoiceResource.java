@@ -65,14 +65,6 @@ public class InvoiceResource {
         return Response.status(Response.Status.CREATED).entity(service.create(in)).build();
     }
 
-    @POST
-    @Path("/from-time-entries")
-    public Response createFromTimeEntries(@Valid InvoiceFromTimeEntriesInput in) {
-        return Response.status(Response.Status.CREATED)
-                .entity(service.createFromTimeEntries(in))
-                .build();
-    }
-
     @PUT
     @Path("/{id}")
     public Invoice update(@PathParam("id") long id, @Valid InvoiceInput in) {

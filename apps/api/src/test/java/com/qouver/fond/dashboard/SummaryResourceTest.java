@@ -41,8 +41,8 @@ class SummaryResourceTest {
                 .then().statusCode(200)
                 .body("$", hasKey("clients"))
                 .body("$", hasKey("projects"))
-                .body("$", hasKey("unbilledEntries"))
                 .body("$", hasKey("invoicesPaid"))
+                .body("$", hasKey("expenses"))
                 .body("$", hasKey("incomeIdr"))
                 .body("$", hasKey("expenseIdr"));
     }
