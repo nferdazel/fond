@@ -71,7 +71,7 @@ class MonitorResourceTest {
 
         // heartbeat publik (tanpa cookie)
         given().contentType(ContentType.JSON)
-                .when().post("/hooks/monitor/" + token)
+                .when().post("/api/monitor-heartbeat/" + token)
                 .then().statusCode(200);
 
         given().cookie("fond_session", cookie)

@@ -11,10 +11,11 @@ import jakarta.ws.rs.core.Response;
 import java.util.Map;
 
 /**
- * Heartbeat push monitor. Sengaja DI LUAR /api agar tidak melewati AuthFilter
- * (dipanggil skrip server tanpa sesi). Dilindungi token acak per monitor.
+ * Heartbeat push monitor. Berada di bawah /api tetapi di-whitelist AuthFilter
+ * (dipanggil skrip server tanpa sesi) dan dilindungi token acak per monitor.
+ * Dipakai path ini (bukan /hooks) karena /hooks* di Caddy = webhook.
  */
-@Path("/hooks/monitor")
+@Path("/api/monitor-heartbeat")
 @Produces(MediaType.APPLICATION_JSON)
 public class HeartbeatResource {
 

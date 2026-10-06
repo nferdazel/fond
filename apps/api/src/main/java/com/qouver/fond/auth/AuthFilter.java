@@ -40,9 +40,12 @@ public class AuthFilter implements ContainerRequestFilter {
         String path = raw.startsWith("/") ? raw.substring(1) : raw;
         String method = ctx.getMethod();
 
-        // Hanya jaga rute /api/*. Rute lain (mis. /hooks/*) tidak diautentikasi
-        // di sini (mis. heartbeat monitor, yang dilindungi token sendiri).
+        // Hanya jaga rute /api/*.
         if (!path.startsWith("api/")) {
+            return;
+        }
+        // Heartbeat push monitor (skrip server, tanpa sesi; dilindungi token).
+        if (path.startsWith("api/monitor-heartbeat/")) {
             return;
         }
         if ("OPTIONS".equalsIgnoreCase(method) || isPublic(path)) {
