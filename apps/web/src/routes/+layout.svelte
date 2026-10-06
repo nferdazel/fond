@@ -90,7 +90,7 @@
       </div>
     </aside>
 
-    <main id="konten" class="content" tabindex="-1">
+    <main id="konten" class="content" class:full={$page.url.pathname === '/server'} tabindex="-1">
       {@render children()}
     </main>
 
@@ -119,8 +119,7 @@
   .shell {
     display: grid;
     grid-template-columns: 14rem 1fr;
-    height: 100dvh;
-    overflow: hidden;
+    min-height: 100dvh;
   }
 
   .sidebar {
@@ -194,13 +193,17 @@
     color: var(--text-muted);
   }
 
-  /* Konten full width; scroll terjadi DI DALAM main (halaman Server bisa
-     memakai tinggi penuh tanpa scroll halaman). */
+  /* Konten full width. Scroll normal pada dokumen. */
   .content {
     padding: var(--space-5) var(--space-6);
     min-width: 0;
-    min-height: 0;
-    overflow-y: auto;
+  }
+  /* Halaman yang mengisi tinggi layar (mis. Server): kunci ke viewport. */
+  .content.full {
+    height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
   }
   .content:focus {
     outline: none;

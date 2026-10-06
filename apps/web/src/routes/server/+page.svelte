@@ -205,11 +205,11 @@
   .muted {
     color: var(--text-muted);
   }
-  /* Isi tinggi main (layout sudah membatasi .content). */
+  /* Isi tinggi main (layout memberi .content.full tinggi viewport). */
   .page {
     display: flex;
     flex-direction: column;
-    height: 100%;
+    flex: 1 1 auto;
     min-height: 0;
   }
   .bar {
@@ -219,6 +219,7 @@
     gap: var(--space-3);
     margin-bottom: var(--space-3);
     flex-wrap: wrap;
+    flex: none;
   }
   .stamp {
     display: flex;
