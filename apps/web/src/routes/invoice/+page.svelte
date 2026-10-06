@@ -92,6 +92,11 @@
     form.items = [...form.items, blankItem()];
   }
 
+  /** Tulis satu field item secara eksplisit (bind: ke item di each tidak andal). */
+  function setItem(index: number, field: 'description' | 'quantity' | 'unitPrice', value: string | number) {
+    form.items = form.items.map((it, i) => (i === index ? { ...it, [field]: value } : it));
+  }
+
   function removeItem(index: number) {
     if (form.items.length <= 1) return;
     form.items = form.items.filter((_, i) => i !== index);
@@ -289,7 +294,8 @@
             <input
               class="item-desc"
               placeholder={t('invoices.itemDesc')}
-              bind:value={item.description}
+              value={item.description}
+              oninput={(e) => setItem(i, 'description', e.currentTarget.value)}
               required
               maxlength="500"
             />
@@ -298,7 +304,8 @@
               type="number"
               min="0"
               step="0.01"
-              bind:value={item.quantity}
+              value={item.quantity}
+              oninput={(e) => setItem(i, 'quantity', Number(e.currentTarget.value))}
               aria-label={t('invoices.qty')}
               required
             />
@@ -307,7 +314,8 @@
               type="number"
               min="0"
               step="100"
-              bind:value={item.unitPrice}
+              value={item.unitPrice}
+              oninput={(e) => setItem(i, 'unitPrice', Number(e.currentTarget.value))}
               aria-label={t('invoices.unitPrice')}
               required
             />
