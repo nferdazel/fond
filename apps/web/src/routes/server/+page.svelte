@@ -2,17 +2,13 @@
   import { onMount } from 'svelte';
   import { ApiError } from '$lib/api';
   import { serverApi } from '$lib/server';
-  import { summaryApi } from '$lib/summary';
   import { t } from '$lib/i18n.svelte';
-  import type { HostMetrics, ServerStatus, ServiceHealth, Summary } from '$lib/types';
+  import type { HostMetrics, ServiceHealth } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
   import DataTable from '$components/DataTable.svelte';
   import ErrorBanner from '$components/ErrorBanner.svelte';
-  import Modal from '$components/Modal.svelte';
-  import FlowMap from '$components/FlowMap.svelte';
   import ServerScene from '$components/ServerScene.svelte';
 
-  let summary = $state<Summary | null>(null);
   let host = $state<HostMetrics | null>(null);
   let services = $state<ServiceHealth[]>([]);
   let loading = $state(true);
@@ -20,32 +16,14 @@
   let live = $state(false);
   let lastRefresh = $state<string>('');
 
-  const flow = $derived(
-    summary
-      ? [
-          { key: 'clients', label: t('flow.clients'), value: summary.clients },
-          { key: 'projects', label: t('flow.projects'), value: summary.projects },
-          { key: 'time', label: t('flow.time'), value: summary.timeEntries },
-          { key: 'billed', label: t('flow.billed'), value: summary.timeEntries - summary.unbilledEntries },
-          { key: 'paid', label: t('flow.paid'), value: summary.invoicesPaid }
-        ]
-      : []
-  );
-
-  // log viewer
-  let logProject = $state<string | null>(null);
-  let logText = $state('');
-  let logLoading = $state(false);
-
   async function load() {
     loading = true;
     error = '';
     try {
-      const [st, sm] = await Promise.all([serverApi.status(), summaryApi.get()]);
+      const st = await serverApi.status();
       host = st.host;
       services = st.services;
-      summary = sm;
-      lastRefresh = new Date().toLocaleTimeString('id-ID');
+      lastRefresh = new Date().toLocaleTimeString();
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
@@ -57,13 +35,12 @@
 
   onMount(() => {
     load();
-    // Stream metrik real-time (SSE). Pembaruan tanpa poll.
     closeStream = serverApi.openStream(
       (m) => {
         host = m.host;
         services = m.services;
         live = true;
-        lastRefresh = new Date().toLocaleTimeString('id-ID');
+        lastRefresh = new Date().toLocaleTimeString();
       },
       () => {
         live = false;
@@ -71,20 +48,6 @@
     );
     return () => closeStream?.();
   });
-
-  async function openLog(project: string) {
-    logProject = project;
-    logText = '';
-    logLoading = true;
-    try {
-      const r = await serverApi.logs(project, 200);
-      logText = r.log;
-    } catch (e) {
-      logText = e instanceof ApiError ? `${t('server.logError')}: ${e.message}` : t('server.logError');
-    } finally {
-      logLoading = false;
-    }
-  }
 
   function pct(free: number, total: number): number {
     if (!total) return 0;
@@ -99,7 +62,7 @@
     return Math.round(kb / 1024) + ' MB';
   }
 
-  const knownProjects = ['fond', 'cbs', 'sds', 'skyward', 'majadu'];
+  const upCount = $derived(services.filter((s) => s.up).length);
 </script>
 
 <svelte:head>
@@ -114,7 +77,7 @@
 
 {#if lastRefresh}
   <p class="stamp">
-    <span class:live class:dead={!live} class="dot" aria-hidden="true"></span>
+    <span class="dot" class:live class:dead={!live} aria-hidden="true"></span>
     {live ? t('server.live') : t('server.disconnected')} · {t('server.updated')} {lastRefresh}
   </p>
 {/if}
@@ -125,6 +88,12 @@
   <h2>{t('server.mapTitle')}</h2>
   <p class="hint">{t('server.mapHint')}</p>
   <ServerScene {services} {host} />
+  <ul class="legend" aria-hidden="true">
+    <li><span class="swatch up"></span>{t('server.up')}</li>
+    <li><span class="swatch down"></span>{t('server.down')}</li>
+    <li><span class="swatch packet"></span>{t('server.legendPacket')}</li>
+    <li><span class="swatch core"></span>{t('server.legendCore')}</li>
+  </ul>
 
   <h2>{t('server.host')}</h2>
   <div class="gauges">
@@ -153,10 +122,7 @@
     </div>
   </div>
 
-  <h2>{t('server.flowTitle')}</h2>
-  <FlowMap nodes={flow} />
-
-  <h2>{t('server.layersTitle')}</h2>
+  <h2>{t('server.layersTitle')} ({upCount}/{services.length})</h2>
   <DataTable empty={services.length === 0} emptyText={t('server.emptyServices')}>
     {#snippet head()}
       <tr>
@@ -185,28 +151,52 @@
       {/each}
     {/snippet}
   </DataTable>
-
-  <h2>{t('server.logsTitle')}</h2>
-  <div class="projects">
-    {#each knownProjects as p (p)}
-      <button onclick={() => openLog(p)}>{p}</button>
-    {/each}
-  </div>
 {:else}
-  <p class="loading">Status tidak tersedia.</p>
+  <p class="loading">{t('app.loading')}</p>
 {/if}
-
-<Modal open={logProject !== null} title={t('server.logTitle', { project: logProject ?? '' })} onClose={() => (logProject = null)}>
-  {#if logLoading}
-    <p class="loading">{t('app.loading')}</p>
-  {:else}
-    <pre>{logText || t('server.logEmpty')}</pre>
-  {/if}
-</Modal>
 
 <style>
   .loading {
     color: var(--text-muted);
+  }
+  .hint {
+    color: var(--text-muted);
+    font-size: 0.88rem;
+    margin: 0 0 var(--space-3);
+  }
+  .legend {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    margin: var(--space-3) 0 0;
+    padding: 0;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+  }
+  .legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .swatch {
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .swatch.up {
+    background: var(--accent);
+  }
+  .swatch.down {
+    background: var(--danger);
+  }
+  .swatch.packet {
+    background: var(--text);
+  }
+  .swatch.core {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
   }
   .gauges {
     margin: 0 0 var(--space-5);
@@ -271,18 +261,15 @@
     height: 0.5rem;
     border-radius: 50%;
     background: var(--accent);
-    box-shadow: 0 0 0 0 var(--accent);
     animation: pulse 2s ease-in-out infinite;
   }
   @keyframes pulse {
     0%,
     100% {
       opacity: 1;
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
     }
     50% {
-      opacity: 0.7;
-      box-shadow: 0 0 0 4px transparent;
+      opacity: 0.5;
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -322,22 +309,5 @@
   .down {
     color: var(--danger);
     font-weight: 600;
-  }
-  .projects {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-  pre {
-    margin: 0;
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
-    white-space: pre-wrap;
-    word-break: break-word;
-    max-height: 24rem;
-    overflow-y: auto;
-    background: var(--surface-2);
-    padding: var(--space-3);
-    border-radius: var(--radius-sm);
   }
 </style>
