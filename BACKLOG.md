@@ -49,3 +49,13 @@ perilaku eksternal tidak berubah.
 - [ ] **A11** — Verifikasi nama archive CDS (`app-cds.jsa`).
 - [ ] **A12** — Pertimbangkan composable `createCrudStore` bila pola CRUD terbukti
   berulang ≥3 modul (lihat AGENTS.md §6).
+
+## Monitoring (ganti Uptime Kuma) — 2026-10-06
+
+- [x] **M1** scheduler + riwayat (fond cek sendiri; tabel monitor/check_result/
+  incident/push_heartbeat; retensi 14 hari).
+- [x] **M2** notifikasi Telegram (Notifier; no-op bila env kosong).
+- [x] **M3** push monitor (heartbeat skrip server paralel dgn Kuma).
+- [x] **M4** UI monitoring di halaman Server (status/uptime/insiden).
+- [ ] **M5** sunset Kuma — menunggu Telegram aktif + watchdog luar box.
+  Lihat `docs/MIGRASI_KUMA.md`.
