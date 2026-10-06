@@ -10,7 +10,7 @@ fond terbukti stabil (lihat "Kriteria sunset").
 - Tabel: `monitor`, `check_result` (retensi 14 hari), `incident`, `push_heartbeat`.
 - **Notifikasi Telegram** (`Notifier`) **aktif dan teruji** (env diisi; DOWN
   buatan terbukti terkirim ke `@qouver_alert_bot`, HTTP 200).
-- **10 monitor HTTP** dipindah dari Kuma (migrasi V6, URL publik).
+- **10 monitor HTTP** + **1 TCP** (Postgres) dipindah dari Kuma (V6, V7).
 - **2 push monitor** (System Health, Postgres Backup) menerima heartbeat dari
   skrip server (`system-health.sh`, `backup-postgres.sh`) secara **paralel**
   dengan Kuma.
@@ -19,9 +19,13 @@ fond terbukti stabil (lihat "Kriteria sunset").
 ## Yang belum
 
 - Env Telegram fond **sudah diisi** (di `deploy/env/fond-api.env`, mode 600).
-- Kuma masih memantau 11 HTTP/TCP + 2 push; fond baru 10 HTTP + 2 push.
-  Monitor Kuma yang belum dipindah: `Postgres TCP`, `Skyward API TCP`,
-  `Webhook (port 9000)` (cek port, bukan HTTP).
+- Paritas hampir penuh: 13 monitor fond (10 HTTP + 2 push + 1 TCP).
+  Dua target Kuma tidak dipindah karena host-only (tak terjangkau dari container
+  fond): `Skyward API TCP` (sudah tercakup via `skyward.qouver.com` HTTP publik)
+  dan `Webhook (port 9000)` (internal, jarang; abaikan).
+- **Watchdog eksternal**: sisi fond sudah siap (`FOND_WATCHDOG_URL`). Tinggal
+  kamu daftar Healthchecks.io (gratis) dan isi URL-nya di env. Tanpa ini,
+  matinya seluruh box tetap tidak terdeteksi.
 
 ## Kriteria sunset (harus semua terpenuhi)
 
@@ -29,9 +33,9 @@ fond terbukti stabil (lihat "Kriteria sunset").
    `Telegram terkirim (HTTP 200)`, 2026-10-06).
 2. **Paritas monitor**: semua target Kuma ada di fond (termasuk TCP/port).
 3. **Riwayat jalan minimal 1-2 minggu** tanpa alarm palsu.
-4. **Watchdog luar box**: kalau server utama mati total, fond tidak bisa alarm
-   (satu box dengan yang dipantau). Butuh pengawas dari luar (mis.
-   Healthchecks.io gratis) atau VPS kedua. **Ini prasyarat paling penting.**
+4. **Watchdog luar box**: fond sudah bisa lapor ke `FOND_WATCHDOG_URL` (tiap
+   5 menit). **Tinggal daftar Healthchecks.io + isi env.** Ini prasyarat paling
+   penting: tanpa pengawas luar, matinya box tidak terdeteksi.
 
 ## Langkah sunset (nanti)
 
