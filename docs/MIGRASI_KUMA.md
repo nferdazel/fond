@@ -1,7 +1,8 @@
 # Migrasi: Uptime Kuma -> fond
 
-Status: **BERTAHAP — Kuma masih berjalan (paralel).** Jangan matikan Kuma sampai
-fond terbukti stabil (lihat "Kriteria sunset").
+Status: **SELESAI — 2026-10-06.** Kuma dihapus total (container, volume, unit,
+`status.qouver.com`, backup lama, referensi skrip). `fond` kini satu-satunya
+monitoring.
 
 ## Yang sudah selesai
 
