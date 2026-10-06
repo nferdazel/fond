@@ -47,10 +47,34 @@ public class MonitorScheduler {
         for (Monitor m : monitors) {
             if (m.isPush()) {
                 checkPush(m);
+            } else if ("tcp".equals(m.kind())) {
+                checkTcp(m);
             } else {
                 checkHttp(m);
             }
         }
+    }
+
+    /** Cek port TCP terbuka (untuk DB, layanan non-HTTP). url = "host:port". */
+    private void checkTcp(Monitor m) {
+        long start = System.currentTimeMillis();
+        boolean up;
+        String error = null;
+        try {
+            String[] parts = m.url().split(":", 2);
+            String host = parts[0];
+            int port = Integer.parseInt(parts[1]);
+            try (var socket = new java.net.Socket()) {
+                socket.connect(new java.net.InetSocketAddress(host, port), 5000);
+                up = true;
+            }
+        } catch (Exception e) {
+            up = false;
+            error = e.getMessage();
+        }
+        int latency = (int) (System.currentTimeMillis() - start);
+        repository.recordCheck(m.id(), up, null, latency, error);
+        transition(m, up, error);
     }
 
     private void checkHttp(Monitor m) {
