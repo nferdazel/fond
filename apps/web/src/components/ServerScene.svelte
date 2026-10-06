@@ -124,13 +124,13 @@
 
     scene.add(new THREE.AmbientLight(0xffffff, 0.25));
 
-    // Inti host: sphere metalik gelap + halo emissive.
+    // Inti host: KUBUS server (bukan bola) + panel menyala + halo.
     core = new THREE.Mesh(
-      new THREE.SphereGeometry(0.95, 48, 48),
+      new THREE.BoxGeometry(1.5, 1.1, 1.1),
       new THREE.MeshStandardMaterial({
         color: 0x1a1815,
-        metalness: 0.95,
-        roughness: 0.18,
+        metalness: 0.9,
+        roughness: 0.25,
         emissive: new THREE.Color(0x241410),
         emissiveIntensity: 0.5
       })
@@ -138,12 +138,29 @@
     core.castShadow = true;
     scene.add(core);
 
+    // Garis tepi inti (menandai "instrumen").
+    const coreEdges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(1.52, 1.12, 1.12)),
+      new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.6 })
+    );
+    scene.add(coreEdges);
+
+    // Panel garis menyala di depan inti (unit server).
+    for (let u = 0; u < 4; u++) {
+      const panel = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 0.06, 0.02),
+        new THREE.MeshBasicMaterial({ color: OK, transparent: true, opacity: 0.8 })
+      );
+      panel.position.set(0, -0.36 + u * 0.24, 0.56);
+      scene.add(panel);
+    }
+
     coreHalo = new THREE.Mesh(
-      new THREE.SphereGeometry(1.25, 32, 32),
+      new THREE.BoxGeometry(2.1, 1.7, 1.7),
       new THREE.MeshBasicMaterial({
         color: ACCENT,
         transparent: true,
-        opacity: 0.14,
+        opacity: 0.1,
         side: THREE.BackSide
       })
     );
@@ -221,19 +238,39 @@
       const group = new THREE.Group();
       group.position.copy(pos);
 
-      // Node: bola metalik gelap + emissive status (bukan plastik).
+      // Node: TOWER server (balok tinggi ramping) + unit lampu menyala.
+      const towerH = 0.95;
       const sphere = new THREE.Mesh(
-        new THREE.SphereGeometry(0.42, 40, 40),
+        new THREE.BoxGeometry(0.46, towerH, 0.42),
         new THREE.MeshStandardMaterial({
           color: 0x1a1815,
           metalness: 0.9,
-          roughness: 0.22,
+          roughness: 0.25,
           emissive: color,
-          emissiveIntensity: s.up ? 0.65 : 0.4
+          emissiveIntensity: s.up ? 0.35 : 0.2
         })
       );
+      sphere.position.y = towerH / 2 - 0.3;
       sphere.castShadow = true;
       group.add(sphere);
+
+      // Garis tepi tower.
+      const edges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(0.47, towerH, 0.43)),
+        new THREE.LineBasicMaterial({ color, transparent: true, opacity: s.up ? 0.8 : 0.4 })
+      );
+      edges.position.copy(sphere.position);
+      group.add(edges);
+
+      // Unit lampu di depan tower (berkedip = aktivitas).
+      for (let u = 0; u < 4; u++) {
+        const slot = new THREE.Mesh(
+          new THREE.BoxGeometry(0.3, 0.05, 0.02),
+          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: s.up ? 0.9 : 0.35 })
+        );
+        slot.position.set(0, -0.24 + u * 0.22, 0.22);
+        group.add(slot);
+      }
 
       // Ring mengelilingi node (= aktivitas).
       const ring = new THREE.Mesh(
@@ -244,13 +281,14 @@
       group.add(ring);
 
       const glow = new THREE.Mesh(
-        new THREE.SphereGeometry(0.6, 24, 24),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.08 })
+        new THREE.SphereGeometry(0.62, 24, 24),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.07 })
       );
+      glow.position.y = 0.1;
       group.add(glow);
 
       const label = makeLabel(s.name, s.up ? '#eae6dc' : '#f2b7ae');
-      label.position.set(0, 0.78, 0);
+      label.position.set(0, 0.95, 0);
       group.add(label);
 
       scene!.add(group);
@@ -306,14 +344,35 @@
       n.up = s.up;
       n.millis = s.millis;
       const color = s.up ? OK : DANGER;
+
       const smat = n.sphere.material as THREE.MeshStandardMaterial;
-      const rmat = n.ring.material as THREE.MeshBasicMaterial;
-      const gmat = n.glow.material as THREE.MeshBasicMaterial;
       smat.emissive.copy(color);
-      smat.emissiveIntensity = s.up ? 0.65 : 0.4;
+      smat.emissiveIntensity = s.up ? 0.35 : 0.2;
+
+      const rmat = n.ring.material as THREE.MeshBasicMaterial;
       rmat.color.copy(color);
       rmat.opacity = s.up ? 0.85 : 0.4;
-      gmat.color.copy(color);
+      (n.glow.material as THREE.MeshBasicMaterial).color.copy(color);
+
+      // Update edges + unit lampu (anak group) ke warna status.
+      n.group.traverse((o: THREE.Object3D) => {
+        if ((o as THREE.LineSegments).isLineSegments) {
+          const lm = (o as THREE.LineSegments).material as THREE.LineBasicMaterial;
+          lm.color.copy(color);
+          lm.opacity = s.up ? 0.8 : 0.4;
+        }
+        if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh) !== n.sphere) {
+          const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial;
+          if (m && 'color' in m && (o as THREE.Mesh).geometry.type === 'BoxGeometry') {
+            const geo = (o as THREE.Mesh).geometry as THREE.BoxGeometry;
+            const p = geo.parameters as { height: number };
+            if (p.height <= 0.06) {
+              m.color.copy(color);
+              m.opacity = s.up ? 0.9 : 0.35;
+            }
+          }
+        }
+      });
     });
   }
 
