@@ -38,8 +38,9 @@ public class Notifier {
     }
 
     private void send(String text) {
+        Log.infof("monitor event: %s", text.replace("\n", " | "));
         if (botToken.isEmpty() || chatId.isEmpty()) {
-            Log.warnf("monitor (tanpa Telegram, belum dikonfigurasi): %s", text.replace("\n", " | "));
+            Log.warn("Notifier: Telegram belum dikonfigurasi (FOND_TELEGRAM_BOT_TOKEN / FOND_TELEGRAM_CHAT_ID kosong)");
             return;
         }
         try {
@@ -51,9 +52,14 @@ public class Notifier {
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
-            http.send(req, HttpResponse.BodyHandlers.discarding());
+            HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() >= 200 && res.statusCode() < 300) {
+                Log.infof("Notifier: Telegram terkirim (HTTP %d)", res.statusCode());
+            } else {
+                Log.warnf("Notifier: Telegram gagal (HTTP %d): %s", res.statusCode(), res.body());
+            }
         } catch (Exception e) {
-            Log.warnf("monitor: gagal kirim Telegram: %s", e.getMessage());
+            Log.warnf("Notifier: gagal kirim Telegram: %s", e.getMessage());
         }
     }
 
