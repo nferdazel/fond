@@ -15,9 +15,6 @@
    */
   import { onMount, onDestroy } from 'svelte';
   import * as THREE from 'three';
-  import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-  import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-  import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
   import type { HostMetrics, ServiceHealth } from '$lib/types';
 
   let { services = [], host = null }: { services: ServiceHealth[]; host: HostMetrics | null } =
@@ -29,7 +26,6 @@
   let diag = $state('');
 
   let renderer: THREE.WebGLRenderer | null = null;
-  let composer: EffectComposer | null = null;
   let scene: THREE.Scene | null = null;
   let camera: THREE.PerspectiveCamera | null = null;
   let pmrem: THREE.PMREMGenerator | null = null;
@@ -117,11 +113,6 @@
       m.geometry?.dispose();
       (m.material as THREE.Material)?.dispose();
     });
-
-    composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.8, 0.85));
-    composer.setSize(w, h);
 
     const key = new THREE.DirectionalLight(0xffffff, 1.5);
     key.position.set(6, 12, 8);
@@ -406,18 +397,16 @@
       }
     }
 
-    if (composer) composer.render();
-    else renderer.render(scene, camera);
+    renderer.render(scene, camera);
   }
 
   function resize() {
-    if (!canvasEl || !renderer || !composer || !camera) return;
+    if (!canvasEl || !renderer || !camera) return;
     const host = canvasEl.parentElement as HTMLElement | null;
     const w = host?.clientWidth || canvasEl.clientWidth;
     const h = host?.clientHeight || canvasEl.clientHeight;
     if (w === 0 || h === 0) return;
     renderer.setSize(w, h, false);
-    composer.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
@@ -444,8 +433,8 @@
     if (!reduced) {
       running = true;
       animate();
-    } else if (composer) {
-      composer.render();
+    } else if (renderer && scene && camera) {
+      renderer.render(scene, camera);
     }
 
     const onWindowResize = () => resize();
@@ -509,7 +498,6 @@
     }
     envRT?.dispose();
     pmrem?.dispose();
-    composer?.dispose();
     renderer?.dispose();
   });
 </script>
