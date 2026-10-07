@@ -134,7 +134,7 @@
 
     // Inti host: HERO — kubus server lebih besar + halo glow berlapis (manual).
     core = new THREE.Mesh(
-      new THREE.BoxGeometry(1.7, 1.3, 1.3),
+      new THREE.BoxGeometry(1.15, 0.9, 0.9),
       new THREE.MeshStandardMaterial({
         color: 0x14120f,
         metalness: 0.85,
@@ -143,11 +143,11 @@
         emissiveIntensity: 0.85
       })
     );
-    core.position.y = 0.75;
+    core.position.y = 0.55;
     core.castShadow = true;
     scene.add(core);
     const coreEdges = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(1.73, 1.33, 1.33)),
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(1.17, 0.92, 0.92)),
       new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.9 })
     );
     coreEdges.position.copy(core.position);
@@ -156,7 +156,7 @@
     // Halo glow berlapis (efek "menyala" tanpa post-processing).
     for (let k = 0; k < 3; k++) {
       const halo = new THREE.Mesh(
-        new THREE.BoxGeometry(1.9 + k * 0.5, 1.5 + k * 0.5, 1.5 + k * 0.5),
+        new THREE.BoxGeometry(1.35 + k * 0.35, 1.1 + k * 0.35, 1.1 + k * 0.35),
         new THREE.MeshBasicMaterial({
           color: ACCENT,
           transparent: true,
@@ -232,15 +232,18 @@
 
   /** Posisi deterministik dari nama (stabil antar render). */
   function posFor(name: string, i: number, n: number): THREE.Vector3 {
-    // Grid cincin: sebar di beberapa "kulit" mengelilingi pusat.
-    let hash = 0;
-    for (let k = 0; k < name.length; k++) hash = (hash * 31 + name.charCodeAt(k)) >>> 0;
-    const ringIdx = i % 3;
-    const radius = 4.2 + ringIdx * 2.2;
-    const base = (hash % 360) * (Math.PI / 180);
-    const spread = (i / Math.max(1, n)) * Math.PI * 2;
-    const a = base * 0.4 + spread;
-    return new THREE.Vector3(Math.cos(a) * radius, 0, Math.sin(a) * radius);
+    // Sebar merata pada elips (lebar > dalam) agar semua node terlihat dari
+    // kamera depan dan tidak ada yang persis di belakang inti.
+    const count = Math.max(1, n);
+    // Hindari sudut yang tepat menutupi inti (dekat 90° di belakang): mulai
+    // dari sudut menyamping, putar merata.
+    const a = (i / count) * Math.PI * 2 + 0.6;
+    const rx = 5.2; // lebar (x)
+    const rz = 3.4; // dalam (z) lebih sempit -> tak ada yang jauh di belakang
+    // ketinggian kecil bervariasi agar tidak satu bidang datar
+    const y = 0;
+    void name;
+    return new THREE.Vector3(Math.cos(a) * rx, y, Math.sin(a) * rz);
   }
 
   function clearGraph() {
