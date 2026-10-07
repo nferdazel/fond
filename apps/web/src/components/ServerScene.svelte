@@ -23,7 +23,6 @@
   let canvasEl: HTMLCanvasElement | undefined = $state();
   let reduced = $state(false);
   let sceneError = $state('');
-  let diag = $state('');
 
   let renderer: THREE.WebGLRenderer | null = null;
   let scene: THREE.Scene | null = null;
@@ -62,18 +61,19 @@
 
   function buildScene() {
     if (!canvasEl) return;
-    const { bg } = themeColors();
+    const { dark, bg } = themeColors();
     scene = new THREE.Scene();
-    // Background SOLID mengikuti tema (bukan transparan/hitam; bloom butuh ini).
+    // Background solid mengikuti tema.
     scene.background = bg;
-    scene.fog = new THREE.Fog(bg.getHex(), 18, 42);
+    scene.fog = new THREE.Fog(bg.getHex(), 16, 40);
 
     const w = canvasEl.clientWidth || 600;
     const h = canvasEl.clientHeight || 360;
 
-    camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 200);
-    camera.position.set(0, 8.5, 15);
-    camera.lookAt(0, 0.5, 0);
+    // Kamera sinematik: sudut rendah, lebih dekat (inti jadi hero).
+    camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 200);
+    camera.position.set(0, 5.2, 12);
+    camera.lookAt(0, 1.0, 0);
 
     renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -81,7 +81,7 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.1;
 
     // Environment (IBL) dibuat manual dari gradient: aman lintas versi Three,
     // tanpa bergantung API RoomEnvironment.
@@ -114,7 +114,8 @@
       (m.material as THREE.Material)?.dispose();
     });
 
-    const key = new THREE.DirectionalLight(0xffffff, 1.5);
+    // Cahaya dramatis: key (shadow) + fill + rim aksen + titik fokus.
+    const key = new THREE.DirectionalLight(0xffffff, 1.7);
     key.position.set(6, 12, 8);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
@@ -126,33 +127,56 @@
     key.shadow.camera.bottom = -12;
     key.shadow.bias = -0.0005;
     scene.add(key);
-    scene.add(new THREE.AmbientLight(0xffffff, 0.35));
-    const rim = new THREE.PointLight(ACCENT.getHex(), 2, 30);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.3));
+    const rim = new THREE.PointLight(ACCENT.getHex(), 3, 30);
     rim.position.set(0, 4, -4);
     scene.add(rim);
 
-    // Inti host: kubus server di tengah.
+    // Inti host: HERO — kubus server lebih besar + halo glow berlapis (manual).
     core = new THREE.Mesh(
-      new THREE.BoxGeometry(1.3, 1.0, 1.0),
+      new THREE.BoxGeometry(1.7, 1.3, 1.3),
       new THREE.MeshStandardMaterial({
-        color: 0x1a1815,
-        metalness: 0.9,
-        roughness: 0.25,
-        emissive: new THREE.Color(0x241410),
-        emissiveIntensity: 0.5
+        color: 0x14120f,
+        metalness: 0.85,
+        roughness: 0.22,
+        emissive: new THREE.Color(ACCENT),
+        emissiveIntensity: 0.85
       })
     );
-    core.position.y = 0.5;
+    core.position.y = 0.75;
     core.castShadow = true;
     scene.add(core);
     const coreEdges = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(1.32, 1.02, 1.02)),
-      new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.6 })
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(1.73, 1.33, 1.33)),
+      new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.9 })
     );
     coreEdges.position.copy(core.position);
     scene.add(coreEdges);
 
-    // Lantai penerima bayangan.
+    // Halo glow berlapis (efek "menyala" tanpa post-processing).
+    for (let k = 0; k < 3; k++) {
+      const halo = new THREE.Mesh(
+        new THREE.BoxGeometry(1.9 + k * 0.5, 1.5 + k * 0.5, 1.5 + k * 0.5),
+        new THREE.MeshBasicMaterial({
+          color: ACCENT,
+          transparent: true,
+          opacity: 0.09 - k * 0.025,
+          side: THREE.BackSide
+        })
+      );
+      halo.position.copy(core.position);
+      scene.add(halo);
+    }
+
+    // Lantai: grid + penerima bayangan (memberi RUANG, bukan melayang).
+    const gridFloor = new THREE.GridHelper(
+      34,
+      34,
+      dark ? 0x302c25 : 0xcfc8b8,
+      dark ? 0x24211a : 0xded8ca
+    );
+    gridFloor.position.y = 0.001;
+    scene.add(gridFloor);
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(80, 80),
       new THREE.ShadowMaterial({ opacity: 0.22 })
@@ -161,6 +185,23 @@
     floor.position.y = 0;
     floor.receiveShadow = true;
     scene.add(floor);
+
+    // Partikel debu halus (atmosfer).
+    const pc = 220;
+    const arr = new Float32Array(pc * 3);
+    for (let i = 0; i < pc; i++) {
+      arr[i * 3] = (Math.random() - 0.5) * 36;
+      arr[i * 3 + 1] = Math.random() * 10;
+      arr[i * 3 + 2] = (Math.random() - 0.5) * 36;
+    }
+    const pg = new THREE.BufferGeometry();
+    pg.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    scene.add(
+      new THREE.Points(
+        pg,
+        new THREE.PointsMaterial({ color: dark ? 0x8a857a : 0x9a9285, size: 0.045, transparent: true, opacity: 0.5 })
+      )
+    );
   }
 
   function makeLabel(text: string, color = '#e8e4da'): THREE.Sprite {
@@ -278,6 +319,19 @@
         group.add(slot);
       }
 
+      // Halo glow node (efek menyala, tanpa post-processing).
+      const halo = new THREE.Mesh(
+        new THREE.BoxGeometry(0.72, h + 0.35, 0.68),
+        new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: s.up ? 0.12 : 0.06,
+          side: THREE.BackSide
+        })
+      );
+      halo.position.y = h / 2;
+      group.add(halo);
+
       const label = makeLabel(s.name, s.up ? '#eae6dc' : '#f2b7ae');
       label.position.set(0, h + 0.3, 0);
       group.add(label);
@@ -367,8 +421,8 @@
 
     // Kamera diam dengan "breathing" halus (bukan orbit).
     const breathe = Math.sin(now * 0.25) * 0.35;
-    camera.position.set(Math.sin(now * 0.08) * 1.5, 8.5 + breathe, 15 + Math.cos(now * 0.08) * 0.8);
-    camera.lookAt(0, 0.5, 0);
+    camera.position.set(Math.sin(now * 0.08) * 1.5, 5.2 + breathe, 12 + Math.cos(now * 0.08) * 0.8);
+    camera.lookAt(0, 1.0, 0);
 
     // Inti berdenyut mengikuti load.
     if (core) {
@@ -420,11 +474,6 @@
       buildScene();
       syncGraph(services);
       resize();
-      diag = `canvas ${renderer?.domElement.width}x${renderer?.domElement.height} | scene ${
-        scene?.children.length ?? 0
-      } anak | nodes ${gNodes.length} | services ${services.length} | renderer ${
-        renderer ? 'ada' : 'tidak'
-      }`;
     } catch (e) {
       sceneError = e instanceof Error ? e.message : String(e);
       return;
@@ -507,9 +556,7 @@
   {#if sceneError}
     <p class="scene-error">3D gagal dimuat: {sceneError}</p>
   {/if}
-  {#if diag}
-    <p class="scene-diag">{diag}</p>
-  {/if}
+
 </div>
 
 <style>
@@ -529,17 +576,6 @@
     display: block;
     width: 100%;
     height: 100%;
-  }
-  .scene-diag {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    margin: 0;
-    padding: 6px 8px;
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    color: var(--text-muted);
-    background: color-mix(in srgb, var(--surface) 80%, transparent);
   }
   .scene-error {
     position: absolute;
