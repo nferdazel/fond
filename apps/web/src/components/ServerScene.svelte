@@ -26,6 +26,7 @@
   let canvasEl: HTMLCanvasElement | undefined = $state();
   let reduced = $state(false);
   let sceneError = $state('');
+  let diag = $state('');
 
   let renderer: THREE.WebGLRenderer | null = null;
   let composer: EffectComposer | null = null;
@@ -430,6 +431,11 @@
       buildScene();
       syncGraph(services);
       resize();
+      diag = `canvas ${renderer?.domElement.width}x${renderer?.domElement.height} | scene ${
+        scene?.children.length ?? 0
+      } anak | nodes ${gNodes.length} | services ${services.length} | renderer ${
+        renderer ? 'ada' : 'tidak'
+      }`;
     } catch (e) {
       sceneError = e instanceof Error ? e.message : String(e);
       return;
@@ -513,6 +519,9 @@
   {#if sceneError}
     <p class="scene-error">3D gagal dimuat: {sceneError}</p>
   {/if}
+  {#if diag}
+    <p class="scene-diag">{diag}</p>
+  {/if}
 </div>
 
 <style>
@@ -532,6 +541,17 @@
     display: block;
     width: 100%;
     height: 100%;
+  }
+  .scene-diag {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 6px 8px;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    background: color-mix(in srgb, var(--surface) 80%, transparent);
   }
   .scene-error {
     position: absolute;
