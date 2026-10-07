@@ -411,8 +411,9 @@
 
   function resize() {
     if (!canvasEl || !renderer || !composer || !camera) return;
-    const w = canvasEl.clientWidth;
-    const h = canvasEl.clientHeight;
+    const host = canvasEl.parentElement as HTMLElement | null;
+    const w = host?.clientWidth || canvasEl.clientWidth;
+    const h = host?.clientHeight || canvasEl.clientHeight;
     if (w === 0 || h === 0) return;
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
@@ -443,6 +444,9 @@
 
     const onWindowResize = () => resize();
     window.addEventListener('resize', onWindowResize);
+    // Ukur ulang saat ukuran elemen berubah (layout belum settle saat mount).
+    const ro = new ResizeObserver(() => resize());
+    if (canvasEl?.parentElement) ro.observe(canvasEl.parentElement);
     const onVis = () => {
       if (reduced) return;
       if (document.visibilityState === 'visible' && !running) {
@@ -468,6 +472,7 @@
     return () => {
       window.removeEventListener('resize', onWindowResize);
       document.removeEventListener('visibilitychange', onVis);
+      ro.disconnect();
       themeObs.disconnect();
     };
   });
@@ -522,6 +527,8 @@
     overflow: hidden;
   }
   canvas {
+    position: absolute;
+    inset: 0;
     display: block;
     width: 100%;
     height: 100%;
