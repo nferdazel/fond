@@ -267,7 +267,7 @@
     font-variant-numeric: tabular-nums;
   }
   h2 {
-    font-size: 1.05rem;
+    font-size: var(--fs-h2);
     margin: var(--space-5) 0 var(--space-3);
   }
   .client-list {

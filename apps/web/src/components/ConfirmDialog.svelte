@@ -73,7 +73,7 @@
     width: 100%;
   }
   h2 {
-    font-size: 1.05rem;
+    font-size: var(--fs-h2);
     margin: 0 0 var(--space-2);
   }
   p {

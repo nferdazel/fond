@@ -95,7 +95,7 @@
     box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
   }
   h2 {
-    font-size: 1.05rem;
+    font-size: var(--fs-h2);
     margin: 0 0 var(--space-4);
   }
 </style>

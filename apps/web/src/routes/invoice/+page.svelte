@@ -257,7 +257,7 @@
 <div class="crud">
   <section>
     {#if loading}
-      <p class="loading">Memuat…</p>
+      <p class="muted">{t('app.loading')}</p>
     {:else}
       <DataTable empty={invoices.length === 0} emptyText={t('invoices.empty')}>
         {#snippet head()}
@@ -447,11 +447,8 @@
 </Modal>
 
 <style>
-  .loading,
   .hint {
     color: var(--text-muted);
-  }
-  .hint {
     margin-bottom: var(--space-4);
   }
   .mono {
@@ -510,7 +507,7 @@
   }
   .totals .grand {
     font-weight: 650;
-    font-size: 1rem;
+    font-size: var(--fs-h3);
   }
   @media (max-width: 720px) {
     .item {

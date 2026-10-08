@@ -189,7 +189,7 @@
     margin-bottom: var(--space-3);
   }
   .panel-head h2 {
-    font-size: 1rem;
+    font-size: var(--fs-h3);
     margin: 0;
   }
   .panel-head a {

@@ -45,6 +45,8 @@
   --fs-label: 0.72rem;
   --fs-body: 0.95rem;
   --fs-title: clamp(1.6rem, 1.2rem + 2vw, 2.4rem);
+  --fs-h2: 1.05rem;
+  --fs-h3: 1rem;
   --fs-hero: clamp(1.8rem, 1.4rem + 2vw, 2.6rem);
 
   /* Gerak */
@@ -331,4 +333,10 @@ tr.editing td {
   .stat-grid > div:last-child {
     border-bottom: none;
   }
+}
+
+/* Teks status seragam (loading/empty/kosong). */
+.loading,
+.muted {
+  color: var(--text-muted);
 }
