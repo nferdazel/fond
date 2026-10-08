@@ -88,9 +88,14 @@ public class MonitorRepository {
                         r.get("checked_at", OffsetDateTime.class)));
     }
 
+    /** Waktu hasil cek terbaru (untuk watchdog internal). */
+    public OffsetDateTime latestCheckTime() {
+        return dsl.resultQuery("SELECT max(checked_at) FROM check_result")
+                .fetchOne(0, OffsetDateTime.class);
+    }
+
     /** Uptime persen dalam N jam terakhir. */
-    public double uptimePercent(long monitorId, int hours) {
-        Long total = dsl.resultQuery(
+    public double uptimePercent(long monitorId, int hours) {        Long total = dsl.resultQuery(
                         "SELECT count(*) FROM check_result WHERE monitor_id = ? AND checked_at > now() - (? || ' hours')::interval",
                         monitorId, hours)
                 .fetchOne(0, Long.class);
@@ -173,7 +178,7 @@ public class MonitorRepository {
                 .fetchOne(0, OffsetDateTime.class);
     }
 
-    // ── retensi ──
+        // ── retensi ──
 
     public int purgeOldChecks(int days) {        return dsl.resultQuery(
                         "DELETE FROM check_result WHERE checked_at < now() - (? || ' days')::interval", days)

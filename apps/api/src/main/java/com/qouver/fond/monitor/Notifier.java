@@ -37,6 +37,11 @@ public class Notifier {
         send("🟢 UP: " + m.name() + "\n" + m.url());
     }
 
+    /** Peringatan internal: scheduler monitoring tampak macet. */
+    public void schedulerStalled(long ageSec) {
+        send("⚠️ fond monitor: scheduler tampak MACET (tidak ada cek baru " + ageSec + " dtk).");
+    }
+
     private void send(String text) {
         Log.infof("monitor event: %s", text.replace("\n", " | "));
         if (botToken.isEmpty() || chatId.isEmpty()) {

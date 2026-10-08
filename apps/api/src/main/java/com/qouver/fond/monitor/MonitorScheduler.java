@@ -4,7 +4,7 @@ import io.quarkus.logging.Log;
 import io.quarkus.scheduler.Scheduled;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.io.IOException;
 import java.net.URI;
@@ -18,9 +18,13 @@ import java.util.List;
 /**
  * Pemeriksa health berkala (pengganti peran Uptime Kuma).
  *
- * Jalan di dalam fond-api (bukan hanya saat halaman dibuka). Tiap putaran:
- * - HTTP monitor: cek URL, simpan hasil, buka/tutup insiden, kirim notifikasi.
- * - Push monitor: tandai DOWN bila heartbeat terakhir > 2x interval.
+ * Prinsip ketahanan (fix bug scheduler mati sendiri):
+ *  - TIDAK ada transaksi yang membungkus seluruh putaran; tiap monitor dicek
+ *    dalam transaksi pendek terpisah (MonitorCheckService).
+ *  - Setiap monitor dibungkus try/catch: satu error (satu target, satu
+ *    monitor) tidak boleh menghentikan putaran atau mematikan scheduler.
+ *  - Watchdog internal: bila tidak ada hasil cek baru > ambang, tulis peringatan
+ *    (scheduler dianggap macet) + kirim notifikasi.
  */
 @ApplicationScoped
 public class MonitorScheduler {
@@ -29,70 +33,64 @@ public class MonitorScheduler {
     MonitorRepository repository;
 
     @Inject
+    MonitorCheckService checkService;
+
+    @Inject
     Notifier notifier;
 
-    /** Retensi riwayat cek (hari). */
-    private static final int RETENTION_DAYS = 14;
+    @ConfigProperty(name = "fond.monitor.stale-seconds", defaultValue = "300")
+    long staleSeconds;
 
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .followRedirects(HttpClient.Redirect.NEVER)
             .build();
 
-    /** Cek semua monitor HTTP tiap menit. */
+    /** Penanda in-instance kapan putaran terakhir berhasil dijalankan. */
+    private volatile long lastRunEpoch = 0;
+
+    /** Cek semua monitor tiap menit. Tidak @Transactional (transaksi per monitor). */
     @Scheduled(every = "60s", identity = "fond-monitor-http")
-    @Transactional
-    void checkHttpMonitors() {
-        List<Monitor> monitors = repository.findActive();
-        for (Monitor m : monitors) {
-            if (m.isPush()) {
-                checkPush(m);
-            } else if ("tcp".equals(m.kind())) {
-                checkTcp(m);
-            } else {
-                checkHttp(m);
-            }
-        }
-    }
-
-    /** Cek port TCP terbuka (untuk DB, layanan non-HTTP). url = "host:port". */
-    private void checkTcp(Monitor m) {
-        long start = System.currentTimeMillis();
-        boolean up;
-        String error = null;
+    void tick() {
+        List<Monitor> monitors;
         try {
-            String[] parts = m.url().split(":", 2);
-            String host = parts[0];
-            int port = Integer.parseInt(parts[1]);
-            try (var socket = new java.net.Socket()) {
-                socket.connect(new java.net.InetSocketAddress(host, port), 5000);
-                up = true;
-            }
+            monitors = repository.findActive();
         } catch (Exception e) {
-            up = false;
-            error = e.getMessage();
+            Log.error("monitor: gagal memuat daftar monitor", e);
+            return;
         }
-        int latency = (int) (System.currentTimeMillis() - start);
-        repository.recordCheck(m.id(), up, null, latency, error);
-        transition(m, up, error);
+
+        for (Monitor m : monitors) {
+            try {
+                if (m.isPush()) {
+                    checkService.checkPush(m);
+                } else if ("tcp".equals(m.kind())) {
+                    checkService.check(m, this::probeTcp);
+                } else {
+                    checkService.check(m, this::probeHttp);
+                }
+            } catch (Exception e) {
+                // Satu monitor gagal TIDAK menghentikan putaran/scheduler.
+                Log.warnf("monitor: cek '%s' gagal: %s", m.name(), e.getMessage());
+            }
+        }
+        lastRunEpoch = System.currentTimeMillis();
     }
 
-    private void checkHttp(Monitor m) {
+    private MonitorProbe.Result probeHttp(Monitor m) {
         long start = System.currentTimeMillis();
-        boolean up;
         Integer status = null;
         String error = null;
+        boolean up;
         try {
             HttpRequest req = HttpRequest.newBuilder(URI.create(m.url()))
                     .timeout(Duration.ofSeconds(8))
                     .GET()
                     .build();
             HttpResponse<Void> res = http.send(req, HttpResponse.BodyHandlers.discarding());
-            int code = res.statusCode();
-            status = code;
-            // 2xx/3xx dianggap hidup; 4xx/5xx mati.
-            up = code >= 200 && code < 400;
-            if (!up) error = "HTTP " + code;
+            status = res.statusCode();
+            up = status >= 200 && status < 400;
+            if (!up) error = "HTTP " + status;
         } catch (IOException | InterruptedException e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
@@ -100,46 +98,59 @@ public class MonitorScheduler {
             up = false;
             error = e.getMessage();
         }
-        int latency = (int) (System.currentTimeMillis() - start);
-        repository.recordCheck(m.id(), up, status, latency, error);
-        transition(m, up, error);
+        return new MonitorProbe.Result(up, status, (int) (System.currentTimeMillis() - start), error);
     }
 
-    private void checkPush(Monitor m) {
-        // Push monitor: down bila heartbeat terakhir > 2x interval.
-        OffsetDateTime last = repository.lastHeartbeat(m.id());
-        if (last == null) {
-            // Belum pernah heartbeat: perlakukan sebagai down setelah grace.
-            boolean stale = true;
-            repository.recordCheck(m.id(), false, null, null, "belum ada heartbeat");
-            transition(m, !stale, "belum ada heartbeat");
-            return;
+    private MonitorProbe.Result probeTcp(Monitor m) {
+        long start = System.currentTimeMillis();
+        boolean up;
+        String error = null;
+        try {
+            String[] parts = m.url().split(":", 2);
+            try (var socket = new java.net.Socket()) {
+                socket.connect(new java.net.InetSocketAddress(parts[0], Integer.parseInt(parts[1])), 5000);
+                up = true;
+            }
+        } catch (Exception e) {
+            up = false;
+            error = e.getMessage();
         }
-        long ageSec = Duration.between(last, OffsetDateTime.now()).toSeconds();
-        boolean up = ageSec <= (long) m.intervalSec() * 2;
-        repository.recordCheck(m.id(), up, null, null, up ? null : "heartbeat kedaluwarsa");
-        transition(m, up, up ? null : "heartbeat kedaluwarsa");
+        return new MonitorProbe.Result(up, null, (int) (System.currentTimeMillis() - start), error);
     }
 
-    /** Buka/tutup insiden + notifikasi saat status berubah. */
-    private void transition(Monitor m, boolean up, String cause) {
-        var open = repository.openIncident(m.id());
-        if (!up && open.isEmpty()) {
-            repository.openIncident(m.id(), cause);
-            notifier.down(m, cause);
-        } else if (up && open.isPresent()) {
-            repository.resolveIncident(open.get());
-            notifier.up(m);
+    /**
+     * Watchdog internal: tiap 5 menit, pastikan putaran cek benar-benar berjalan.
+     * Bila hasil cek terakhir lebih tua dari ambang, ini tanda scheduler macet.
+     */
+    @Scheduled(every = "5m", identity = "fond-monitor-selfcheck")
+    void selfCheck() {
+        try {
+            OffsetDateTime latest = repository.latestCheckTime();
+            long ageSec = latest == null
+                    ? Long.MAX_VALUE
+                    : Duration.between(latest, OffsetDateTime.now()).toSeconds();
+            long sinceRun = (System.currentTimeMillis() - lastRunEpoch) / 1000;
+            // Hanya laporkan bila baik data maupun putaran-saat-ini terlihat macet.
+            if (ageSec > staleSeconds && sinceRun > staleSeconds) {
+                Log.errorf("monitor: PERINGATAN scheduler macet (cek terakhir %d dtk lalu)", ageSec);
+                notifier.schedulerStalled(ageSec);
+            }
+        } catch (Exception e) {
+            Log.warnf("monitor: self-check gagal: %s", e.getMessage());
         }
     }
 
     /** Bersihkan riwayat lama, sekali sehari. */
     @Scheduled(cron = "0 30 3 * * ?", identity = "fond-monitor-purge")
-    @Transactional
+    @jakarta.transaction.Transactional
     void purge() {
-        int n = repository.purgeOldChecks(RETENTION_DAYS);
-        if (n > 0) {
-            Log.infof("monitor: hapus %d hasil cek lama", n);
+        try {
+            int n = repository.purgeOldChecks(14);
+            if (n > 0) {
+                Log.infof("monitor: hapus %d hasil cek lama", n);
+            }
+        } catch (Exception e) {
+            Log.warnf("monitor: purge gagal: %s", e.getMessage());
         }
     }
 }
