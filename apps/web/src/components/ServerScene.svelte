@@ -46,21 +46,36 @@
   let gNodes: GraphNode[] = [];
   let links: THREE.Line[] = [];
 
-  const OK = new THREE.Color('#3fae7c');
-  const ACCENT = new THREE.Color('#b23a1a');
-  const DANGER = new THREE.Color('#d9534a');
+  /** Baca token CSS agar scene konsisten dengan tema (light/dark). */
+  function cssColor(name: string, fallback: string): THREE.Color {
+    if (typeof document === 'undefined') return new THREE.Color(fallback);
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return new THREE.Color(v || fallback);
+  }
+
+  // Warna status/aksen dari token (bukan hardcode) — dievaluasi ulang saat build.
+  let OK = new THREE.Color('#1f7a4d');
+  let ACCENT = new THREE.Color('#b23a1a');
+  let DANGER = new THREE.Color('#a5271f');
+
+  function refreshColors() {
+    OK = cssColor('--ok', '#1f7a4d');
+    ACCENT = cssColor('--accent', '#b23a1a');
+    DANGER = cssColor('--danger', '#a5271f');
+  }
 
   function themeColors() {
     const dark =
       typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark';
     return {
       dark,
-      bg: new THREE.Color(dark ? 0x141311 : 0xf4f1ea)
+      bg: cssColor('--canvas', dark ? '#141311' : '#f4f1ea')
     };
   }
 
   function buildScene() {
     if (!canvasEl) return;
+    refreshColors();
     const { dark, bg } = themeColors();
     scene = new THREE.Scene();
     // Background solid mengikuti tema.
@@ -509,9 +524,12 @@
     // Ikut tema: perbarui background bila tema berubah.
     const themeObs = new MutationObserver(() => {
       if (scene) {
+        refreshColors();
         const { bg } = themeColors();
         scene.background = bg;
         (scene.fog as THREE.Fog).color.copy(bg);
+        // Warna node/edge bergantung token -> bangun ulang agar ikut tema.
+        buildGraph(services);
       }
     });
     themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
