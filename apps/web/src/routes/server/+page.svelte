@@ -391,15 +391,8 @@
     gap: var(--space-2);
     background: var(--surface);
     border: 1px solid var(--line);
-    border-left: 3px solid var(--ok);
     border-radius: var(--radius-sm);
     padding: 0.5rem 0.7rem;
-  }
-  .services li.down {
-    border-left-color: var(--danger);
-  }
-  .services li.unknown {
-    border-left-color: var(--text-muted);
   }
   .svc-uptime {
     margin-left: auto;
