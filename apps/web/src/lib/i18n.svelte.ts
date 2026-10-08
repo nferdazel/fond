@@ -8,7 +8,7 @@ export const SUPPORTED: Locale[] = ['en', 'id'];
 type Dict = Record<string, string>;
 
 /** Katalog English (default). Sumber kebenaran kunci. */
-const en: Dict = {
+export const en: Dict = {
   'app.loading': 'Loading…',
   'nav.overview': 'Overview',
   'nav.clients': 'Clients',
@@ -212,7 +212,7 @@ const en: Dict = {
 };
 
 /** Katalog Indonesia. */
-const id: Dict = {
+export const id: Dict = {
   'app.loading': 'Memuat…',
   'nav.overview': 'Ringkasan',
   'nav.clients': 'Klien',
