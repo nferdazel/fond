@@ -10,3 +10,5 @@ build
 .env.*
 deploy
 *.md
+._*
+.DS_Store

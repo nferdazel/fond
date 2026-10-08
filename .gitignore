@@ -41,6 +41,9 @@ deploy/env/*.env
 *.iml
 .DS_Store
 Thumbs.db
+._*
+.Spotlight-V100
+.Trashes
 
 # ── Log & tmp ──
 *.log
