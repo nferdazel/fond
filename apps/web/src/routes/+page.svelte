@@ -5,6 +5,7 @@
   import { i18n, t } from '$lib/i18n.svelte';
   import type { Summary } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
+  import Stat from '$components/Stat.svelte';
   import ErrorBanner from '$components/ErrorBanner.svelte';
 
   let summary = $state<Summary | null>(null);
@@ -63,23 +64,16 @@
 {#if loading}
   <p class="muted">{t('app.loading')}</p>
 {:else if summary}
-  <div class="kpis">
-    <a class="kpi" href="/work">
-      <span class="eyebrow">{t('overview.clients')}</span>
-      <strong>{summary.clients}</strong>
-    </a>
-    <a class="kpi" href="/work">
-      <span class="eyebrow">{t('overview.projects')}</span>
-      <strong>{summary.projects}</strong>
-    </a>
-    <a class="kpi" class:alert={openCount > 0} href="/invoice">
-      <span class="eyebrow">{t('overview.openInvoices')}</span>
-      <strong>{openCount}</strong>
-    </a>
-    <a class="kpi" href="/invoice">
-      <span class="eyebrow">{t('overview.income')}</span>
-      <strong class="pos">{idr(summary.incomeIdr)}</strong>
-    </a>
+  <div class="stat-grid-row">
+    <Stat label={t('overview.clients')} value={String(summary.clients)} href="/work" />
+    <Stat label={t('overview.projects')} value={String(summary.projects)} href="/work" />
+    <Stat
+      label={t('overview.openInvoices')}
+      value={String(openCount)}
+      href="/invoice"
+      alert={openCount > 0}
+    />
+    <Stat label={t('overview.income')} value={idr(summary.incomeIdr)} href="/invoice" accent />
   </div>
 
   <div class="panels">
@@ -129,41 +123,14 @@
 {/if}
 
 <style>
-  .muted {
-    color: var(--text-muted);
-  }
-  .kpis {
+  .stat-grid-row {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
     gap: var(--space-3);
     margin-bottom: var(--space-5);
   }
-  .kpi {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-4);
-    text-decoration: none;
-    color: inherit;
-    transition: border-color var(--motion);
-  }
-  .kpi:hover {
-    border-color: var(--accent);
-  }
-  .kpi.alert {
-    border-color: var(--accent);
-  }
-  .kpi strong {
-    font-size: 1.7rem;
-    font-weight: 800;
-    letter-spacing: -0.03em;
-    font-variant-numeric: tabular-nums;
-  }
-  .kpi .pos {
-    color: var(--accent);
+  .muted {
+    color: var(--text-muted);
   }
   .panels {
     display: grid;
