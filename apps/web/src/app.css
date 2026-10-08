@@ -122,8 +122,11 @@ a {
 }
 
 :focus-visible {
+  /* Ring dua lapis: celah warna kanvas + ring aksen -> selalu terlihat, termasuk
+     di atas tombol primary (yang juga beraksen). */
   outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 1px var(--canvas);
   border-radius: var(--radius-sm);
 }
 

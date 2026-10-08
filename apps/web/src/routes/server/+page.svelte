@@ -127,7 +127,7 @@
   <div class="grid">
     <section class="left">
       <ServerScene {services} {host} />
-      <ul class="legend" aria-hidden="true">
+      <ul class="legend">
         <li><span class="swatch up"></span>{t('server.up')}</li>
         <li><span class="swatch down"></span>{t('server.down')}</li>
         <li><span class="swatch blink"></span>{t('server.legendActivity')}</li>
