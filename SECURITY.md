@@ -13,9 +13,10 @@ Perlakukan sebagai permukaan serangan setara produksi.
 
 ## Dashboard server
 
-Mulai **tanpa** Podman socket. Status diambil dari health endpoint, API Uptime Kuma,
-`systemctl --user`, dan log deploy. Socket hanya bila benar-benar butuh detail
-container — dan hanya read-only.
+Berjalan **tanpa** Podman socket dan **tanpa** `systemctl`. Metrik host dibaca
+dari `/proc` (bind-mount read-only); status layanan dicek via health endpoint
+publik; log dari direktori logs per-project (mount sempit, read-only). Socket
+Podman hanya bila benar-benar butuh detail container — dan hanya read-only.
 
 ## Pelaporan
 

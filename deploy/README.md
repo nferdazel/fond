@@ -1,7 +1,7 @@
 # Deploy — fond
 
-Kontrak deploy fond. **Repo GitHub belum ada** saat dokumen ini ditulis; langkah
-di bawah adalah yang perlu dilakukan saat setup server nanti.
+Kontrak deploy fond. Sudah berjalan di produksi (`https://fond.qouver.com`);
+langkah di bawah adalah ringkasan setup dan referensi operasional.
 
 ## Ringkasan jalur
 

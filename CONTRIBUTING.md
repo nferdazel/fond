@@ -4,12 +4,15 @@ Repo satu orang, tapi standarnya tetap.
 
 ## Alur
 
-1. Buat branch dari `main`.
-2. Commit kecil & fokus (micro-commit). Pesan jelas.
-3. PR ke `main`. CI harus hijau.
-4. Merge.
+Repo ini dikerjakan solo: commit langsung ke `main`, lalu push saat diminta.
+CI (`.github/workflows/ci.yml`) berjalan pada setiap push dan **hanya menjalankan
+test** — bukan build/deploy. Deploy dipicu webhook setelah push.
 
-`main` dijaga: tidak ada push langsung untuk perubahan berarti.
+1. Commit kecil & fokus (micro-commit). Pesan jelas.
+2. Verifikasi hijau (lihat bawah) sebelum push.
+3. Push ke `main`.
+
+Bila kelak ada kontributor lain: buat branch, PR ke `main`, CI harus hijau.
 
 ## Aturan kode
 
@@ -22,4 +25,4 @@ Repo satu orang, tapi standarnya tetap.
 
 Pesan dalam bahasa Indonesia atau Inggris, konsisten. Contoh:
 `feat(billing): tambah generator nomor invoice`
-`fix(api): perbaiki mapping jOOQ time_entry`
+`fix(api): perbaiki mapping jOOQ invoice`

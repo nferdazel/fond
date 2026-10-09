@@ -29,17 +29,24 @@ Browser ── HTTPS ──► fond.qouver.com (Caddy)
 Modular monolith dalam satu service, batas lewat paket:
 
 ```
-com.qouver.fond.freelance   Klien, project, time entry
-com.qouver.fond.billing     Invoice, payment, expense, PDF
-com.qouver.fond.cms         Post, integrasi git
-com.qouver.fond.server      Dashboard (read-only)
-com.qouver.fond.auth        User, hashing, sesi
+com.qouver.fond.auth        User, hashing, sesi, filter
+com.qouver.fond.freelance   Klien, project
+com.qouver.fond.billing     Invoice, pembayaran, PDF
+com.qouver.fond.money       Utilitas uang (MoneyMath)
+com.qouver.fond.dashboard   Ringkasan (summary)
+com.qouver.fond.monitor     Scheduler cek uptime, insiden, notifikasi
+com.qouver.fond.server      Dashboard server (read-only) + SSE
+com.qouver.fond.common      ApiException, error mapper
 ```
+
+> Catatan: paket `cms` **belum ada** — CMS masih rencana. Time entry dan expense
+> sudah dihapus (V4, V8); invoice kini menautkan ke project (V10), harga project
+> = `price` + `hours` dengan tarif per jam dihitung turunan (V9).
 
 ## Integrasi blog ke qouver.com
 
-`fond` menulis markdown + commit ke repo `qouver_web`; push memicu CI situs.
-Situs tetap statis.
+`fond` akan menulis markdown + commit ke repo `qouver_web`; push memicu CI situs.
+Situs tetap statis. **Belum diimplementasikan.**
 
 ## Deploy
 

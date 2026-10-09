@@ -120,6 +120,10 @@ apps/web/src/
 - `ErrorBanner` — pesan error seragam.
 - `PageHeader` — judul halaman + aksi.
 - `ConfirmDialog` — pengganti `confirm()` bawaan browser.
+- `Modal` — dialog generik.
+- `Stat` — kartu label+nilai (KPI), opsi link/accent/danger + slot.
+- `Sparkline` — grafik garis kecil (SVG).
+- `Toast` — notifikasi sesaat.
 
 ---
 
@@ -165,10 +169,14 @@ Bila pola ini berulang di banyak modul, pertimbangkan composable bersama
 
 | Modul | Backend | Frontend |
 |---|---|---|
-| Auth | `auth/` (Service: AuthService) | `/login`, `lib/auth.svelte.ts` |
-| Klien | `freelance/Client*` | `/freelance` |
-| Project | `freelance/Project*` | `/project` |
-| Waktu | `freelance/TimeEntry*` | `/waktu` |
-| Invoice | belum | `/invoice` (placeholder) |
-| Blog | belum | `/cms` (placeholder) |
-| Server | belum | `/server` (placeholder) |
+| Auth | `auth/` (AuthService, AuthFilter) | `/login`, `lib/auth.svelte.ts` |
+| Klien | `freelance/Client*` | `/work` (klien & project) |
+| Project | `freelance/Project*` | `/work` |
+| Invoice | `billing/Invoice*`, `billing/InvoicePdf` | `/invoice` |
+| Pembayaran | `billing/Payment*` | `/invoice` |
+| Ringkasan | `dashboard/Summary*` | `/` (Overview) |
+| Monitor | `monitor/` (scheduler, Notifier) | `/server` |
+| Server | `server/` (metrics, SSE) | `/server` |
+| Blog/CMS | belum | `/cms` (placeholder) |
+
+> Route lama `/freelance`, `/project`, `/waktu` hanya **redirect** ke `/work`.

@@ -2,8 +2,8 @@
 
 **A private operations instrument for freelance work and a self-hosted server.**
 
-`fond` is a small internal control panel for one person: clients, projects, time,
-invoices, payments, expenses, and server monitoring, in a single place.
+`fond` is a small internal control panel for one person: clients, projects,
+invoices, payments, and server monitoring, in a single place.
 
 > **Private repository.** It holds business data and server operations. Do not make it public.
 
@@ -14,13 +14,11 @@ invoices, payments, expenses, and server monitoring, in a single place.
 | Area | What you get | State |
 |---|---|---|
 | **Clients** | Registry of clients (currency, tax id, contacts) | Done |
-| **Projects** | Projects per client, hourly rate, status | Done |
-| **Time** | Work log (billable or not) that feeds invoices | Done |
-| **Invoices** | Create invoices, or **generate them from unbilled time**; multi-currency (IDR/USD, rate frozen at issue); **PDF export** (ID/EN); status flow | Done |
+| **Projects** | Projects per client, pricing (`price` + `hours`; hourly rate derived), status | Done |
+| **Invoices** | Create invoices linked to a project; multi-currency (IDR/USD, rate frozen at issue); **PDF export** (ID/EN); status flow | Done |
 | **Payments** | Record payments; invoice status follows the total paid automatically | Done |
-| **Expenses** | Track spending (multi-currency); cashflow summary | Done |
 | **Server** | 3D operations map + live host metrics (load, memory, disk) over **SSE**; uptime monitors and incidents | Done |
-| **Monitoring** | Uptime checks (HTTP/TCP/push), incidents, Telegram alerts (replaces Uptime Kuma) | Done |
+| **Monitoring** | Uptime checks (HTTP/TCP/push), incidents, Telegram alerts (replaced Uptime Kuma) | Done |
 | **Blog / CMS** | Manage articles for `qouver.com` | Planned |
 
 It is a tool, not a showcase: dense, fast, usable on a phone.
@@ -93,8 +91,8 @@ The web dev server proxies `/api` to `http://127.0.0.1:8099`
   pattern as the other Qouver projects). The API is built **on the VPS** (JVM),
   the web is built on the VPS. **No container registry, no GitHub secrets.**
 
-JVM optimizations (AppCDS plus tuning) are in `api/Dockerfile` and
-`api/src/main/resources/application.properties`.
+JVM optimizations (AppCDS plus tuning) are in `apps/api/Dockerfile` and
+`apps/api/src/main/resources/application.properties`.
 
 ---
 
