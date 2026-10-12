@@ -28,6 +28,9 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 @ApplicationScoped
 public class MonitorScheduler {
 
+    /** Jendela retensi riwayat cek (hari). */
+    private static final int RETENTION_DAYS = 14;
+
     @Inject
     MonitorRepository repository;
 
@@ -159,10 +162,8 @@ public class MonitorScheduler {
     @jakarta.transaction.Transactional
     void purge() {
         try {
-            int n = repository.purgeOldChecks(14);
-            if (n > 0) {
-                Log.infof("monitor: hapus %d hasil cek lama", n);
-            }
+            int n = repository.purgeOldChecks(RETENTION_DAYS);
+            Log.infof("monitor: purge retensi %d hari selesai, %d baris dihapus", RETENTION_DAYS, n);
         } catch (Exception e) {
             Log.warnf("monitor: purge gagal: %s", e.getMessage());
         }
