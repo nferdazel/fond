@@ -7,6 +7,10 @@ bin           = @["fond"]
 
 requires "nim >= 2.2.0"
 requires "db_connector"
+# SHA-256 untuk hash token sesi. Nim dari Homebrew tidak menyertakan
+# lib/std/sha2.nim (diperiksa 2026-10-12), dan nimcrypto murni Nim sehingga
+# tidak menambah kebutuhan library native di image.
+requires "nimcrypto"
 
 task test, "jalankan semua test (tests/t*.nim)":
   # `listFiles` mengembalikan path lengkap (mis. "tests/t02_router.nim"), tapi

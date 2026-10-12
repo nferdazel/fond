@@ -2,18 +2,38 @@
 ##
 ## Bentuknya sengaja mengikuti versi Java: satu proses, satu port, JSON REST.
 ## Port default sama (8099) supaya unit quadlet tetap cocok saat cutover nanti.
+##
+## Migrasi dijalankan saat start seperti `quarkus.flyway.migrate-at-start=true`,
+## tetapi hanya bila `FOND_MIGRATIONS_DIR` diisi (direktori berisi `V*.sql`).
+## Kalau kosong, migrasi dilewati dan itu dicatat di log — supaya menjalankan app
+## tanpa direktori migrasi tetap mungkin, tanpa diam-diam melewati sesuatu.
 
 import std/asyncdispatch
 
+import auth/filter
 import config
+import db
 import http
 import log
-import routes/[ping, health]
+import migrate
+import routes/[auth, health, ping]
 
 proc main() =
   let cfg = loadConfig()
+  let conn = openDb(cfg)
+
   ping.registerRoutes()
   health.registerRoutes()
+  auth.registerRoutes(conn, cfg)
+  registerAuthFilter(conn)
+
+  if cfg.migrationsDir.len > 0:
+    let res = runMigrations(conn, cfg.migrationsDir)
+    log.info("migrasi: " & $res.applied.len & " diterapkan, " &
+      $res.skipped.len & " dilewati")
+  else:
+    log.info("migrasi dilewati (FOND_MIGRATIONS_DIR kosong)")
+
   log.info("fond-api (nim) profil=" & cfg.profile & " port=" & $cfg.port)
   waitFor start(cfg.port)
 

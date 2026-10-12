@@ -20,6 +20,7 @@ type
     dbUser*: string         ## DB_USER, default fond_app
     dbPassword*: string     ## DB_PASSWORD; sentinel "__set_me__" -> gagal bila prod
     cookieSecure*: bool     ## FOND_AUTH_COOKIE_SECURE, default (profile == "prod")
+    migrationsDir*: string  ## FOND_MIGRATIONS_DIR; kosong -> migrasi dilewati
 
 const
   passwordSentinel* = "__set_me__"
@@ -61,6 +62,7 @@ proc loadConfig*(): Config =
   result.dbUser = getEnv("DB_USER", "fond_app")
   result.dbPassword = getEnv("DB_PASSWORD", passwordSentinel)
   result.cookieSecure = envBool("FOND_AUTH_COOKIE_SECURE", profile == "prod")
+  result.migrationsDir = getEnv("FOND_MIGRATIONS_DIR", "")
 
   if profile == "prod" and
       (result.dbPassword.len == 0 or result.dbPassword == passwordSentinel):

@@ -1,0 +1,71 @@
+## Logika autentikasi — porting `AuthService.java`.
+##
+## Aturan yang sengaja dipertahankan sama:
+## - Password salah **dan** user tidak ada sama-sama mengembalikan "gagal";
+##   untuk user yang tidak ada tetap dilakukan hash-verify terhadap hash dummy
+##   supaya waktu respons tidak membocorkan keberadaan user (anti-enumeration).
+## - User non-aktif diperiksa **sebelum** hash-verify (short-circuit), sama
+##   seperti versi Java, jadi biayanya juga sama.
+## - Sesi 14 hari; token mentah hanya dikirim ke klien, di DB hanya hash-nya.
+
+import std/[options, strutils]
+
+import ../db
+import bcrypt
+import repository
+import tokens
+
+const sessionTtlDays* = 14
+
+let dummyHash = hashPassword("dummy-timing-only")
+  ## Dihitung sekali saat modul dimuat, parity `DUMMY_HASH` versi Java.
+  ## Bukan rahasia; hanya untuk menyamakan waktu respons.
+
+proc dummyHashValue(): string {.gcsafe.} =
+  ## Akses global ber-GC lewat cast — pola yang sama dipakai `http.allRoutes`.
+  {.cast(gcsafe).}:
+    result = dummyHash
+
+type
+  LoginResult* = object
+    token*: string
+    user*: AuthUser
+
+proc login*(db: Db, username, password: string): Option[LoginResult] =
+  let record = db.findPasswordByUsername(username)
+  if record.isNone:
+    discard verifyPassword(password, dummyHashValue())
+    return none(LoginResult)
+  let rec = record.get
+  if not rec.active or not verifyPassword(password, rec.passwordHash):
+    return none(LoginResult)
+  let user = db.findById(rec.id)
+  if user.isNone:
+    return none(LoginResult)
+  let token = generateToken()
+  db.createSession(user.get.id, tokenHash(token))
+  some(LoginResult(token: token, user: user.get))
+
+proc authenticate*(db: Db, rawToken: string): Option[AuthUser] =
+  ## Verifikasi sesi. Token kosong/blank gagal tanpa menyentuh DB.
+  if rawToken.len == 0 or rawToken.strip.len == 0:
+    return none(AuthUser)
+  let hash = tokenHash(rawToken)
+  result = db.findUserBySession(hash)
+  if result.isSome:
+    db.touchSession(hash)
+
+proc logout*(db: Db, rawToken: string) =
+  if rawToken.len > 0 and rawToken.strip.len > 0:
+    db.deleteSession(tokenHash(rawToken))
+
+proc needsBootstrap*(db: Db): bool =
+  db.countUsers() == 0
+
+proc bootstrapOwner*(db: Db, username, displayName, email,
+    password: string): Option[AuthUser] =
+  if db.countUsers() > 0:
+    return none(AuthUser)
+  let created = db.createOwnerIfNone(username, displayName, email,
+    hashPassword(password), "owner")
+  if created.isSome: db.findById(created.get) else: none(AuthUser)
