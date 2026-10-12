@@ -75,5 +75,8 @@ push main → GitHub webhook → deploy/deploy-vps.sh (di VPS)
 
 ## Verifikasi pasca-build pertama
 
-- Cek nama archive CDS di image: `podman run --rm localhost/fond-api:local ls /deployments/`
-  → pastikan ada `app-cds.jsa`; kalau beda, sesuaikan `-XX:SharedArchiveFile` di Dockerfile.
+- Jalankan image dengan env produksi dan pastikan API hidup + migrasi jalan:
+  `podman run --rm --env-file env/fond-api.env localhost/fond-api:local`, lalu cek
+  log `started in` dan Flyway (`Schema "public" is up to date`).
+- **Tidak boleh ada warning JVM `[cds]`.** AppCDS tidak dipakai; kalau muncul,
+  ada yang salah pasang (lihat catatan di `apps/api/Dockerfile`).

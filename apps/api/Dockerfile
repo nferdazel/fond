@@ -1,9 +1,8 @@
 # fond-api — build JVM (bukan native).
 # Dibangun DI VPS via deploy-vps.sh (pola sama dengan cbs/sds): tanpa registry.
-# Dua optimasi diterapkan:
-#   1. AppCDS (Class Data Sharing) — diaktifkan di application.properties;
-#      Quarkus men-generate archive saat build untuk mempercepat startup.
-#   2. JVM tuning di runtime — batasi heap & GC kecil (lihat JAVA_OPTS).
+# Satu optimasi diterapkan:
+#   1. JVM tuning di runtime — batasi heap & GC kecil (lihat JAVA_OPTS).
+# AppCDS sengaja TIDAK dipakai: lihat catatan di blok JAVA_OPTS.
 
 # ── Stage 1: build ──
 # Nama image LENGKAP (docker.io/...) agar tidak ambigu saat build tanpa TTY
@@ -12,7 +11,7 @@ FROM docker.io/library/gradle:8.10-jdk21@sha256:963d59f7f22767da4efbcf46b661361b
 WORKDIR /project
 COPY settings.gradle.kts build.gradle.kts gradle.properties ./
 # Cache dependency layer
-RUN gradle dependencies --no-daemon -PskipSpotless || true
+RUN gradle dependencies --no-daemon || true
 COPY src/ src/
 # `-x test` (Gradle) untuk melewati test — BUKAN `-DskipTests` (itu proyekti
 # sistem Maven, diabaikan Gradle). Test dijalankan di CI, bukan saat build image.
@@ -31,14 +30,22 @@ COPY --from=build /project/build/quarkus-app/ /deployments/
 #   -XX:MaxRAMPercentage     : pakai sebagian memori container, bukan seluruh host
 #   -XX:+UseSerialGC         : GC ringan, hemat CPU untuk service traffic rendah
 #   -XX:TieredStopAtLevel=1  : startup lebih cepat (kurangi JIT agresif)
-#   -Xshare:auto             : pakai CDS archive BILA ADA; jika tidak ada, JVM tetap
-#                              jalan (penting: tanpa 'auto', archive yang hilang =
-#                              JVM gagal start)
-#   -XX:SharedArchiveFile    : lokasi archive CDS hasil build Quarkus
-# ⚠️ Nama/letak archive (`app-cds.jsa`) HARUS diverifikasi setelah build pertama:
-#    lihat isi /deployments/ di image. Quarkus menaruh CDS di dalam quarkus-app/.
-#    Jika nama berbeda, sesuaikan path ini. (Belum bisa diuji di mesin pengembangan.)
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=50 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xshare:auto -XX:SharedArchiveFile=/deployments/app-cds.jsa -Djava.util.logging.manager=org.jboss.logmanager.LogManager"
+#
+# AppCDS TIDAK DIPAKAI (diputuskan 2026-10-12, setelah diuji). Quarkus bisa
+# membuat archive CDS saat build, tetapi di layout Docker ini archive-nya selalu
+# ditolak JVM. Tiga mode kegagalan terbukti saat diuji:
+#   (1) build JDK 21.0.5 vs runtime Temurin 21.0.12.1
+#       -> "The shared archive file was created by a different version or build of HotSpot"
+#   (2) JVM disamakan ke 21.0.12.1, runtime pakai image JRE
+#       -> "static archive header checksum verification failed" (base archive JDK != JRE)
+#   (3) runtime pakai image JDK yang sama
+#       -> "quarkus-run.jar timestamp has changed" (mtime jar berubah saat COPY)
+# Perbaikan yang benar butuh opsi `use-container` Quarkus (menjalankan container
+# saat build = podman di dalam podman, tidak tersedia di VPS) atau menyiasati
+# mtime. Untungnya hanya sekitar 0,3-0,4 detik startup, dan service ini jarang
+# restart. Kalau nanti mau diaktifkan lagi: ukur untungnya dulu, jangan asal
+# nyalakan (flag `-Xshare:auto` membuat kegagalan terlihat "diam").
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=50 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Djava.util.logging.manager=org.jboss.logmanager.LogManager"
 
 EXPOSE 8099
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar /deployments/quarkus-run.jar"]

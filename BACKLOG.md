@@ -14,12 +14,6 @@ Hanya **item terbuka**. Pekerjaan selesai tidak dicatat di sini (lihat riwayat g
   teruji (mis. generate dari DB di CI), bukan coba-coba.
 - [ ] **A2 — Rotasi sesi kedaluwarsa.** `deleteExpiredSessions` ada tapi belum
   dijadwalkan. Tambah `@Scheduled` harian.
-- [ ] **A11 — AppCDS belum benar-benar terpakai.** Build mencatat
-  `Unrecognized configuration key "quarkus.package.jar.appcds.use-container-support"`,
-  dan saat runtime JVM memperingatkan archive dibuat oleh build HotSpot berbeda →
-  archive ditolak lalu diabaikan (`-Xshare:auto`). Verifikasi isi image
-  (`podman run --rm localhost/fond-api:local ls /deployments/`), betulkan kunci
-  konfigurasinya, atau buang `-XX:SharedArchiveFile` + komentarnya bila tak dipakai.
 - [ ] **A12 — Composable `createCrudStore`.** Pertimbangkan hanya bila pola CRUD
   terbukti berulang ≥3 modul (lihat `AGENTS.md` §6).
 - [ ] **A13 — Test SSE broadcast.** `ServerStreamResource` (publisher tunggal)
@@ -54,3 +48,6 @@ Hasil audit SME; jangan diulang tanpa alasan baru.
   (`origin/main`) supaya tidak reformat massal.
 - **Verifikasi**: compile/format bisa lokal (JDK 21 via sdkman); `test` butuh
   PostgreSQL (CI menyediakan `fond_test`).
+- **AppCDS tidak dipakai** (2026-10-12): archive selalu ditolak JVM di layout
+  Docker ini (3 mode kegagalan terbukti; butuh `use-container` = podman dalam
+  podman). Untungnya hanya ~0,3-0,4 detik startup. Lihat `apps/api/Dockerfile`.
