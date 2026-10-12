@@ -171,3 +171,87 @@ proc monitorIdByToken*(db: Db, token: string): Option[int64] =
 proc touchHeartbeat*(db: Db, token: string) =
   discard db.exec("UPDATE push_heartbeat SET last_seen_at = now() WHERE token = ?",
     arg(token))
+
+# ── jalur tulis + pembacaan untuk scheduler (N24) ────────────────────────────
+#
+# Dipakai `monitor/scheduler.nim`; SQL-nya porting `MonitorRepository.java`.
+# Umur (usia detik) dihitung di SQL, bukan di proses, supaya tidak bergantung
+# selisih jam proses vs jam DB.
+
+proc findActive*(db: Db): seq[Monitor] =
+  ## Monitor yang dipantau (aktif), urut nama seperti Java `findActive()`.
+  let rows = db.queryRows("SELECT " & monitorColumns &
+    " FROM monitor WHERE active = true ORDER BY name")
+  for row in rows:
+    result.add toMonitor(row)
+
+proc recordCheck*(db: Db, monitorId: int64, up: bool, statusCode: Option[int],
+    latencyMs: Option[int], error: Option[string]) =
+  ## Satu baris riwayat cek. Nilai kosong dikirim sebagai NULL (parity Java yang
+  ## mengirim null, bukan "").
+  discard db.exec(
+    "INSERT INTO check_result (monitor_id, up, status_code, latency_ms, error) " &
+    "VALUES (?, ?, ?, ?, ?)",
+    arg(int(monitorId)), arg(up),
+    (if statusCode.isSome: arg(int(statusCode.get)) else: argNull()),
+    (if latencyMs.isSome: arg(int(latencyMs.get)) else: argNull()),
+    (if error.isSome: arg(error.get) else: argNull()))
+
+proc recentAllDown*(db: Db, monitorId: int64, n: int): bool =
+  ## Apakah N hasil cek terbaru monitor semuanya gagal (histeresis).
+  let limit = max(n, 1)
+  let row = db.queryOne(
+    "SELECT count(*) >= ? AND bool_and(up = false) AS semua_gagal " &
+    "FROM (SELECT up FROM check_result WHERE monitor_id = ? " &
+    "      ORDER BY checked_at DESC, id DESC LIMIT ?) t",
+    arg(limit), arg(int(monitorId)), arg(limit))
+  if row.isNone or row.get.isNull("semua_gagal"):
+    return false
+  row.get.boolv("semua_gagal")
+
+proc secondsSinceLastCheck*(db: Db): Option[int] =
+  ## Usia hasil cek terbaru (detik). `none` bila belum ada hasil cek sama sekali
+  ## (Java: `max(checked_at)` NULL → dianggap sangat tua).
+  let row = db.queryOne(
+    "SELECT extract(epoch FROM (now() - max(checked_at)))::int AS usia " &
+    "FROM check_result")
+  if row.isNone or row.get.isNull("usia"):
+    return none(int)
+  some(row.get.intv("usia"))
+
+proc openIncidentId*(db: Db, monitorId: int64): Option[int64] =
+  ## Insiden yang belum resolved untuk monitor ini.
+  let row = db.queryOne(
+    "SELECT id FROM incident WHERE monitor_id = ? AND resolved_at IS NULL " &
+    "ORDER BY started_at DESC LIMIT 1", arg(int(monitorId)))
+  if row.isNone:
+    none(int64)
+  else:
+    some(int64(row.get.intv("id")))
+
+proc insertIncident*(db: Db, monitorId: int64, cause: Option[string]) =
+  if cause.isSome:
+    discard db.exec("INSERT INTO incident (monitor_id, cause) VALUES (?, ?)",
+      arg(int(monitorId)), arg(cause.get))
+  else:
+    discard db.exec("INSERT INTO incident (monitor_id, cause) VALUES (?, ?)",
+      arg(int(monitorId)), argNull())
+
+proc resolveIncident*(db: Db, incidentId: int64) =
+  discard db.exec("UPDATE incident SET resolved_at = now() WHERE id = ?",
+    arg(int(incidentId)))
+
+proc lastHeartbeatSeconds*(db: Db, monitorId: int64): Option[int] =
+  ## Usia heartbeat terakhir (detik); `none` bila belum pernah ada.
+  let row = db.queryOne(
+    "SELECT extract(epoch FROM (now() - last_seen_at))::int AS usia " &
+    "FROM push_heartbeat WHERE monitor_id = ? LIMIT 1", arg(int(monitorId)))
+  if row.isNone or row.get.isNull("usia"):
+    return none(int)
+  some(row.get.intv("usia"))
+
+proc purgeOldChecks*(db: Db, days: int): int =
+  ## Retensi riwayat cek; mengembalikan jumlah baris yang dihapus.
+  db.exec(
+    "DELETE FROM check_result WHERE checked_at < now() - (? || ' days')::interval",
+    arg(days))

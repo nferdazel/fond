@@ -37,6 +37,11 @@ type
       ## FOND_MONITOR_STALE_SECONDS, default 300: ambang watchdog scheduler monitor
     monitorRetentionDays*: int
       ## FOND_MONITOR_RETENTION_DAYS, default 14: retensi riwayat check_result
+    watchdogUrl*: string    ## FOND_WATCHDOG_URL; kosong -> watchdog no-op
+    schedulerEnabled*: bool
+      ## FOND_SCHEDULER_ENABLED (fallback QUARKUS_SCHEDULER_ENABLED), default
+      ## true. Dimatikan saat capture/verifikasi golden supaya riwayat cek tidak
+      ## mengubah respons `/api/monitors*` — sama seperti capture Java.
 
 const
   passwordSentinel* = "__set_me__"
@@ -96,6 +101,11 @@ proc loadConfig*(): Config =
   result.telegramChatId = getEnv("FOND_TELEGRAM_CHAT_ID", "")
   result.monitorStaleSeconds = envInt("FOND_MONITOR_STALE_SECONDS", 300)
   result.monitorRetentionDays = envInt("FOND_MONITOR_RETENTION_DAYS", 14)
+  result.watchdogUrl = getEnv("FOND_WATCHDOG_URL", "")
+  # Nama env Java dihormati juga: saat cutover, unit quadlet yang sudah ada
+  # (memakai QUARKUS_SCHEDULER_ENABLED) tidak perlu diubah.
+  result.schedulerEnabled = envBool("FOND_SCHEDULER_ENABLED",
+    envBool("QUARKUS_SCHEDULER_ENABLED", true))
 
   if profile == "prod" and
       (result.dbPassword.len == 0 or result.dbPassword == passwordSentinel):

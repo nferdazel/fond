@@ -16,6 +16,7 @@ import db
 import http
 import log
 import migrate
+import monitor/scheduler
 import routes/[auth, clients, health, heartbeat, invoices, monitors, payments,
   ping, projects, server, summary]
 import server/stream
@@ -43,6 +44,10 @@ proc main() =
       $res.skipped.len & " dilewati")
   else:
     log.info("migrasi dilewati (FOND_MIGRATIONS_DIR kosong)")
+
+  # Pengecek health berkala (parity @Scheduled Java); dimatikan oleh
+  # FOND_SCHEDULER_ENABLED=false saat verifikasi golden.
+  startMonitorScheduler(conn, cfg)
 
   # Publisher SSE: satu loop, dihitung sekali per interval (parity Java).
   startStreamer(cfg)
