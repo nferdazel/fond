@@ -29,7 +29,7 @@ proc main() =
   auth.registerRoutes(conn, cfg)
   clients.registerRoutes(conn)
   projects.registerRoutes(conn)
-  invoices.registerRoutes(conn)
+  invoices.registerRoutes(conn, cfg)
   payments.registerRoutes(conn)
   server.registerRoutes(conn, cfg)
   summary.registerRoutes(conn)

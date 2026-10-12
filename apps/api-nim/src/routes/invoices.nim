@@ -12,6 +12,7 @@ import std/[asyncdispatch, httpcore, json, strutils, tables]
 
 import ../billing/[errors, types]
 import ../billing/invoice_service as svc
+import ../config
 import ../db
 import ../http
 
@@ -22,7 +23,7 @@ proc intParam(ctx: Ctx): int =
   except KeyError, ValueError:
     raiseApi(Http404, "invoice tidak ditemukan")
 
-proc registerRoutes*(db: Db) =
+proc registerRoutes*(db: Db, cfg: Config) =
   get("/api/invoices", proc (ctx: Ctx) {.async, gcsafe.} =
     apiTry(ctx):
       var arr = newJArray()
