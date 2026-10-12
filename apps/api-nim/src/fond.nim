@@ -17,7 +17,7 @@ import http
 import log
 import migrate
 import routes/[auth, clients, health, heartbeat, invoices, monitors, payments,
-  ping, projects, server]
+  ping, projects, server, summary]
 import server/stream
 
 proc main() =
@@ -32,6 +32,7 @@ proc main() =
   invoices.registerRoutes(conn)
   payments.registerRoutes(conn)
   server.registerRoutes(conn, cfg)
+  summary.registerRoutes(conn)
   monitors.registerRoutes(conn, cfg)
   heartbeat.registerRoutes(conn)
   registerAuthFilter(conn)
