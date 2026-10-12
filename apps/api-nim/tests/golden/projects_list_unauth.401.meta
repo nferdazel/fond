@@ -1,0 +1,8 @@
+name=projects_list_unauth
+method=GET
+path=/api/projects
+auth=none
+body=
+status=401
+content_type=application/json
+set_cookie=

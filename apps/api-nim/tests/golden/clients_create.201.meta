@@ -1,0 +1,8 @@
+name=clients_create
+method=POST
+path=/api/clients
+auth=session
+body={"name":"Harness Throwaway","email":"throwaway@example.test","phone":"+62000","address":"Jl. Uji 1","taxId":"NPWP-X","defaultCurrency":"IDR","notes":"dibuat harness"}
+status=201
+content_type=application/json;charset=UTF-8
+set_cookie=

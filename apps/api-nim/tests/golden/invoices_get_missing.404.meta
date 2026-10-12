@@ -1,0 +1,8 @@
+name=invoices_get_missing
+method=GET
+path=/api/invoices/999999
+auth=session
+body=
+status=404
+content_type=application/json
+set_cookie=

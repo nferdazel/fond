@@ -1,0 +1,8 @@
+name=payments_delete
+method=DELETE
+path=/api/payments/3
+auth=session
+body=
+status=204
+content_type=
+set_cookie=

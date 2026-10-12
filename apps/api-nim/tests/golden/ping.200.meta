@@ -1,0 +1,8 @@
+name=ping
+method=GET
+path=/api/ping
+auth=none
+body=
+status=200
+content_type=application/json;charset=UTF-8
+set_cookie=

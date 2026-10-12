@@ -1,0 +1,8 @@
+name=auth_me
+method=GET
+path=/api/auth/me
+auth=session
+body=
+status=200
+content_type=application/json;charset=UTF-8
+set_cookie=

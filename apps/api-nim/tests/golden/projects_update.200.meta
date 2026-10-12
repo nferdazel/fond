@@ -1,0 +1,8 @@
+name=projects_update
+method=PUT
+path=/api/projects/3
+auth=session
+body={"clientId":1,"name":"Harness Project Throwaway (ubah)","status":"paused","price":999.00,"hours":4.25,"currency":"USD","startedAt":"2026-10-04","endedAt":null}
+status=200
+content_type=application/json;charset=UTF-8
+set_cookie=

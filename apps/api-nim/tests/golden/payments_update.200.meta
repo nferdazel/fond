@@ -1,0 +1,8 @@
+name=payments_update
+method=PUT
+path=/api/payments/3
+auth=session
+body={"invoiceId":1,"paidAt":"2026-10-07","amount":50.00,"currency":"IDR","exchangeRate":1,"method":"cash","note":"harness ubah"}
+status=200
+content_type=application/json;charset=UTF-8
+set_cookie=

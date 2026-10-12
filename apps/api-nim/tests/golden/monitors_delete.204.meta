@@ -1,0 +1,8 @@
+name=monitors_delete
+method=DELETE
+path=/api/monitors/13
+auth=session
+body=
+status=204
+content_type=
+set_cookie=

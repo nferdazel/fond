@@ -1,0 +1,8 @@
+name=clients_update
+method=PUT
+path=/api/clients/3
+auth=session
+body={"name":"Harness Throwaway (ubah)","email":"throwaway2@example.test","phone":"+62001","address":"Jl. Uji 2","taxId":"NPWP-Y","defaultCurrency":"USD","notes":"diubah harness"}
+status=200
+content_type=application/json;charset=UTF-8
+set_cookie=

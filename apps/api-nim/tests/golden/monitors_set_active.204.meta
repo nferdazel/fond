@@ -1,0 +1,8 @@
+name=monitors_set_active
+method=PUT
+path=/api/monitors/13/active
+auth=session
+body={"active":false}
+status=204
+content_type=
+set_cookie=

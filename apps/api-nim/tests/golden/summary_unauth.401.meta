@@ -1,0 +1,8 @@
+name=summary_unauth
+method=GET
+path=/api/summary
+auth=none
+body=
+status=401
+content_type=application/json
+set_cookie=

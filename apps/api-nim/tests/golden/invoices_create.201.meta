@@ -1,0 +1,8 @@
+name=invoices_create
+method=POST
+path=/api/invoices
+auth=session
+body={"clientId":1,"projectId":1,"currency":"IDR","exchangeRate":1,"issuedAt":"2026-10-03","dueDays":10,"taxRate":0.05,"notes":"harness","items":[{"description":"Extra","quantity":1,"unitPrice":100.00}]}
+status=201
+content_type=application/json;charset=UTF-8
+set_cookie=

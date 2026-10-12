@@ -1,0 +1,8 @@
+name=payments_create
+method=POST
+path=/api/payments
+auth=session
+body={"invoiceId":1,"paidAt":"2026-10-06","amount":100.00,"currency":"IDR","exchangeRate":1,"method":"transfer","note":"harness"}
+status=201
+content_type=application/json;charset=UTF-8
+set_cookie=

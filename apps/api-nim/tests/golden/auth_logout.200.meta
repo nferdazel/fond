@@ -1,0 +1,8 @@
+name=auth_logout
+method=POST
+path=/api/auth/logout
+auth=session
+body=
+status=200
+content_type=application/json;charset=UTF-8
+set_cookie=fond_session=<token>;Version=1;Path=/;Max-Age=0;HttpOnly;SameSite=Strict

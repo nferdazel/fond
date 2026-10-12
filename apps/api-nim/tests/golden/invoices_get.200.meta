@@ -1,0 +1,8 @@
+name=invoices_get
+method=GET
+path=/api/invoices/1
+auth=session
+body=
+status=200
+content_type=application/json;charset=UTF-8
+set_cookie=

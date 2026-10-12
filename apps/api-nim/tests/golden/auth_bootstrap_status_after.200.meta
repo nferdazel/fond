@@ -1,0 +1,8 @@
+name=auth_bootstrap_status_after
+method=GET
+path=/api/auth/bootstrap
+auth=none
+body=
+status=200
+content_type=application/json;charset=UTF-8
+set_cookie=

@@ -1,0 +1,8 @@
+name=payments_list_unauth
+method=GET
+path=/api/payments
+auth=none
+body=
+status=401
+content_type=application/json
+set_cookie=

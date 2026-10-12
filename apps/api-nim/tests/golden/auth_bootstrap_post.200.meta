@@ -1,0 +1,8 @@
+name=auth_bootstrap_post
+method=POST
+path=/api/auth/bootstrap
+auth=none
+body={"username":"harness","displayName":"Harness Owner","email":"harness@example.test","password":"harness-secret"}
+status=200
+content_type=application/json;charset=UTF-8
+set_cookie=

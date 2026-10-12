@@ -1,0 +1,8 @@
+name=auth_login_bad
+method=POST
+path=/api/auth/login
+auth=none
+body={"username":"harness","password":"wrong-password"}
+status=401
+content_type=application/json;charset=UTF-8
+set_cookie=

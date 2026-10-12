@@ -1,0 +1,8 @@
+name=monitors_statuses
+method=GET
+path=/api/monitors
+auth=session
+body=
+status=200
+content_type=application/json;charset=UTF-8
+set_cookie=

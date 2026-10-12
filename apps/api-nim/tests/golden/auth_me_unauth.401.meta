@@ -1,0 +1,8 @@
+name=auth_me_unauth
+method=GET
+path=/api/auth/me
+auth=none
+body=
+status=401
+content_type=
+set_cookie=

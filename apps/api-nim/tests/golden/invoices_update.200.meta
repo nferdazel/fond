@@ -1,0 +1,8 @@
+name=invoices_update
+method=PUT
+path=/api/invoices/3
+auth=session
+body={"clientId":1,"projectId":1,"currency":"IDR","exchangeRate":1,"issuedAt":"2026-10-03","dueDays":20,"taxRate":0.11,"notes":"harness ubah","items":[{"description":"Extra 2","quantity":2,"unitPrice":150.00}]}
+status=200
+content_type=application/json;charset=UTF-8
+set_cookie=

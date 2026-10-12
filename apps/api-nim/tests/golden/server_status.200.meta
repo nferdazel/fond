@@ -1,0 +1,8 @@
+name=server_status
+method=GET
+path=/api/server/status
+auth=session
+body=
+status=200
+content_type=application/json;charset=UTF-8
+set_cookie=

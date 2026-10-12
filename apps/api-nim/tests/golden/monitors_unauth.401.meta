@@ -1,0 +1,8 @@
+name=monitors_unauth
+method=GET
+path=/api/monitors
+auth=none
+body=
+status=401
+content_type=application/json
+set_cookie=

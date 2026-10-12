@@ -1,0 +1,8 @@
+name=monitor_heartbeat
+method=POST
+path=/api/monitor-heartbeat/a45f9ba73f864183b491fa6e3f392ecc
+auth=none
+body=
+status=200
+content_type=application/json;charset=UTF-8
+set_cookie=

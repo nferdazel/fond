@@ -1,0 +1,8 @@
+name=monitors_create
+method=POST
+path=/api/monitors
+auth=session
+body={"name":"Harness Probe Throwaway","url":"https://example.test/health","kind":"http","intervalSec":300}
+status=201
+content_type=application/json;charset=UTF-8
+set_cookie=

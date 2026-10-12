@@ -1,0 +1,8 @@
+name=clients_list_unauth
+method=GET
+path=/api/clients
+auth=none
+body=
+status=401
+content_type=application/json
+set_cookie=

@@ -1,0 +1,8 @@
+name=auth_me_after_logout
+method=GET
+path=/api/auth/me
+auth=session
+body=
+status=401
+content_type=
+set_cookie=

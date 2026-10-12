@@ -1,0 +1,8 @@
+name=projects_create
+method=POST
+path=/api/projects
+auth=session
+body={"clientId":1,"name":"Harness Project Throwaway","status":"active","price":1234.56,"hours":10.5,"currency":"IDR","startedAt":"2026-10-03","endedAt":"2026-11-03"}
+status=201
+content_type=application/json;charset=UTF-8
+set_cookie=

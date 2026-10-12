@@ -1,0 +1,8 @@
+name=projects_list_filtered
+method=GET
+path=/api/projects?clientId=1
+auth=session
+body=
+status=200
+content_type=application/json;charset=UTF-8
+set_cookie=

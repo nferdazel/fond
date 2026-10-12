@@ -1,0 +1,8 @@
+name=invoices_patch_status
+method=PATCH
+path=/api/invoices/3/status
+auth=session
+body={"status":"sent"}
+status=200
+content_type=application/json;charset=UTF-8
+set_cookie=

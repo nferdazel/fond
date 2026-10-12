@@ -1,0 +1,5 @@
+# runtime harness (jangan di-commit)
+.capture-cookies.txt
+.capture-state.env
+.seed-cookies.txt
+state.env

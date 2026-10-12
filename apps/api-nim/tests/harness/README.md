@@ -1,0 +1,185 @@
+# Harness golden capture + diff
+
+Harness ini adalah **lapisan verifikasi L2** (lihat `NIM_PLAN.local.md` §4): ambil
+respons app Java untuk semua endpoint, simpan sebagai *golden*, lalu bandingkan
+dengan respons binary Nim. Tujuannya: porting punya acceptance test otomatis —
+bukan "kelihatannya benar".
+
+```
+tests/harness/   skrip
+tests/golden/    hasil capture (satu .json + satu .meta per endpoint/status)
+```
+
+## Isi
+
+| Berkas | Fungsi |
+|---|---|
+| `capture.sh` | Ambil respons app → `tests/golden/<nama>.<status>.json` + `.meta` + `order.txt` |
+| `diff.sh` | Bandingkan golden vs app yang sedang jalan (atau vs direktori lain) |
+| `seed.sh` | Ciptakan data uji lewat API (klien/project/invoice/payment/monitor) |
+| `lib.sh` | Helper bersama + urutan request (`run_sequence`) + perbandingan |
+| `normalize.jq` / `normalize.py` | Normalisasi body sebelum dibandingkan (jq, fallback python3) |
+
+Format nama: `<nama>.<status>.json` (mis. `clients_get.200.json`). `<nama>` tanpa
+titik; status HTTP jadi bagian nama agar beda status terdeteksi.
+
+`.meta` memuat definisi request **dan** respons:
+
+```
+name=clients_get
+method=GET
+path=/api/clients/1
+auth=session            # session | save | none
+body=
+status=200
+content_type=application/json;charset=UTF-8
+set_cookie=             # nilai token diganti <token>
+```
+
+Perbandingan memakai baris respons (`status`, `content_type`, `set_cookie`);
+baris request hanya informasi (diff menjalankan ulang `run_sequence` sendiri).
+
+## Prasyarat
+
+- `curl`, `jq` (fallback `python3` kalau `jq` tidak ada).
+- App Java jalan di port alt dengan **DB uji `fond_nim`** — **JANGAN** DB produksi
+  (`fond`) dan **JANGAN** kredensial produksi. Lihat "Menjalankan app Java" di bawah.
+- DB target **KOSONG/fresh**: `capture.sh`/`diff.sh` mem-bootstrap owner pertama
+  dan seed sendiri. Urutan seed menghasilkan id deterministik (1,2,...).
+
+## Menjalankan app Java (di VPS, container terpisah)
+
+Contoh perintah (sudah dipakai untuk capture ini). Ganti `<DB_PASSWORD>` dengan
+nilai `DB_PASSWORD` dari `/srv/qouver/apps/fond/env/fond-api.env` — **jangan**
+salin token Telegram (biar notifier no-op).
+
+```sh
+# DB uji: buat dari nol
+podman exec qouver-postgres psql -U qouver -c "DROP DATABASE IF EXISTS fond_nim;"
+podman exec qouver-postgres psql -U qouver -c "CREATE DATABASE fond_nim OWNER fond_app;"
+
+cat > /tmp/harness.env <<EOF
+DB_HOST=qouver-postgres
+DB_PORT=5432
+DB_USER=fond_app
+DB_PASSWORD=<DB_PASSWORD>
+DB_NAME=fond_nim
+QUARKUS_PROFILE=prod
+FOND_AUTH_COOKIE_SECURE=false
+QUARKUS_SCHEDULER_ENABLED=false
+EOF
+
+podman rm -f fond-api-harness 2>/dev/null || true
+podman run -d --name fond-api-harness --network qouver \
+  -p 127.0.0.1:8499:8099 --env-file /tmp/harness.env localhost/fond-api:local
+```
+
+Dua env override itu **wajib**, keduanya diverifikasi:
+
+- `FOND_AUTH_COOKIE_SECURE=false` — profil `prod` menyetel `fond.auth.cookie.secure=true`;
+  lewat http curl tidak akan mengirim cookie `Secure` balik. Dengan override,
+  `Set-Cookie` jadi `fond_session=<token>;Version=1;Path=/;Max-Age=1209600;HttpOnly;SameSite=Strict`
+  (**tanpa** `Secure`) — `capture.sh` memperingatkan bila atribut `Secure` ada.
+- `QUARKUS_SCHEDULER_ENABLED=false` — mematikan scheduler monitor (log:
+  `Simple scheduler is disabled by config property`). Tanpa ini, scheduler
+  mengecek 11 monitor tiap 60 dtk dan mengubah `check_result`/`incident`, sehingga
+  `GET /api/monitors` dan `/incidents` tidak stabil. Kontrak REST monitor tetap
+  ter-capture.
+
+Kalau app jalan di VPS dan skrip dijalankan lokal, buka tunnel:
+
+```sh
+ssh -N -L 8499:127.0.0.1:8499 sachiel@43.133.148.191
+```
+
+## Capture
+
+```sh
+# default base-url http://127.0.0.1:8499, out-dir tests/golden
+tests/harness/capture.sh
+# eksplisit
+tests/harness/capture.sh http://127.0.0.1:8499 /path/ke/golden
+```
+
+`capture.sh` menghapus isi out-dir dulu, lalu menjalankan `run_sequence`:
+bootstrap owner, login, seed, semua endpoint terjaga, mutasi, heartbeat, logout.
+
+## Diff (untuk Nim)
+
+```sh
+# live: replay ke base-url, syarat DB target fresh (skrip bootstrap + seed sendiri)
+tests/harness/diff.sh http://127.0.0.1:8499
+
+# offline: bandingkan golden vs direktori capture lain
+tests/harness/diff.sh --actual-dir /tmp/actual --golden tests/golden
+```
+
+Exit: `0` semua sama · `1` ada beda (beda dicetak) · `2` error setup.
+
+## Seed berdiri sendiri
+
+```sh
+# login sendiri (butuh owner sudah di-bootstrap), tulis state ke state.env
+tests/harness/seed.sh http://127.0.0.1:8499 state.env
+```
+
+Kredensial akun uji bisa di-override env: `HARNESS_USER`, `HARNESS_PASSWORD`
+(default `harness` / `harness-secret`).
+
+## Normalisasi (field volatile)
+
+Body dinormalisasi sebelum dibandingkan (`normalize.jq`): kunci objek diurutkan
+(`jq -S`), array dibiarkan (urutan list bagian kontrak), dan field yang memang
+berubah antar-jalan diganti placeholder:
+
+| Field | Placeholder | Alasan |
+|---|---|---|
+| `id`, `clientId`, `projectId`, `invoiceId`, `monitorId`, `sortOrder` | `<id>` | ditentukan urutan seed/DB |
+| `createdAt`, `updatedAt`, `checkedAt`, `at`, `lastSeenAt` | `<ts>` | `now()` |
+| `load1/5/15`, `memTotalKb`, `memAvailableKb`, `diskTotalBytes`, `diskFreeBytes`, `latencyMs`, `millis`, `uptime24h` | `<num>` | metrik host/durasi |
+| `statusCode` | `<code>` | hasil probe jaringan |
+| `up`, `overdue` | `<bool>` | probe jaringan / turunan waktu |
+| `pushToken` + nilai cookie | `<token>` | nilai acak |
+| di dalam objek ServiceHealth (`punya "millis"`): `status`, `millis`, `up` | `<num>`/`<bool>` | probe jaringan |
+
+`overdue` dinormalisasi karena bergantung tanggal sekarang (golden lama bisa
+"basi"); parity `overdue` diuji terpisah lewat vektor math (N16), bukan golden.
+
+## Yang sengaja TIDAK dicakup
+
+- **`GET /api/invoices/{id}/pdf`** — respons **biner** PDF. Diff byte-per-byte PDF
+  tidak bermakna (metadata/objek PDF bisa beda antar implementasi) dan
+  mengubahnya jadi JSON juga tak sah. PDF diuji terpisah (N18): validitas + isi +
+  jumlah halaman.
+- **`GET /api/server/stream` (SSE)** — `text/event-stream` tak pernah selesai;
+  `curl` akan menggantung sampai timeout. Diuji terpisah (N21): stream hidup > 60 dtk,
+  >1 klien menerima data sama.
+- **`/q/health/*`, `/q/openapi`** — bukan bagian 37 endpoint kontrak REST
+  (ditangani N03/health gate).
+
+Endpoint lain: **37 endpoint**, semua ter-capture kecuali 2 di atas → **35 endpoint
+dalam 54 berkas golden** (tiap endpoint bisa punya beberapa status: 200/201/204/400/401/404/409).
+
+## Determinisme
+
+Golden hanya stabil bila dijalankan dari **DB fresh** dengan urutan yang sama:
+
+- id klien=1,2 · project=1,2 · invoice=1,2 · payment=1,2 · monitor push=12 (monitor 1..11 dari migrasi V6/V7).
+- Nomor invoice: `INV-<tahun>-<seq>` dengan seq = `MAX(...)+1` (deterministik).
+- Waktu: `createdAt`/`checkedAt` volatile → dinormalisasi.
+
+## Bukti harness bisa gagal
+
+1. **Live, app identik** (`diff.sh http://127.0.0.1:8499`, DB di-reset fresh dulu):
+   `dibandingkan: 54 entri golden, 0 beda` → exit `0`.
+2. **Sengaja dirusak** (`diff.sh --actual-dir <salinan golden diubah>`):
+   mengubah `clients_get` (nama), `content_type` di meta, dan `total` invoice →
+   `3 beda` → exit `1`, bedanya tampil via `diff -u`. (Status yang diubah, mis.
+   rename `*.200.*` → `*.500.*`, dilaporkan `status beda`.)
+
+## Catatan operasional
+
+- **Jangan** jalankan terhadap DB/kredensial produksi.
+- Bersihkan container setelah selesai: `podman rm -f fond-api-harness`;
+  DB `fond_nim` **sengaja dibiarkan** untuk pemakaian berikutnya.
+- Hapus `/tmp/harness.env` (memuat DB_PASSWORD) setelah selesai.

@@ -1,0 +1,8 @@
+name=projects_get_missing
+method=GET
+path=/api/projects/999999
+auth=session
+body=
+status=404
+content_type=application/json
+set_cookie=

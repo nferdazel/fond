@@ -1,0 +1,8 @@
+name=monitor_heartbeat_bad
+method=POST
+path=/api/monitor-heartbeat/token-tidak-dikenal-xyz
+auth=none
+body=
+status=404
+content_type=application/json
+set_cookie=

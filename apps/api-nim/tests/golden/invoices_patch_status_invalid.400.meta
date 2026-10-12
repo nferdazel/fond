@@ -1,0 +1,8 @@
+name=invoices_patch_status_invalid
+method=PATCH
+path=/api/invoices/3/status
+auth=session
+body={"status":"bogus"}
+status=400
+content_type=application/json
+set_cookie=
