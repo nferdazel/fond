@@ -12,8 +12,6 @@ Hanya **item terbuka**. Pekerjaan selesai tidak dicatat di sini (lihat riwayat g
 - [ ] **A1 — jOOQ codegen** (ditunda). Keputusan saat ini: jOOQ sebagai *runner*
   SQL, tanpa type-safety; lihat `AGENTS.md` §1. Bila dikerjakan, pakai pendekatan
   teruji (mis. generate dari DB di CI), bukan coba-coba.
-- [ ] **A2 — Rotasi sesi kedaluwarsa.** `deleteExpiredSessions` ada tapi belum
-  dijadwalkan. Tambah `@Scheduled` harian.
 - [ ] **A12 — Composable `createCrudStore`.** Pertimbangkan hanya bila pola CRUD
   terbukti berulang ≥3 modul (lihat `AGENTS.md` §6).
 
@@ -24,8 +22,11 @@ Hanya **item terbuka**. Pekerjaan selesai tidak dicatat di sini (lihat riwayat g
   (`idx_check_result_monitor_time (monitor_id, checked_at DESC)`). Purge hanya
   menulis log kalau ada baris terhapus, jadi "log kosong" belum berarti gagal
   (data fond baru mulai 2026-10-06, belum ada yang >14 hari).
-- **`user_session` belum dibersihkan** (item A2). Praktis aman sekarang karena
-  single-owner (1 sesi, 0 kedaluwarsa), tapi tetap utang hygiene.
+- **Retensi `user_session`**: `SessionScheduler.purge()` jalan tiap hari **03:15**
+  (`cron = "0 15 3 * * ?"`), hapus baris `expires_at < now()`. Sama seperti purge
+  `check_result`, log selalu ditulis (termasuk saat 0 baris) supaya "log kosong"
+  tidak ambigu. (`AuthRepository.deleteExpiredSessions`, sengaja tidak menambah
+  config baru.)
 - **`incident` tanpa retensi** (hanya tumbuh saat ada insiden; 2 baris sekarang).
 - Scheduler cek mandiri (fond), notifikasi Telegram aktif, watchdog internal
   (`MonitorScheduler.selfCheck`) dan watchdog luar (`Watchdog`, no-op bila

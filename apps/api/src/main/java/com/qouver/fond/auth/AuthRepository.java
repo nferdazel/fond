@@ -108,6 +108,12 @@ public class AuthRepository {
                 .execute();
     }
 
+    /** Hapus semua sesi yang sudah kedaluwarsa; kembalikan jumlah baris terhapus. */
+    public int deleteExpiredSessions() {
+        return dsl.resultQuery("DELETE FROM user_session WHERE expires_at < now()")
+                .execute();
+    }
+
     // ── helpers ──
 
     private static AuthUser toAuthUser(org.jooq.Record r) {
