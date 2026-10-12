@@ -9,6 +9,12 @@ requires "nim >= 2.2.0"
 requires "db_connector"
 
 task test, "jalankan semua test (tests/t*.nim)":
+  # `listFiles` mengembalikan path lengkap (mis. "tests/t02_router.nim"), tapi
+  # kita jaga-jaga kalau returnnya relatif. `extractFilename` tidak tersedia di
+  # lingkungan nimscript, jadi pencocokan dilakukan lewat prefix.
   for f in listFiles("tests"):
-    if f.len > 0 and f.startsWith("t") and f.endsWith(".nim"):
-      exec "nim c -r --hints:off tests/" & f
+    var path = f
+    if not path.startsWith("tests/"):
+      path = "tests/" & path
+    if path.startsWith("tests/t") and path.endsWith(".nim"):
+      exec "nim c -r --hints:off " & path
