@@ -48,6 +48,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # ratchet Spotless membandingkan dengan origin/main
 
       - name: Setup JDK 21
         uses: actions/setup-java@v4
@@ -57,11 +59,12 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: "8.10"
+
+      - name: Format (spotless)
+        run: ./gradlew spotlessCheck --no-daemon
 
       - name: Test
-        run: gradle test --no-daemon
+        run: ./gradlew test --no-daemon
 
   web:
     name: Web (check + build)
@@ -71,22 +74,39 @@ jobs:
         working-directory: apps/web
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # ratchet Prettier membandingkan dengan origin/main
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      # Catatan: `npm ci` membutuhkan package-lock.json yang belum di-commit.
-      # Sampai lockfile ada, pakai `npm install`.
+      # Lockfile di-commit; pakai npm ci agar build deterministik.
       - name: Install
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Check (svelte-check)
         run: npm run check
+
+      - name: Format (prettier)
+        run: npm run format:check
 
       - name: Test (vitest)
         run: npm test
 
       - name: Build
         run: npm run build
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # gitleaks memindai seluruh riwayat git
+      # CLI (bukan action) agar tanpa lisensi; versi dipin.
+      - name: gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" \
+            ghcr.io/gitleaks/gitleaks:v8.18.0 detect --source=/repo --redact -v

@@ -15,11 +15,29 @@ APP_DIR="/srv/qouver/apps/fond"
 mkdir -p "$APP_DIR/logs"
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG"; }
 
+# Tunggu fond-api sehat; bila tidak, hentikan deploy (exit 1) — jangan "sukses" palsu.
+wait_healthy() {
+  local healthy=0
+  for i in $(seq 1 15); do
+    if curl -fsS http://127.0.0.1:8099/q/health/live >/dev/null 2>&1; then
+      healthy=1
+      break
+    fi
+    sleep 2
+  done
+  if [ "$healthy" -eq 1 ]; then
+    log "==> fond-api healthy"
+  else
+    log "==> ERROR: fond-api tidak sehat setelah restart; deploy dihentikan"
+    exit 1
+  fi
+}
+
 log "Deploy trigger received for: $REPO ref=$REF"
 
-# Fail-closed: hanya deploy untuk push ke branch main
-if [ -n "$REF" ] && [ "$REF" != "refs/heads/main" ]; then
-  log "==> skip: ref=$REF (bukan main)"
+# Fail-closed: hanya deploy untuk push ke branch main. REF kosong/event lain = skip.
+if [ "$REF" != "refs/heads/main" ]; then
+  log "==> skip: ref=${REF:-<kosong>} (bukan main)"
   exit 0
 fi
 
@@ -88,19 +106,7 @@ if echo "$CHANGED_FILES" | grep -q "^apps/api/" || [ "$IS_FIRST" -eq 1 ]; then
   sleep 4
   systemctl --user is-active fond-api 2>&1 | tee -a "$LOG"
 
-  healthy=0
-  for i in $(seq 1 15); do
-    if curl -fsS http://127.0.0.1:8099/q/health/live >/dev/null 2>&1; then
-      healthy=1
-      break
-    fi
-    sleep 2
-  done
-  if [ "$healthy" -eq 1 ]; then
-    log "==> fond-api healthy"
-  else
-    log "==> WARN: fond-api health timeout (cek manual)"
-  fi
+  wait_healthy
 fi
 
 # Bila unit berubah tapi API tidak di-restart di blok atas, terapkan unit baru.
@@ -109,13 +115,14 @@ if [ "$UNIT_CHANGED" -eq 1 ] && ! echo "${CHANGED_FILES:-}" | grep -q "^apps/api
   systemctl --user restart fond-api 2>&1 | tee -a "$LOG"
   sleep 3
   systemctl --user is-active fond-api 2>&1 | tee -a "$LOG"
+  wait_healthy
 fi
 
 # ── 2. Web (statis) ──
 if echo "$CHANGED_FILES" | grep -q "^apps/web/" || [ "$IS_FIRST" -eq 1 ]; then
   log "==> Build web (static)..."
   cd "$MONO_DIR/apps/web"
-  npm install --no-audit --no-fund 2>&1 | tail -5 | tee -a "$LOG"
+  npm ci --no-audit --no-fund 2>&1 | tail -5 | tee -a "$LOG"
   npm run build 2>&1 | tail -10 | tee -a "$LOG"
 
   if [ -d "$MONO_DIR/apps/web/build" ]; then
