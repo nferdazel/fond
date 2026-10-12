@@ -74,10 +74,16 @@ fi
 
 # Self-update: samakan script server dengan versi di repo agar tidak drift.
 # Perubahan deploy-vps.sh berlaku pada deploy BERIKUTNYA.
+#
+# PENTING: ganti lewat rename (`mv`), JANGAN `cp` langsung ke SELF_SCRIPT.
+# `cp -f` ke inode yang sedang dieksekusi membuat bash membaca file terpotong
+# dan deploy berhenti di tengah tanpa error (terjadi 2026-10-12). `mv` memberi
+# inode BARU sehingga proses yang sedang jalan tetap membaca isi lama.
 REPO_SCRIPT="$MONO_DIR/deploy/deploy-vps.sh"
 SELF_SCRIPT="$APP_DIR/scripts/deploy-vps.sh"
 if [ -f "$REPO_SCRIPT" ] && ! cmp -s "$REPO_SCRIPT" "$SELF_SCRIPT"; then
-  cp -f "$REPO_SCRIPT" "$SELF_SCRIPT" && chmod +x "$SELF_SCRIPT" \
+  TMP_SCRIPT="$SELF_SCRIPT.new.$$"
+  cp -f "$REPO_SCRIPT" "$TMP_SCRIPT" && chmod +x "$TMP_SCRIPT" && mv -f "$TMP_SCRIPT" "$SELF_SCRIPT" \
     && log "==> scripts/deploy-vps.sh diperbarui dari repo (berlaku deploy berikutnya)"
 fi
 
