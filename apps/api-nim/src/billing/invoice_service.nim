@@ -1,0 +1,163 @@
+## Logika bisnis invoice — porting `InvoiceService.java`.
+##
+## Lapisan satu-satunya yang `@Transactional` (padanan komentar Java). Aturan
+## yang sengaja dipertahankan sama:
+##   * nomor `INV-<tahun>-<seq 4 digit>`; seq = MAX tahun itu + 1;
+##   * `void` final: invoice yang dibatalkan tak bisa diubah/dihidupkan (409);
+##   * validasi ukuran kolom NUMERIC dilakukan di sini supaya nilai kelewat besar
+##     jadi 400, bukan 500 dari DB;
+##   * hapus invoice yang masih punya pembayaran → 409 (FK), jangan hapus data
+##     finansial diam-diam.
+
+import std/[options, strutils, httpcore]
+
+import ../db
+import ../money
+import errors
+import types
+import invoice_repo
+
+const
+  validStatus = ["draft", "sent", "paid", "void"]
+
+proc zeroPad(n, width: int): string =
+  result = $n
+  while result.len < width:
+    result = "0" & result
+
+proc requireClient(db: Db, clientId: int) =
+  if db.queryOne("SELECT 1 AS x FROM client WHERE id = ?", arg(clientId)).isNone:
+    raiseApi(Http400, "klien tidak ditemukan")
+
+proc requireProject(db: Db, projectId: Option[int]) =
+  if projectId.isSome and
+      db.queryOne("SELECT 1 AS x FROM project WHERE id = ?",
+        arg(projectId.get)).isNone:
+    raiseApi(Http400, "project tidak ditemukan")
+
+proc fitsNumeric(value: Money, precision, scale: int): bool =
+  ## Padanan `InvoiceService.fitsNumeric`: bulatkan ke `scale` dulu (seperti
+  ## Postgres), lalu digit integer tidak boleh melebihi `precision - scale`.
+  let rounded = value.setScale(scale, rmHalfUp)
+  rounded.precision - scaleOf(rounded) <= precision - scale
+
+proc validate(inp: InvoiceInput) =
+  if inp.items.len == 0:
+    raiseApi(Http400, "invoice harus punya minimal satu item")
+  if not validIssuedAt(inp.issuedAt):
+    raiseApi(Http400, "issuedAt: must be a valid ISO-8601 date")
+  if inp.dueDays < 0:
+    raiseApi(Http400, "dueDays: must be greater than or equal to 0")
+  if inp.currency.isSome and inp.currency.get.len != 3:
+    raiseApi(Http400, "currency: size must be between 3 and 3")
+  if inp.exchangeRate.isSome and inp.exchangeRate.get.signum <= 0:
+    raiseApi(Http400, "exchangeRate: must be greater than 0")
+  if inp.taxRate.isSome and (inp.taxRate.get.signum < 0 or
+      inp.taxRate.get.cmp(moneyFromInt(1)) > 0):
+    raiseApi(Http400, "tarif pajak tidak wajar")
+  if inp.exchangeRate.isSome and not fitsNumeric(inp.exchangeRate.get, 18, 6):
+    raiseApi(Http400, "kurs terlalu besar")
+  for it in inp.items:
+    if it.quantity.signum <= 0:
+      raiseApi(Http400, "kuantitas item harus lebih dari 0")
+    if not fitsNumeric(it.quantity, 12, 2):
+      raiseApi(Http400, "kuantitas item terlalu besar")
+    if not fitsNumeric(it.unitPrice, 14, 2):
+      raiseApi(Http400, "harga satuan item terlalu besar")
+    if not fitsNumeric(lineAmount(it.quantity, it.unitPrice), 14, 2):
+      raiseApi(Http400, "total baris item terlalu besar")
+
+proc insertItems(db: Db, invoiceId: int, items: seq[InvoiceItemInput]) =
+  var order = 0
+  for it in items:
+    let amount = lineAmount(it.quantity, it.unitPrice)
+    createItem(db, invoiceId, it.description, it.quantity, it.unitPrice, amount,
+      order)
+    inc order
+
+proc generateNumber(db: Db, issuedAt: Option[string]): string =
+  let date = dateOrToday(issuedAt)
+  let year = date[0 ..< 4]
+  "INV-" & year & "-" & zeroPad(nextSequence(db, year), 4)
+
+proc list*(db: Db): seq[Invoice] =
+  findAll(db)
+
+proc get*(db: Db, id: int): Invoice =
+  let inv = findById(db, id)
+  if inv.isNone:
+    raiseApi(Http404, "invoice tidak ditemukan")
+  inv.get
+
+proc requireEditable(db: Db, id: int): Invoice =
+  let current = findById(db, id)
+  if current.isNone:
+    raiseApi(Http404, "invoice tidak ditemukan")
+  if current.get.status == "void":
+    raiseApi(Http409, "invoice sudah dibatalkan (void)")
+  current.get
+
+proc create*(db: Db, inp: InvoiceInput): Invoice =
+  if inp.clientId.isNone:
+    raiseApi(Http400, "klien tidak ditemukan")
+  requireClient(db, inp.clientId.get)
+  requireProject(db, inp.projectId)
+  validate(inp)
+  db.withTx:
+    let number = generateNumber(db, inp.issuedAt)
+    let rate = if inp.exchangeRate.isSome: inp.exchangeRate.get
+               else: moneyFromInt(1)
+    let currency = if inp.currency.isSome: inp.currency.get else: "IDR"
+    let taxRate = if inp.taxRate.isSome: inp.taxRate.get else: zero(0)
+    try:
+      let id = createHeader(db, inp.clientId.get, inp.projectId, number,
+        currency, rate, dateOrToday(inp.issuedAt), inp.dueDays, taxRate,
+        inp.notes)
+      insertItems(db, id, inp.items)
+      result = findById(db, id).get
+    except DbError as e:
+      # UNIQUE(number): dua pembuatan bersamaan bisa mengambil nomor yang sama.
+      if e.msg.toLowerAscii.contains("duplicate key") or
+          e.msg.toLowerAscii.contains("unique"):
+        raiseApi(Http409, "nomor invoice bentrok; coba lagi")
+      raise
+
+proc update*(db: Db, id: int, inp: InvoiceInput): Invoice =
+  if inp.clientId.isNone:
+    raiseApi(Http400, "klien tidak ditemukan")
+  requireClient(db, inp.clientId.get)
+  requireProject(db, inp.projectId)
+  validate(inp)
+  discard requireEditable(db, id)
+  db.withTx:
+    let rate = if inp.exchangeRate.isSome: inp.exchangeRate.get
+               else: moneyFromInt(1)
+    let currency = if inp.currency.isSome: inp.currency.get else: "IDR"
+    let taxRate = if inp.taxRate.isSome: inp.taxRate.get else: zero(0)
+    if not updateHeader(db, id, inp.clientId.get, inp.projectId, currency, rate,
+        dateOrToday(inp.issuedAt), inp.dueDays, taxRate, inp.notes):
+      raiseApi(Http404, "invoice tidak ditemukan")
+    deleteItems(db, id)
+    insertItems(db, id, inp.items)
+    result = findById(db, id).get
+
+proc updateStatus*(db: Db, id: int, status: Option[string]): Invoice =
+  let s = if status.isSome: status.get else: ""
+  if s.len == 0 or s notin validStatus:
+    raiseApi(Http400, "status tidak valid")
+  discard requireEditable(db, id)
+  db.withTx:
+    if not invoice_repo.updateStatus(db, id, s):
+      raiseApi(Http404, "invoice tidak ditemukan")
+    result = findById(db, id).get
+
+proc delete*(db: Db, id: int) =
+  db.withTx:
+    try:
+      if not invoice_repo.delete(db, id):
+        raiseApi(Http404, "invoice tidak ditemukan")
+    except DbError as e:
+      # FK: masih ada pembayaran menunjuk invoice ini.
+      if e.msg.toLowerAscii.contains("foreign key"):
+        raiseApi(Http409, "invoice punya pembayaran; hapus pembayarannya dulu")
+      raise

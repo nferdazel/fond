@@ -1,0 +1,288 @@
+## Test N16: repository + service invoice terhadap Postgres lokal.
+##
+## Cara jalan (cwd harus `apps/api-nim`):
+##   nim c -r --hints:off tests/t16_invoices.nim
+##
+## DB dev (NIM_PLAN.local.md §9): host=/tmp port=15433 dbname=fond_billing
+## user=fond_app password=fond_app.
+##
+## Skema direset lalu dibangun dari 11 migrasi **asli** repo Java, jadi SQL
+## diuji terhadap skema sebenarnya. Vektor hitung diambil dari
+## `InvoiceMathTest.java`, ditambah hal yang belum dicakup `t14_money.nim`:
+## nomor invoice, status/void, agregasi tersimpan, dan serialisasi JSON.
+
+import std/[httpcore, json, options, os, strutils, unittest]
+
+import ../src/billing/[errors, invoice_service, types]
+import ../src/config
+import ../src/db as dbmod
+import ../src/migrate
+import ../src/money
+
+proc testCfg(): Config =
+  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
+    dbName: "fond_billing", dbUser: "fond_app", dbPassword: "fond_app",
+    cookieSecure: false)
+
+proc findMigrationsDir(): string =
+  var d = getCurrentDir()
+  for _ in 0 ..< 8:
+    let cand = d / "apps" / "api" / "src" / "main" / "resources" / "db" / "migration"
+    if dirExists(cand):
+      return cand
+    let parent = parentDir(d)
+    if parent == d:
+      break
+    d = parent
+  raise newException(ValueError,
+    "direktori migrasi tidak ditemukan dari " & getCurrentDir())
+
+let db = openDb(testCfg())
+
+proc resetSchema() =
+  discard db.execRaw("DROP SCHEMA IF EXISTS public CASCADE")
+  discard db.execRaw("CREATE SCHEMA public")
+  let res = runMigrations(db, findMigrationsDir())
+  doAssert res.applied.len == 11, "migrasi tidak lengkap: " & $res.applied.len
+
+proc seedClient(name = "PT Uji"): int =
+  db.queryOne("INSERT INTO client (name, default_currency) VALUES (?, 'IDR') " &
+    "RETURNING id", arg(name)).get.intv("id")
+
+proc seedProject(clientId: int, name = "Proyek Uji"): int =
+  db.queryOne("INSERT INTO project (client_id, name) VALUES (?, ?) RETURNING id",
+    arg(clientId), arg(name)).get.intv("id")
+
+proc item(desc, qty, price: string): InvoiceItemInput =
+  InvoiceItemInput(description: desc, quantity: parseMoney(qty),
+    unitPrice: parseMoney(price))
+
+proc baseInput(clientId, projectId: int): InvoiceInput =
+  InvoiceInput(clientId: some(clientId), projectId: some(projectId),
+    currency: some("IDR"), exchangeRate: some(parseMoney("1")),
+    issuedAt: some("2026-10-03"), dueDays: 10, taxRate: some(parseMoney("0.05")),
+    notes: some("harness"), items: @[])
+
+proc expectApi(status: HttpCode, msg: string, body: proc ()) =
+  var caught = false
+  try:
+    body()
+  except ApiError as e:
+    caught = true
+    check e.status == status
+    check e.msg == msg
+  check caught
+
+suite "nomor invoice":
+  test "urut per tahun, format INV-<tahun>-<seq 4 digit>":
+    resetSchema()
+    let cid = seedClient()
+    let pid = seedProject(cid)
+    var inp = baseInput(cid, pid)
+    inp.items = @[item("A", "1", "100")]
+    check create(db, inp).number == "INV-2026-0001"
+    check create(db, inp).number == "INV-2026-0002"
+    inp.issuedAt = some("2025-12-31")
+    check create(db, inp).number == "INV-2025-0001"
+    # tahun 2026 lanjut dari MAX, bukan dari 0 lagi
+    check create(db, inp).number == "INV-2025-0002"
+
+suite "hitungan (vektor InvoiceMathTest lewat service + DB)":
+  test "subtotal/tax/total disimpan & dihitung ulang":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    inp.taxRate = some(parseMoney("0.11"))
+    inp.items = @[item("a", "1", "100"), item("b", "2", "50")]
+    let inv = create(db, inp)
+    check $inv.subtotal == "200.00"
+    check $inv.taxAmount == "22.00"
+    check $inv.total == "222.00"
+    # dibaca ulang dari DB: skala kolom NUMERIC dipertahankan
+    let again = get(db, inv.id)
+    check $again.subtotal == "200.00"
+    check $again.exchangeRate == "1.000000"
+    check $again.taxRate == "0.1100"
+
+  test "agregasi garis desimal":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    inp.taxRate = none(Money)
+    inp.items = @[item("a", "1.5", "100000"), item("b", "0.25", "100000"),
+      item("c", "0.1", "33333")]
+    let inv = create(db, inp)
+    check $inv.subtotal == "178333.30"
+    check $inv.taxAmount == "0.00"
+    check $inv.total == "178333.30"
+
+  test "amount baris dibulatkan HALF_UP (3 x 3.335 = 10.01)":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    inp.items = @[item("halus", "3", "3.335")]
+    let inv = create(db, inp)
+    check $inv.items[0].amount == "10.01"
+    check inv.items[0].sortOrder == 0
+
+suite "serialisasi JSON (uang token angka mentah)":
+  test "skala numeric dipertahankan, bukan float":
+    resetSchema()
+    let cid = seedClient()
+    let pid = seedProject(cid)
+    var inp = baseInput(cid, pid)
+    inp.items = @[item("Extra", "1", "100.00")]
+    let inv = create(db, inp)
+    let js = $toJson(inv)
+    check js.contains("\"subtotal\":100.00")
+    check js.contains("\"taxAmount\":5.00")
+    check js.contains("\"total\":105.00")
+    check js.contains("\"exchangeRate\":1.000000")
+    check js.contains("\"taxRate\":0.0500")
+    check js.contains("\"quantity\":1.00")
+
+  test "field null tetap ada (projectName/notes)":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    inp.notes = none(string)
+    inp.items = @[item("x", "1", "1")]
+    let js = $toJson(create(db, inp))
+    check js.contains("\"projectId\":null")
+    check js.contains("\"projectName\":null")
+    check js.contains("\"notes\":null")
+
+suite "status":
+  test "status tersimpan dan divalidasi":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    inp.items = @[item("x", "1", "1000")]
+    let inv = create(db, inp)
+    check updateStatus(db, inv.id, some("sent")).status == "sent"
+    expectApi(Http400, "status tidak valid"):
+      discard updateStatus(db, inv.id, some("bogus"))
+    expectApi(Http400, "status tidak valid"):
+      discard updateStatus(db, inv.id, none(string))
+    expectApi(Http404, "invoice tidak ditemukan"):
+      discard updateStatus(db, 999999, some("sent"))
+
+  test "void final: tak bisa diubah/dihidupkan":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    inp.items = @[item("x", "1", "1000")]
+    let inv = create(db, inp)
+    check updateStatus(db, inv.id, some("void")).status == "void"
+    expectApi(Http409, "invoice sudah dibatalkan (void)"):
+      discard updateStatus(db, inv.id, some("sent"))
+    expectApi(Http409, "invoice sudah dibatalkan (void)"):
+      discard update(db, inv.id, inp)
+
+suite "validasi ukuran NUMERIC (400, bukan 500)":
+  test "tanpa item, kuantitas 0, harga/kuantitas/total terlalu besar":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    inp.items = @[]
+    expectApi(Http400, "invoice harus punya minimal satu item"):
+      discard create(db, inp)
+
+    inp.items = @[item("nol", "0", "100")]
+    expectApi(Http400, "kuantitas item harus lebih dari 0"):
+      discard create(db, inp)
+
+    inp.items = @[item("besar", "1", "1000000000000")] # 13 digit integer
+    expectApi(Http400, "harga satuan item terlalu besar"):
+      discard create(db, inp)
+
+    inp.items = @[item("besar", "1000000", "100000000")] # amount > NUMERIC(14,2)
+    expectApi(Http400, "total baris item terlalu besar"):
+      discard create(db, inp)
+
+    inp.items = @[item("kuantitas", "10000000000", "1")] # > NUMERIC(12,2)
+    expectApi(Http400, "kuantitas item terlalu besar"):
+      discard create(db, inp)
+
+  test "batas muat NUMERIC(14,2) diterima":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    inp.items = @[item("maks", "1", "999999999999.99")]
+    check $create(db, inp).subtotal == "999999999999.99"
+
+suite "klien/project":
+  test "klien wajib ada; project opsional tapi bila ada harus ada":
+    resetSchema()
+    var inp = baseInput(999999, 0)
+    inp.items = @[item("x", "1", "1")]
+    expectApi(Http400, "klien tidak ditemukan"):
+      discard create(db, inp)
+
+    let cid = seedClient()
+    inp.clientId = some(cid)
+    inp.projectId = some(999999)
+    expectApi(Http400, "project tidak ditemukan"):
+      discard create(db, inp)
+
+suite "hapus":
+  test "invoice dengan pembayaran tidak boleh dihapus (FK -> 409)":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    inp.items = @[item("x", "1", "100")]
+    let inv = create(db, inp)
+    discard db.exec(
+      "INSERT INTO payment (invoice_id, paid_at, amount, currency, " &
+        "exchange_rate, amount_idr) VALUES (?, '2026-10-05', 100, 'IDR', 1, 100)",
+      arg(inv.id))
+    expectApi(Http409, "invoice punya pembayaran; hapus pembayarannya dulu"):
+      delete(db, inv.id)
+
+  test "invoice tanpa pembayaran dihapus; yang hilang 404":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    inp.items = @[item("x", "1", "100")]
+    let inv = create(db, inp)
+    delete(db, inv.id)
+    expectApi(Http404, "invoice tidak ditemukan"):
+      discard get(db, inv.id)
+
+suite "daftar":
+  test "list urut issued_at DESC, id DESC":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    inp.items = @[item("x", "1", "1")]
+    inp.issuedAt = some("2026-10-01")
+    discard create(db, inp)
+    inp.issuedAt = some("2026-10-02")
+    discard create(db, inp)
+    let rows = list(db)
+    check rows.len == 2
+    check rows[0].issuedAt == "2026-10-02"
+    check rows[1].issuedAt == "2026-10-01"
+
+  test "overdue hanya bila sent dan lewat jatuh tempo":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    inp.items = @[item("x", "1", "1")]
+    inp.issuedAt = some("2020-01-01")
+    inp.dueDays = 1
+    let draft = create(db, inp)
+    check not draft.overdue # masih draft
+    check updateStatus(db, draft.id, some("sent")).overdue

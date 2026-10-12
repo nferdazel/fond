@@ -1,0 +1,194 @@
+## Test N17: repository + service pembayaran terhadap Postgres lokal.
+##
+## Cara jalan (cwd harus `apps/api-nim`):
+##   nim c -r --hints:off tests/t17_payments.nim
+##
+## DB dev: host=/tmp port=15433 dbname=fond_billing user/pass fond_app/fond_app.
+## Vektor dari `PaymentResourceTest.java`: sinkronisasi status invoice pada basis
+## IDR (termasuk pembayaran lintas mata uang), draft yang dibayar penuh, dan
+## pembatalan pembayaran yang mengembalikan status ke `sent`.
+
+import std/[httpcore, json, options, os, strutils, unittest]
+
+import ../src/billing/[errors, types]
+import ../src/billing/invoice_service as invSvc
+import ../src/billing/payment_service as paySvc
+import ../src/config
+import ../src/db as dbmod
+import ../src/migrate
+import ../src/money
+
+proc testCfg(): Config =
+  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
+    dbName: "fond_billing", dbUser: "fond_app", dbPassword: "fond_app",
+    cookieSecure: false)
+
+proc findMigrationsDir(): string =
+  var d = getCurrentDir()
+  for _ in 0 ..< 8:
+    let cand = d / "apps" / "api" / "src" / "main" / "resources" / "db" / "migration"
+    if dirExists(cand):
+      return cand
+    let parent = parentDir(d)
+    if parent == d:
+      break
+    d = parent
+  raise newException(ValueError,
+    "direktori migrasi tidak ditemukan dari " & getCurrentDir())
+
+let db = openDb(testCfg())
+
+proc resetSchema() =
+  discard db.execRaw("DROP SCHEMA IF EXISTS public CASCADE")
+  discard db.execRaw("CREATE SCHEMA public")
+  let res = runMigrations(db, findMigrationsDir())
+  doAssert res.applied.len == 11, "migrasi tidak lengkap: " & $res.applied.len
+
+proc seedClient(): int =
+  db.queryOne("INSERT INTO client (name, default_currency) VALUES ('Klien Uji', 'IDR') " &
+    "RETURNING id").get.intv("id")
+
+proc item(desc, qty, price: string): InvoiceItemInput =
+  InvoiceItemInput(description: desc, quantity: parseMoney(qty),
+    unitPrice: parseMoney(price))
+
+proc makeInvoice(amount: string, currency = "IDR", rate = "1"): Invoice =
+  var inp = InvoiceInput(clientId: some(seedClient()), projectId: none(int),
+    currency: some(currency), exchangeRate: some(parseMoney(rate)),
+    issuedAt: some("2026-10-01"), dueDays: 14, taxRate: none(Money),
+    notes: none(string), items: @[item("Kerja", "1", amount)])
+  invSvc.create(db, inp)
+
+proc payInput(invoiceId: int, amount: string, currency = "IDR",
+    rate = "1"): PaymentInput =
+  PaymentInput(invoiceId: some(invoiceId), paidAt: some("2026-10-05"),
+    amount: some(parseMoney(amount)), currency: some(currency),
+    exchangeRate: some(parseMoney(rate)), payMethod: some("transfer"),
+    note: some("uji"))
+
+proc expectApi(status: HttpCode, msg: string, body: proc ()) =
+  var caught = false
+  try:
+    body()
+  except ApiError as e:
+    caught = true
+    check e.status == status
+    check e.msg == msg
+  check caught
+
+proc invoiceStatus(id: int): string =
+  invSvc.get(db, id).status
+
+suite "sinkronisasi status (IDR)":
+  test "bayar sebagian tetap sent, pelunasan jadi paid, batal jadi sent":
+    resetSchema()
+    let inv = makeInvoice("200000")
+    check inv.total == parseMoney("200000.00")
+    discard invSvc.updateStatus(db, inv.id, some("sent"))
+
+    let p1 = paySvc.create(db, payInput(inv.id, "100000"))
+    check $p1.amountIdr == "100000.00"
+    check invoiceStatus(inv.id) == "sent"
+
+    discard paySvc.create(db, payInput(inv.id, "100000"))
+    check invoiceStatus(inv.id) == "paid"
+    check paySvc.byInvoice(db, inv.id).len == 2
+
+    paySvc.delete(db, p1.id)
+    check invoiceStatus(inv.id) == "sent"
+
+suite "lintas mata uang (basis IDR)":
+  test "invoice USD dibayar IDR":
+    resetSchema()
+    # total 10 USD @ 15500 = 155.000 IDR
+    let inv = makeInvoice("10", "USD", "15500")
+    discard invSvc.updateStatus(db, inv.id, some("sent"))
+    discard paySvc.create(db, payInput(inv.id, "100000"))
+    check invoiceStatus(inv.id) == "sent" # 100.000 < 155.000
+    discard paySvc.create(db, payInput(inv.id, "55000"))
+    check invoiceStatus(inv.id) == "paid"
+
+  test "invoice IDR dibayar valas":
+    resetSchema()
+    let inv = makeInvoice("100000")
+    discard invSvc.updateStatus(db, inv.id, some("sent"))
+    let p = paySvc.create(db, payInput(inv.id, "10", "USD", "15500"))
+    check $p.amountIdr == "155000.00"
+    check invoiceStatus(inv.id) == "paid"
+
+suite "draft":
+  test "draft lunas jadi paid; batal bayar kembali ke sent (bukan draft)":
+    resetSchema()
+    let inv = makeInvoice("50000")
+    check inv.status == "draft"
+    let p = paySvc.create(db, payInput(inv.id, "50000"))
+    check invoiceStatus(inv.id) == "paid"
+    paySvc.delete(db, p.id)
+    check invoiceStatus(inv.id) == "sent"
+
+suite "validasi":
+  test "kurs wajib untuk pembayaran non-IDR":
+    resetSchema()
+    let inv = makeInvoice("100000")
+    var inp = payInput(inv.id, "10", "USD")
+    inp.exchangeRate = none(Money)
+    expectApi(Http400, "kurs wajib diisi untuk pembayaran selain IDR"):
+      discard paySvc.create(db, inp)
+
+  test "amount harus > 0, paidAt wajib":
+    resetSchema()
+    let inv = makeInvoice("100000")
+    var inp = payInput(inv.id, "0")
+    expectApi(Http400, "amount: must be greater than 0"):
+      discard paySvc.create(db, inp)
+    inp = payInput(inv.id, "100")
+    inp.paidAt = none(string)
+    expectApi(Http400, "paidAt: must not be null"):
+      discard paySvc.create(db, inp)
+
+  test "invoice tak ditemukan -> 400, pembayaran tak ditemukan -> 404":
+    resetSchema()
+    expectApi(Http400, "invoice tidak ditemukan"):
+      discard paySvc.create(db, payInput(999999, "100"))
+    expectApi(Http404, "pembayaran tidak ditemukan"):
+      paySvc.delete(db, 999999)
+
+suite "serialisasi JSON":
+  test "amountIdr token angka mentah":
+    resetSchema()
+    let inv = makeInvoice("100000")
+    discard invSvc.updateStatus(db, inv.id, some("sent"))
+    let p = paySvc.create(db, payInput(inv.id, "10", "USD", "15500"))
+    let js = $toJson(p)
+    check js.contains("\"amountIdr\":155000.00")
+    check js.contains("\"exchangeRate\":15500.000000")
+    check js.contains("\"invoiceNumber\":\"" & inv.number & "\"")
+
+suite "daftar":
+  test "list urut paid_at DESC, id DESC; byInvoice filter":
+    resetSchema()
+    let inv = makeInvoice("1000000")
+    discard invSvc.updateStatus(db, inv.id, some("sent"))
+    var p1 = payInput(inv.id, "100")
+    var p2 = payInput(inv.id, "200")
+    p2.paidAt = some("2026-10-07")
+    discard paySvc.create(db, p1)
+    discard paySvc.create(db, p2)
+    let rows = paySvc.list(db)
+    check rows.len == 2
+    check rows[0].paidAt == "2026-10-07"
+    check paySvc.byInvoice(db, inv.id).len == 2
+    check paySvc.byInvoice(db, 999999).len == 0
+
+  test "update memindahkan pembayaran ke invoice lain menyinkronkan keduanya":
+    resetSchema()
+    let a = makeInvoice("100000")
+    let b = makeInvoice("100000")
+    discard invSvc.updateStatus(db, a.id, some("sent"))
+    discard invSvc.updateStatus(db, b.id, some("sent"))
+    let p = paySvc.create(db, payInput(a.id, "100000"))
+    check invoiceStatus(a.id) == "paid"
+    var move = payInput(b.id, "100000")
+    discard paySvc.update(db, p.id, move)
+    check invoiceStatus(b.id) == "paid"
+    check invoiceStatus(a.id) == "sent"
