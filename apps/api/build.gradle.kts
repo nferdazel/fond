@@ -1,6 +1,6 @@
 plugins {
     java
-    id("io.quarkus") version "3.15.1"
+    id("io.quarkus") version "3.40.1"
     id("com.diffplug.spotless") version "8.10.4"
 }
 
@@ -13,7 +13,7 @@ repositories {
 
 val quarkusPlatformGroupId = "io.quarkus.platform"
 val quarkusPlatformArtifactId = "quarkus-bom"
-val quarkusPlatformVersion = "3.15.1"
+val quarkusPlatformVersion = "3.40.1"
 
 dependencies {
     implementation(enforcedPlatform("$quarkusPlatformGroupId:$quarkusPlatformArtifactId:$quarkusPlatformVersion"))
