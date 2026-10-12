@@ -1,34 +1,109 @@
 # fond-api (Nim)
 
-Port backend `fond` dari Quarkus/Java (`../api`) ke Nim. **Bukan** versi produksi:
-versi yang live tetap yang Java. Lihat `NIM_PLAN.local.md` (rencana) dan
-`NIM_BACKLOG.local.md` (daftar item) di root repo — keduanya gitignored.
+Port `fond-api` (Quarkus/Java) ke Nim. Yang dijaga bukan kesamaan kode, tetapi
+**kontrak REST**: bentuk badan, status, content-type, dan nama field harus sama
+supaya `apps/web` tidak perlu diubah. Versi Java (`apps/api`) tetap utuh sebagai
+acuan sampai cutover selesai.
 
-Aturan utama: **kontrak REST tidak boleh berubah.** Frontend SvelteKit tidak
-disentuh, jadi bentuk JSON/status/cookie harus sama dengan versi Java.
+Aturan pola ada di [`AGENTS.md`](AGENTS.md) folder ini. Rencana migrasi, backlog,
+dan rencana cutover/rollback ada di `NIM_PLAN.local.md` + `NIM_BACKLOG.local.md`
+di akar worktree (gitignored — berkas lokal, tidak ikut di-commit).
 
 ## Prasyarat
 
-- Nim 2.2.x (`brew install nim`) — sekaligus membawa `nimble`.
+- Nim 2.2+ (`nim --version`; dikembangkan dengan 2.2.12).
+- libpq. Di macOS dari Homebrew bersifat keg-only, jadi `nim.cfg` menyetel rpath
+  ke `/opt/homebrew/opt/libpq/lib` (hanya di macOS; di Linux libpq ada di jalur
+  standar).
+- OpenSSL, karena `config.nims` menyetel `-d:ssl` (probe HTTPS dashboard,
+  notifier Telegram — keduanya memverifikasi sertifikat, jadi CA store wajib ada).
+- Postgres lokal untuk test.
 
-## Build & jalan
+## Bangun dan jalankan
 
 ```sh
-nimble build -d:release     # atau: nim c -o:fond src/fond.nim
-PORT=8099 ./fond
-curl -s localhost:8099/api/ping   # {"service":"fond-api","status":"ok"}
+cd apps/api-nim
+nim c -d:release src/fond.nim      # keluaran build/fond (config.nims: outdir=build)
+
+DB_HOST=/tmp DB_PORT=15433 DB_NAME=fond_dev DB_USER=fond_app DB_PASSWORD=fond_app \
+FOND_PROFILE=dev FOND_AUTH_COOKIE_SECURE=false \
+FOND_MIGRATIONS_DIR="$PWD/../api/src/main/resources/db/migration" \
+PORT=8099 ./build/fond
 ```
 
-Port default 8099 (sama dengan versi Java), bisa di-override lewat `PORT`.
+`-d:ssl` tidak perlu ditulis — sudah dari `config.nims`. Migrasi dijalankan saat
+start (hanya yang belum tercatat di `flyway_schema_history`); kalau
+`FOND_MIGRATIONS_DIR` kosong, migrasi **dilewati** dan itu dicatat di log.
 
-## Layout
+## Test
 
+```sh
+nimble test                                   # semua berkas tests/t*.nim
+nim c -r --hints:off tests/t24_scheduler.nim  # satu berkas
 ```
-src/
-├── fond.nim        titik masuk: baca konfigurasi, daftarkan rute, jalankan server
-├── http.nim        router tipis + helper JSON/error (tanpa dependensi luar)
-└── routes/         satu berkas per modul (ping, auth, freelance, billing, ...)
+
+Setiap berkas test punya DB sendiri, mereset skemanya, lalu membangun ulang dari
+11 migrasi asli repo Java. Daftar berkas ↔ DB ↔ port uji ada di `AGENTS.md` §9.
+
+## Verifikasi kontrak (harness golden)
+
+```sh
+# DB baru (harness mem-bootstrap + seed sendiri), scheduler MATI
+DB_HOST=/tmp DB_PORT=15433 DB_NAME=fond_baru DB_USER=fond_app DB_PASSWORD=fond_app \
+FOND_PROFILE=prod FOND_AUTH_COOKIE_SECURE=false FOND_SCHEDULER_ENABLED=false \
+FOND_MIGRATIONS_DIR="$PWD/../api/src/main/resources/db/migration" \
+PORT=8098 ./build/fond &
+
+cd tests/harness && ./diff.sh http://127.0.0.1:8098
 ```
 
-Lapisan tetap mengikuti `AGENTS.md` §1 — Resource → Service → Repository —
-hanya teknologinya yang berganti.
+Keluaran yang diharapkan: `dibandingkan: 54 entri golden, 0 beda`. Harness
+membandingkan 35 endpoint terhadap respons Java yang sudah disimpan di
+`tests/golden/`. Ini lapis verifikasi utama setiap kali inti HTTP atau rute
+disentuh.
+
+## Konfigurasi (semua env dibaca di `src/config.nim`)
+
+| Variabel | Default | Guna |
+|---|---|---|
+| `FOND_PROFILE` / `QUARKUS_PROFILE` | `prod` | Profil aplikasi |
+| `PORT` | `8099` | Port HTTP (sama seperti Java) |
+| `DB_HOST` / `DB_PORT` / `DB_NAME` | `127.0.0.1` / `5432` / `fond` | Koneksi DB |
+| `DB_USER` / `DB_PASSWORD` | `fond_app` / `__set_me__` | Sentinel `__set_me__` di profil prod = proses menolak jalan |
+| `FOND_AUTH_COOKIE_SECURE` | true bila profil `prod` | Atribut `Secure` cookie sesi |
+| `FOND_MIGRATIONS_DIR` | kosong | Direktori `V*.sql`; kosong = migrasi dilewati |
+| `FOND_SERVER_SERVICES` | sama dengan `fond.server.services` Java | Daftar layanan dashboard (`nama=url,...`) |
+| `FOND_SERVER_PROC_DIR` | `/host/proc` | Sumber metrik proses |
+| `FOND_SERVER_HOST_ROOT` | `/host` | Sumber metrik disk |
+| `FOND_SERVER_STREAM_SECONDS` | `3` | Interval bingkai SSE |
+| `FOND_MONITOR_FAIL_THRESHOLD` | `2` | Jumlah kegagalan beruntun sebelum insiden dibuka |
+| `FOND_MONITOR_STALE_SECONDS` | `300` | Ambang watchdog scheduler |
+| `FOND_MONITOR_RETENTION_DAYS` | `14` | Retensi riwayat `check_result` |
+| `FOND_SCHEDULER_ENABLED` / `QUARKUS_SCHEDULER_ENABLED` | `true` | Mematikan scheduler monitor (dipakai saat verifikasi golden) |
+| `FOND_WATCHDOG_URL` | kosong | Dead man's switch; kosong = no-op |
+| `FOND_TELEGRAM_BOT_TOKEN` / `FOND_TELEGRAM_CHAT_ID` | kosong | Alarm; kosong = notifikasi hanya dicatat di log |
+| `FOND_ISSUER_NAME` / `_ADDRESS` / `_EMAIL` | kosong | Identitas penerbit di PDF; kosong = penanda jujur, bukan nama karangan |
+
+## Image
+
+Konteks build adalah **akar repo** (bukan folder ini), karena image harus ikut
+membawa `apps/api/src/main/resources/db/migration`:
+
+```sh
+docker build -f apps/api-nim/Dockerfile -t localhost/fond-api-nim:local .
+```
+
+Image multi-stage: `nim:2.2.12` untuk membangun, `debian:bookworm-slim` untuk
+runtime (`libpq5`, `libssl3`, `ca-certificates`), user `1001` sama seperti unit
+quadlet, `ENTRYPOINT` bentuk exec supaya SIGTERM sampai ke proses.
+
+## Penyimpangan yang disengaja (jangan dikira bug)
+
+- Badan permintaan `Transfer-Encoding: chunked` tidak didukung → dijawab 411.
+  POST tanpa `Content-Length` (badan kosong) tetap dijawab normal seperti Java.
+- `/q/health/ready` masih statis UP — sama seperti Java; itu bukan gate DB.
+- PDF invoice: isi, label, dan tata letaknya mengikuti versi Java, tapi bukan
+  byte-identik dengan OpenPDF (jarak baris, deskripsi sel panjang dipangkas `...`,
+  tanpa kamus `/Info` + `/ID`).
+- Scheduler monitor menjalankan putaran pertama langsung setelah start, sedangkan
+  Java menunggu satu interval. Efeknya hanya status monitor lebih cepat terisi.
