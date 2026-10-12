@@ -16,8 +16,6 @@ Hanya **item terbuka**. Pekerjaan selesai tidak dicatat di sini (lihat riwayat g
   dijadwalkan. Tambah `@Scheduled` harian.
 - [ ] **A12 — Composable `createCrudStore`.** Pertimbangkan hanya bila pola CRUD
   terbukti berulang ≥3 modul (lihat `AGENTS.md` §6).
-- [ ] **A13 — Test SSE broadcast.** `ServerStreamResource` (publisher tunggal)
-  belum punya test otomatis; butuh harness `@QuarkusTest` + klien SSE.
 
 ## Monitoring — catatan
 

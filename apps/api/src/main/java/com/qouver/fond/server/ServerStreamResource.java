@@ -45,9 +45,10 @@ public class ServerStreamResource {
     /** Batas tunggu kirim satu event sebelum klien dianggap macet. */
     private static final long SEND_TIMEOUT_SECONDS = 5;
 
-    private record Subscriber(SseEventSink sink, Sse sse) {}
+    // package-private (bukan private) agar logika siaran bisa diuji dari test.
+    record Subscriber(SseEventSink sink, Sse sse) {}
 
-    private final Set<Subscriber> subscribers = ConcurrentHashMap.newKeySet();
+    final Set<Subscriber> subscribers = ConcurrentHashMap.newKeySet();
     private ScheduledExecutorService ticker;
 
     @PostConstruct
@@ -78,7 +79,7 @@ public class ServerStreamResource {
     }
 
     /** Hitung payload sekali, kirim ke semua; buang klien yang sudah putus/macet. */
-    private void broadcastOnce() {
+    void broadcastOnce() {
         if (subscribers.isEmpty()) {
             return;
         }
