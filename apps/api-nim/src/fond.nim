@@ -3,14 +3,18 @@
 ## Bentuknya sengaja mengikuti versi Java: satu proses, satu port, JSON REST.
 ## Port default sama (8099) supaya unit quadlet tetap cocok saat cutover nanti.
 
-import std/[asyncdispatch, os, strutils]
+import std/asyncdispatch
 
+import config
 import http
-import routes/ping
+import log
+import routes/[ping, health]
 
 proc main() =
-  let port = parseInt(getEnv("PORT", "8099"))
-  registerRoutes()
-  waitFor start(port)
+  let cfg = loadConfig()
+  ping.registerRoutes()
+  health.registerRoutes()
+  log.info("fond-api (nim) profil=" & cfg.profile & " port=" & $cfg.port)
+  waitFor start(cfg.port)
 
 main()
