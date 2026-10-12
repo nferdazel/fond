@@ -1,0 +1,2 @@
+Clone of [https://github.com/openwall/crypt_blowfish](https://github.com/openwall/crypt_blowfish) taken on January 8th, 2026.
+Unneeded files were deleted to save on storage and bandwidth for library users.
