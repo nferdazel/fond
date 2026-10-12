@@ -1,4 +1,4 @@
-# DESIGN.md — fond (v2: Editorial-Industrial Instrument)
+# DESIGN.md — fond (v3: Editorial-Industrial Instrument)
 
 > Arah desain untuk `fond`, panel kerja internal.
 > **Arah:** ditulis agen berbasis fakta produk (alat kerja solo, padat data, dipakai
@@ -15,6 +15,14 @@ berkarakter, data hidup sebagai hero), dial ENERGY 3 / RHYTHM 3 / MOTION 3.*
 > editorial-industrial. Alasan: pemilik ingin "keren, unik, timeless, tidak AI-ish".
 > Yang timeless = tipografi, grid, aksen tunggal, gerak bermakna. Yang tidak timeless
 > (isometric 3D, gradient mesh, glass, glow neon) ditolak sebagai identitas.
+>
+> **Revisi v3 (2026-10-12):** peta alur hidup di halaman Server nyatanya dirender
+> sebagai **satu scene WebGL** (`ServerScene.svelte`, kamera perspektif, bukan
+> isometrik), bukan `FlowMap` SVG seperti §8 versi v2. Keputusan pemilik: scene itu
+> dipertahankan. Alasan satu baris: paket yang bergerak itu data nyata (bukan
+> dekorasi), dan scene seperti ini hanya ada satu di seluruh aplikasi. Dial tidak
+> berubah (ENERGY 3 / RHYTHM 3 / MOTION 3). Batasnya ada di §1.6 dan §5: larangan 3D
+> sebagai **identitas** tetap berlaku.
 
 ---
 
@@ -30,7 +38,8 @@ berkarakter, data hidup sebagai hero), dial ENERGY 3 / RHYTHM 3 / MOTION 3.*
 5. **Efek melayani data.** Setiap efek (garis bergerak, grain, glow) harus menjawab
    "apa yang disampaikan?". Tanpa jawaban, efek itu slop.
 6. **Timeless > tren.** Tidak ada isometric 3D, gradient mesh, glassmorphism, glow
-   neon, bento grid sebagai identitas.
+   neon, bento grid sebagai identitas. Satu pengecualian (v3): scene WebGL peta alur
+   di halaman Server. Bukan isometrik, bukan identitas, hanya satu (lihat §5).
 
 ## 2. Identitas: "instrumen presisi"
 
@@ -86,6 +95,12 @@ Aturan: aksen di arah alur, angka kunci, header/tab aktif. Tidak di semua tombol
     hidup, node alur). Maksimal 1-2 elemen per layar (R-13).
   - **Grain halus** pada kanvas (tekstur kertas) bila tidak mengganggu keterbacaan.
     Alasan: tekstur memberi rasa material, membedakan dari "kartu AI yang bersih".
+  - **Scene WebGL peta alur** (v3, pengecualian tunggal): satu scene, kamera
+    perspektif (bukan isometrik), memuat data nyata (node layanan + paket bergerak).
+    Batas mengikat: hanya di halaman Server; `canvas` `aria-hidden="true"` dan data
+    yang sama tetap tersedia sebagai teks di DOM; hormati `prefers-reduced-motion`
+    (animasi berhenti, data tetap terbaca); warna node memakai token tema yang sama
+    dengan UI. Alasan: alur adalah data hidup, dan satu scene bukan identitas.
 - **Dilarang:** gradient mesh, glassmorphism, glow di banyak elemen, isometric 3D,
   kartu seragam berwarna-warni.
 
@@ -125,7 +140,8 @@ Animasi **bermakna**, dengan alasan:
 - **Sheet** (mobile) / **Panel** (desktop): form.
 - **Modal**: focus trap, Escape, `role=dialog`.
 - **Toast**: umpan balik aksi (simpan/hapus), `aria-live`.
-- **FlowMap**: peta alur hidup (SVG).
+- **FlowMap**: peta alur hidup. Implementasi saat ini `ServerScene` (satu scene
+  WebGL, lihat §5); SVG tetap boleh dipakai untuk peta alur baru yang lebih ringkas.
 - **LiveServer**: meter & metrik real-time (SSE).
 - **State wajib:** loading, empty (sebut aksi berikut), error (sebab + langkah).
 
@@ -147,6 +163,7 @@ Animasi **bermakna**, dengan alasan:
 ## 11. Yang dihindari
 
 - Isometric 3D, gradient mesh, glassmorphism, glow neon, bento grid (tidak timeless).
+  Pengecualian tunggal scene WebGL peta alur: lihat §5.
 - Em dash, emoji, buzzword.
 - Efek tanpa makna; animasi loop yang mengganggu.
 - Kartu seragam berwarna-warni; ikon sparkle/lightning.

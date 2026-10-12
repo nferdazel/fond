@@ -19,6 +19,14 @@ Hanya **item terbuka**. Pekerjaan selesai tidak dicatat di sini (lihat riwayat g
 
 ## Monitoring — catatan
 
+- **Retensi otomatis `check_result`**: `MonitorScheduler.purge()` jalan tiap hari
+  03:30 (`cron = "0 30 3 * * ?"`), jendela **14 hari**, ter-index
+  (`idx_check_result_monitor_time (monitor_id, checked_at DESC)`). Purge hanya
+  menulis log kalau ada baris terhapus, jadi "log kosong" belum berarti gagal
+  (data fond baru mulai 2026-10-06, belum ada yang >14 hari).
+- **`user_session` belum dibersihkan** (item A2). Praktis aman sekarang karena
+  single-owner (1 sesi, 0 kedaluwarsa), tapi tetap utang hygiene.
+- **`incident` tanpa retensi** (hanya tumbuh saat ada insiden; 2 baris sekarang).
 - Scheduler cek mandiri (fond), notifikasi Telegram aktif, watchdog internal
   (`MonitorScheduler.selfCheck`) dan watchdog luar (`Watchdog`, no-op bila
   `FOND_WATCHDOG_URL` kosong). Uptime Kuma sudah dihapus total (2026-10-06).
@@ -49,3 +57,6 @@ Hasil audit SME; jangan diulang tanpa alasan baru.
 - **AppCDS tidak dipakai** (2026-10-12): archive selalu ditolak JVM di layout
   Docker ini (3 mode kegagalan terbukti; butuh `use-container` = podman dalam
   podman). Untungnya hanya ~0,3-0,4 detik startup. Lihat `apps/api/Dockerfile`.
+- **Peta alur = satu scene WebGL** (`ServerScene`) di halaman Server, bukan SVG.
+  Pengecualian tunggal, tercatat di `DESIGN.md` v3 (§5): `canvas` aria-hidden,
+  data yang sama ada sebagai teks di DOM, hormati `prefers-reduced-motion`.
