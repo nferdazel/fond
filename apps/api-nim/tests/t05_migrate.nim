@@ -111,6 +111,22 @@ suite "migrate.nim (N05)":
       check r.str("script").endsWith(".sql")
       check r.str("installed_by") == "fond_app"
 
+  test "direktori migrasi tidak ada → gagal keras (bukan 0 migrasi diam-diam)":
+    # Ditemukan saat menulis t09: path migrasi yang salah membuat runner
+    # melaporkan applied=0 tanpa keluhan. App memanggil ini saat start, jadi
+    # path salah harus berisik.
+    expect dbmod.DbError:
+      discard runMigrations(db, "/tidak/ada/direktori/migrasi")
+
+  test "direktori migrasi kosong → gagal keras":
+    let kosong = getTempDir() / "fond_mig_kosong"
+    if dirExists(kosong):
+      removeDir(kosong)
+    createDir(kosong)
+    defer: removeDir(kosong)
+    expect dbmod.DbError:
+      discard runMigrations(db, kosong)
+
 # --- teardown: kembalikan ke DB kosong -------------------------------------
 resetSchema()
 db.close()

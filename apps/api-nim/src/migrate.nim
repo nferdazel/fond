@@ -117,6 +117,8 @@ proc parseMigration(dir, name: string): Option[Migration] =
     description: desc, script: scriptPrefix & name))
 
 proc collectMigrations(dir: string): seq[Migration] =
+  if not dirExists(dir):
+    raise newException(DbError, "direktori migrasi tidak ada: " & dir)
   for kind, path in walkDir(dir):
     if kind == pcFile:
       let m = parseMigration(dir, extractFilename(path))
@@ -128,6 +130,10 @@ proc collectMigrations(dir: string): seq[Migration] =
     if result[i - 1].version == result[i].version:
       raise newException(DbError,
         "versi migrasi ganda: V" & result[i].version)
+  if result.len == 0:
+    # Jangan diam-diam menjalankan nol migrasi: app memanggil ini saat start,
+    # path yang salah harus gagal keras (bukan jalan dengan DB kosong).
+    raise newException(DbError, "tidak ada berkas migrasi V*.sql di " & dir)
 
 # ---------------------------------------------------------------------------
 # Runner
