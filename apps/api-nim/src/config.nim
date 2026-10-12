@@ -24,6 +24,8 @@ type
     serverServices*: string ## FOND_SERVER_SERVICES; daftar "Nama=url" dipisah koma
     procDir*: string        ## FOND_SERVER_PROC_DIR, default /host/proc
     hostRoot*: string       ## FOND_SERVER_HOST_ROOT, default /host
+    monitorFailThreshold*: int
+      ## FOND_MONITOR_FAIL_THRESHOLD, default 2 (parity fond.monitor.fail-threshold)
 
 const
   passwordSentinel* = "__set_me__"
@@ -74,6 +76,7 @@ proc loadConfig*(): Config =
       "qouver=https://qouver.com")
   result.procDir = getEnv("FOND_SERVER_PROC_DIR", "/host/proc")
   result.hostRoot = getEnv("FOND_SERVER_HOST_ROOT", "/host")
+  result.monitorFailThreshold = envInt("FOND_MONITOR_FAIL_THRESHOLD", 2)
 
   if profile == "prod" and
       (result.dbPassword.len == 0 or result.dbPassword == passwordSentinel):

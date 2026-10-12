@@ -16,7 +16,8 @@ import db
 import http
 import log
 import migrate
-import routes/[auth, clients, health, invoices, payments, ping, projects, server]
+import routes/[auth, clients, health, heartbeat, invoices, monitors, payments,
+  ping, projects, server]
 
 proc main() =
   let cfg = loadConfig()
@@ -30,6 +31,8 @@ proc main() =
   invoices.registerRoutes(conn)
   payments.registerRoutes(conn)
   server.registerRoutes(conn, cfg)
+  monitors.registerRoutes(conn, cfg)
+  heartbeat.registerRoutes(conn)
   registerAuthFilter(conn)
 
   if cfg.migrationsDir.len > 0:
