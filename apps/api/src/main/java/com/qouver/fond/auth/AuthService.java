@@ -3,7 +3,6 @@ package com.qouver.fond.auth;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
-
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -27,8 +26,7 @@ public class AuthService {
     AuthRepository repository;
 
     /** Hasil login: token mentah (untuk cookie) bila berhasil. */
-    public record LoginResult(String token, AuthUser user) {
-    }
+    public record LoginResult(String token, AuthUser user) {}
 
     /**
      * Verifikasi kredensial. Mengembalikan token bila berhasil.
@@ -52,7 +50,8 @@ public class AuthService {
             return Optional.empty();
         }
         String token = SessionTokens.generate();
-        repository.createSession(user.id(), SessionTokens.hash(token), Instant.now().plus(SESSION_TTL));
+        repository.createSession(
+                user.id(), SessionTokens.hash(token), Instant.now().plus(SESSION_TTL));
         return Optional.of(new LoginResult(token, user));
     }
 
@@ -81,16 +80,16 @@ public class AuthService {
     }
 
     /**
-     * Buat owner pertama. Hanya berhasil bila belum ada user (cegah pakai ulang).
+     * Buat owner pertama. Gagal (kosong) bila sudah ada user.
      */
     @Transactional
-    public Optional<AuthUser> bootstrapOwner(String username, String displayName,
-                                             String email, String password) {
+    public Optional<AuthUser> bootstrapOwner(String username, String displayName, String email, String password) {
+        // Fast-path: hindari biaya bcrypt untuk request bootstrap setelah owner ada.
         if (repository.countUsers() > 0) {
             return Optional.empty();
         }
-        long id = repository.createUser(
-                username, displayName, email, PasswordHasher.hash(password), "owner");
-        return repository.findById(id);
+        return repository
+                .createOwnerIfNone(username, displayName, email, PasswordHasher.hash(password), "owner")
+                .flatMap(repository::findById);
     }
 }

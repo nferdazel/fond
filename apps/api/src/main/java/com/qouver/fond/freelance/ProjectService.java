@@ -4,7 +4,6 @@ import com.qouver.fond.common.ApiException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
-
 import java.util.List;
 
 /**
@@ -24,23 +23,37 @@ public class ProjectService {
     }
 
     public Project get(long id) {
-        return repository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("project tidak ditemukan"));
+        return repository.findById(id).orElseThrow(() -> ApiException.notFound("project tidak ditemukan"));
     }
 
     @Transactional
     public Project create(ProjectInput in) {
         requireClient(in.clientId());
-        long id = repository.create(in.clientId(), in.name(), in.status(), in.price(), in.hours(),
-                in.currency(), in.startedAt(), in.endedAt());
+        long id = repository.create(
+                in.clientId(),
+                in.name(),
+                in.status(),
+                in.price(),
+                in.hours(),
+                in.currency(),
+                in.startedAt(),
+                in.endedAt());
         return get(id);
     }
 
     @Transactional
     public Project update(long id, ProjectInput in) {
         requireClient(in.clientId());
-        if (!repository.update(id, in.clientId(), in.name(), in.status(), in.price(), in.hours(),
-                in.currency(), in.startedAt(), in.endedAt())) {
+        if (!repository.update(
+                id,
+                in.clientId(),
+                in.name(),
+                in.status(),
+                in.price(),
+                in.hours(),
+                in.currency(),
+                in.startedAt(),
+                in.endedAt())) {
             throw ApiException.notFound("project tidak ditemukan");
         }
         return get(id);
@@ -52,8 +65,9 @@ public class ProjectService {
             if (!repository.delete(id)) {
                 throw ApiException.notFound("project tidak ditemukan");
             }
-        } catch (org.jooq.exception.DataAccessException e) {
-            throw ApiException.conflict("project masih dipakai (mis. time entry)");
+        } catch (org.jooq.exception.IntegrityConstraintViolationException e) {
+            // Jaring pengaman: masih ada referensi FK ke project ini.
+            throw ApiException.conflict("project tidak bisa dihapus (masih direferensikan)");
         }
     }
 

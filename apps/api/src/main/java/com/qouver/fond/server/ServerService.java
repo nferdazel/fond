@@ -2,8 +2,6 @@ package com.qouver.fond.server;
 
 import io.quarkus.logging.Log;
 import jakarta.enterprise.context.ApplicationScoped;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
-
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -14,6 +12,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
  * Status server: health layanan (via URL publik, cara Uptime Kuma), metrik host
@@ -28,6 +27,10 @@ public class ServerService {
     @ConfigProperty(name = "fond.server.proc-dir", defaultValue = "/host/proc")
     String procDir;
 
+    /** Root filesystem host yang di-mount read-only; dipakai untuk metrik disk. */
+    @ConfigProperty(name = "fond.server.host-root", defaultValue = "/host")
+    String hostRoot;
+
     /** Batas byte log yang dibaca (dari ekor) untuk mencegah beban. */
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(3))
@@ -36,8 +39,7 @@ public class ServerService {
 
     // ── Health ──
 
-    public record ServiceHealth(String name, String url, boolean up, int status, long millis) {
-    }
+    public record ServiceHealth(String name, String url, boolean up, int status, long millis) {}
 
     /** Cek daftar service (nama|url dipisah ';'), pola: "Nama=url". */
     public List<ServiceHealth> checkServices(List<String> targets) {
@@ -76,15 +78,20 @@ public class ServerService {
 
     // ── Metrik host (dari /proc) ──
 
-    public record HostMetrics(double load1, double load5, double load15,
-                              long memTotalKb, long memAvailableKb,
-                              long diskTotalBytes, long diskFreeBytes) {
-    }
+    public record HostMetrics(
+            double load1,
+            double load5,
+            double load15,
+            long memTotalKb,
+            long memAvailableKb,
+            long diskTotalBytes,
+            long diskFreeBytes) {}
 
     public HostMetrics metrics() {
         double l1 = 0, l5 = 0, l15 = 0;
         try {
-            String[] parts = Files.readString(Path.of(procDir, "loadavg")).trim().split("\\s+");
+            String[] parts =
+                    Files.readString(Path.of(procDir, "loadavg")).trim().split("\\s+");
             l1 = Double.parseDouble(parts[0]);
             l5 = Double.parseDouble(parts[1]);
             l15 = Double.parseDouble(parts[2]);
@@ -107,7 +114,9 @@ public class ServerService {
 
         long diskTotal = 0, diskFree = 0;
         try {
-            var store = Files.getFileStore(Path.of("/"));
+            // Disk host: baca root host (mount read-only), fallback "/" bila tak ada (dev).
+            Path root = Files.isDirectory(Path.of(hostRoot)) ? Path.of(hostRoot) : Path.of("/");
+            var store = Files.getFileStore(root);
             diskTotal = store.getTotalSpace();
             diskFree = store.getUsableSpace();
         } catch (Exception e) {
@@ -124,5 +133,4 @@ public class ServerService {
             return 0;
         }
     }
-
 }

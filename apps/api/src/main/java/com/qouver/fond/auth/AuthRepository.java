@@ -2,10 +2,9 @@ package com.qouver.fond.auth;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import org.jooq.DSLContext;
-
 import java.time.Instant;
 import java.util.Optional;
+import org.jooq.DSLContext;
 
 /**
  * Akses data auth via jOOQ.
@@ -19,8 +18,7 @@ import java.util.Optional;
 @ApplicationScoped
 public class AuthRepository {
 
-    private static final String USER_COLUMNS =
-            "u.id, u.username, u.display_name, u.email, u.role, u.active";
+    private static final String USER_COLUMNS = "u.id, u.username, u.display_name, u.email, u.role, u.active";
 
     @Inject
     DSLContext dsl;
@@ -28,9 +26,7 @@ public class AuthRepository {
     // ── app_user ──
 
     public Optional<PasswordRecord> findPasswordByUsername(String username) {
-        var rows = dsl.resultQuery(
-                        "SELECT id, password_hash, role, active FROM app_user WHERE username = ?",
-                        username)
+        var rows = dsl.resultQuery("SELECT id, password_hash, role, active FROM app_user WHERE username = ?", username)
                 .fetch();
         if (rows.isEmpty()) {
             return Optional.empty();
@@ -44,8 +40,7 @@ public class AuthRepository {
     }
 
     public Optional<AuthUser> findById(long id) {
-        var rows = dsl.resultQuery(
-                        "SELECT " + USER_COLUMNS + " FROM app_user u WHERE u.id = ?", id)
+        var rows = dsl.resultQuery("SELECT " + USER_COLUMNS + " FROM app_user u WHERE u.id = ?", id)
                 .fetch();
         return rows.isEmpty() ? Optional.empty() : Optional.of(toAuthUser(rows.get(0)));
     }
@@ -55,17 +50,24 @@ public class AuthRepository {
         return n == null ? 0 : n;
     }
 
-    public long createUser(String username, String displayName, String email,
-                           String passwordHash, String role) {
+    /**
+     * Insert owner bila belum ada user. Satu statement (bukan cek-lalu-insert),
+     * jadi jendela race sangat sempit — tapi belum terkunci penuh pada READ
+     * COMMITTED. Untuk single-owner, bootstrap dilakukan sekali secara manual.
+     */
+    public Optional<Long> createOwnerIfNone(
+            String username, String displayName, String email, String passwordHash, String role) {
         Long id = dsl.resultQuery(
                         "INSERT INTO app_user (username, display_name, email, password_hash, role) "
-                                + "VALUES (?, ?, ?, ?, ?) RETURNING id",
-                        username, displayName, email, passwordHash, role)
+                                + "SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM app_user) "
+                                + "RETURNING id",
+                        username,
+                        displayName,
+                        email,
+                        passwordHash,
+                        role)
                 .fetchOne("id", Long.class);
-        if (id == null) {
-            throw new IllegalStateException("gagal membuat user");
-        }
-        return id;
+        return Optional.ofNullable(id);
     }
 
     // ── user_session ──
@@ -75,7 +77,8 @@ public class AuthRepository {
         // benar oleh driver untuk kolom timestamptz dalam konteks ini.
         dsl.resultQuery(
                         "INSERT INTO user_session (user_id, token_hash, expires_at) VALUES (?, ?, ?)",
-                        userId, tokenHash,
+                        userId,
+                        tokenHash,
                         java.sql.Timestamp.from(expiresAt))
                 .execute();
     }
@@ -92,12 +95,17 @@ public class AuthRepository {
     }
 
     public void touchSession(String tokenHash) {
-        dsl.resultQuery("UPDATE user_session SET last_seen_at = now() WHERE token_hash = ?",
-                tokenHash).execute();
+        // Throttle: perbarui hanya bila terakhir > 1 jam lalu, agar tidak ada UPDATE tiap request.
+        dsl.resultQuery(
+                        "UPDATE user_session SET last_seen_at = now() WHERE token_hash = ? "
+                                + "AND (last_seen_at IS NULL OR last_seen_at < now() - interval '1 hour')",
+                        tokenHash)
+                .execute();
     }
 
     public void deleteSession(String tokenHash) {
-        dsl.resultQuery("DELETE FROM user_session WHERE token_hash = ?", tokenHash).execute();
+        dsl.resultQuery("DELETE FROM user_session WHERE token_hash = ?", tokenHash)
+                .execute();
     }
 
     // ── helpers ──
@@ -113,6 +121,5 @@ public class AuthRepository {
     }
 
     /** Proyeksi khusus login (hash + role + active). */
-    public record PasswordRecord(long id, String passwordHash, String role, boolean active) {
-    }
+    public record PasswordRecord(long id, String passwordHash, String role, boolean active) {}
 }

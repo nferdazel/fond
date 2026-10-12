@@ -8,7 +8,7 @@
 # ── Stage 1: build ──
 # Nama image LENGKAP (docker.io/...) agar tidak ambigu saat build tanpa TTY
 # (webhook). Tanpa prefix, podman menolak lewat "short-name resolution".
-FROM docker.io/library/gradle:8.10-jdk21 AS build
+FROM docker.io/library/gradle:8.10-jdk21@sha256:963d59f7f22767da4efbcf46b661361b61af5fb88b0309da1071c4234c647eba AS build
 WORKDIR /project
 COPY settings.gradle.kts build.gradle.kts gradle.properties ./
 # Cache dependency layer
@@ -19,7 +19,7 @@ COPY src/ src/
 RUN gradle build -x test --no-daemon
 
 # ── Stage 2: runtime ──
-FROM docker.io/library/eclipse-temurin:21-jre
+FROM docker.io/library/eclipse-temurin:21-jre@sha256:cff19e6215689161eb6162c11b86b0c60ddf802164f2eaf48d570f8fb79a36c5
 WORKDIR /deployments
 
 # Quarkus fast-jar: quarkus-app/ berisi app + lib.

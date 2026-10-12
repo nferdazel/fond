@@ -1,6 +1,7 @@
 plugins {
     java
     id("io.quarkus") version "3.15.1"
+    id("com.diffplug.spotless") version "8.10.4"
 }
 
 group = "com.qouver"
@@ -57,4 +58,16 @@ java {
 
 tasks.test {
     systemProperty("java.util.logging.manager", "org.jboss.logmanager.LogManager")
+}
+
+// Format Java otomatis (F28). Ratchet: hanya file yang berubah vs origin/main
+// yang diformat/dicek, sehingga commit lama tidak di-reformat massal.
+spotless {
+    ratchetFrom("origin/main")
+    java {
+        palantirJavaFormat("2.102.0")
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
 }

@@ -27,6 +27,5 @@ public record Invoice(
         BigDecimal subtotal,
         BigDecimal taxAmount,
         BigDecimal total,
-        List<InvoiceItem> items
-) {
-}
+        boolean overdue,
+        List<InvoiceItem> items) {}

@@ -4,7 +4,6 @@ import com.qouver.fond.common.ApiException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
-
 import java.util.List;
 
 /**
@@ -21,21 +20,20 @@ public class ClientService {
     }
 
     public Client get(long id) {
-        return repository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("klien tidak ditemukan"));
+        return repository.findById(id).orElseThrow(() -> ApiException.notFound("klien tidak ditemukan"));
     }
 
     @Transactional
     public Client create(ClientInput in) {
-        long id = repository.create(in.name(), in.email(), in.phone(), in.address(),
-                in.taxId(), in.defaultCurrency(), in.notes());
+        long id = repository.create(
+                in.name(), in.email(), in.phone(), in.address(), in.taxId(), in.defaultCurrency(), in.notes());
         return get(id);
     }
 
     @Transactional
     public Client update(long id, ClientInput in) {
-        if (!repository.update(id, in.name(), in.email(), in.phone(), in.address(),
-                in.taxId(), in.defaultCurrency(), in.notes())) {
+        if (!repository.update(
+                id, in.name(), in.email(), in.phone(), in.address(), in.taxId(), in.defaultCurrency(), in.notes())) {
             throw ApiException.notFound("klien tidak ditemukan");
         }
         return get(id);
@@ -47,7 +45,7 @@ public class ClientService {
             if (!repository.delete(id)) {
                 throw ApiException.notFound("klien tidak ditemukan");
             }
-        } catch (org.jooq.exception.DataAccessException e) {
+        } catch (org.jooq.exception.IntegrityConstraintViolationException e) {
             // FK: klien masih punya project.
             throw ApiException.conflict("klien masih dipakai (mis. project)");
         }

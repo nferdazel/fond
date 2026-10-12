@@ -4,8 +4,6 @@ import io.quarkus.logging.Log;
 import io.quarkus.scheduler.Scheduled;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
-
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -14,6 +12,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
  * Pemeriksa health berkala (pengganti peran Uptime Kuma).
@@ -41,6 +40,10 @@ public class MonitorScheduler {
     @ConfigProperty(name = "fond.monitor.stale-seconds", defaultValue = "300")
     long staleSeconds;
 
+    /** Ambang kegagalan beruntun sebelum insiden DOWN dibuka (anti-flapping). */
+    @ConfigProperty(name = "fond.monitor.fail-threshold", defaultValue = "2")
+    int failThreshold;
+
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .followRedirects(HttpClient.Redirect.NEVER)
@@ -63,11 +66,13 @@ public class MonitorScheduler {
         for (Monitor m : monitors) {
             try {
                 if (m.isPush()) {
-                    checkService.checkPush(m);
-                } else if ("tcp".equals(m.kind())) {
-                    checkService.check(m, this::probeTcp);
+                    dispatch(m, checkService.checkPush(m, failThreshold));
                 } else {
-                    checkService.check(m, this::probeHttp);
+                    // Probe jaringan dijalankan di luar transaksi; penulisan hasil
+                    // + transisi insiden ada di MonitorCheckService (transaksi pendek).
+                    MonitorProbe probe = "tcp".equals(m.kind()) ? this::probeTcp : this::probeHttp;
+                    MonitorProbe.Result r = probe.run(m);
+                    dispatch(m, checkService.recordResult(m, r, failThreshold));
                 }
             } catch (Exception e) {
                 // Satu monitor gagal TIDAK menghentikan putaran/scheduler.
@@ -75,6 +80,15 @@ public class MonitorScheduler {
             }
         }
         lastRunEpoch = System.currentTimeMillis();
+    }
+
+    /** Kirim notifikasi setelah transaksi selesai (I/O jaringan di luar transaksi). */
+    private void dispatch(Monitor m, MonitorCheckService.Outcome outcome) {
+        switch (outcome.verdict()) {
+            case DOWN -> notifier.down(m, outcome.cause());
+            case UP -> notifier.up(m);
+            case NONE -> {}
+        }
     }
 
     private MonitorProbe.Result probeHttp(Monitor m) {

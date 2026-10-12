@@ -2,11 +2,12 @@ package com.qouver.fond.billing;
 
 import com.qouver.fond.common.ApiException;
 import com.qouver.fond.freelance.ClientRepository;
+import com.qouver.fond.freelance.ProjectRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
-
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
@@ -25,6 +26,9 @@ public class InvoiceService {
     @Inject
     ClientRepository clientRepository;
 
+    @Inject
+    ProjectRepository projectRepository;
+
     public List<Invoice> list() {
         return repository.findAll();
     }
@@ -36,13 +40,28 @@ public class InvoiceService {
     @Transactional
     public Invoice create(InvoiceInput in) {
         requireClient(in.clientId());
+        requireProject(in.projectId());
         validate(in);
 
         String number = generateNumber(in.issuedAt());
         BigDecimal rate = in.exchangeRate() == null ? BigDecimal.ONE : in.exchangeRate();
         String currency = in.currency() == null ? "IDR" : in.currency();
-        long id = repository.createHeader(in.clientId(), in.projectId(), number, currency, rate,
-                in.issuedAt(), in.dueDays(), taxRate(in), in.notes());
+        long id;
+        try {
+            id = repository.createHeader(
+                    in.clientId(),
+                    in.projectId(),
+                    number,
+                    currency,
+                    rate,
+                    in.issuedAt(),
+                    in.dueDays(),
+                    taxRate(in),
+                    in.notes());
+        } catch (org.jooq.exception.IntegrityConstraintViolationException e) {
+            // UNIQUE(number): dua pembuatan bersamaan bisa mengambil nomor yang sama.
+            throw ApiException.conflict("nomor invoice bentrok; coba lagi");
+        }
         insertItems(id, in.items());
         return loadWithTotals(id);
     }
@@ -50,12 +69,24 @@ public class InvoiceService {
     @Transactional
     public Invoice update(long id, InvoiceInput in) {
         requireClient(in.clientId());
+        requireProject(in.projectId());
         validate(in);
+        Invoice current = repository.findById(id).orElseThrow(() -> ApiException.notFound("invoice tidak ditemukan"));
+        if ("void".equals(current.status())) {
+            // void = final; invoice yang dibatalkan tidak diubah lagi.
+            throw ApiException.conflict("invoice sudah dibatalkan (void)");
+        }
         // Status tidak diubah lewat update (lihat updateStatus).
-        if (!repository.updateHeader(id, in.clientId(), in.projectId(),
+        if (!repository.updateHeader(
+                id,
+                in.clientId(),
+                in.projectId(),
                 in.currency() == null ? "IDR" : in.currency(),
                 in.exchangeRate() == null ? BigDecimal.ONE : in.exchangeRate(),
-                in.issuedAt(), in.dueDays(), taxRate(in), in.notes())) {
+                in.issuedAt(),
+                in.dueDays(),
+                taxRate(in),
+                in.notes())) {
             throw ApiException.notFound("invoice tidak ditemukan");
         }
         repository.deleteItems(id);
@@ -67,6 +98,11 @@ public class InvoiceService {
     public Invoice updateStatus(long id, String status) {
         if (status == null || !VALID_STATUS.contains(status)) {
             throw ApiException.badRequest("status tidak valid");
+        }
+        Invoice current = repository.findById(id).orElseThrow(() -> ApiException.notFound("invoice tidak ditemukan"));
+        if ("void".equals(current.status())) {
+            // void = final; invoice yang dibatalkan tidak dihidupkan lagi.
+            throw ApiException.conflict("invoice sudah dibatalkan (void)");
         }
         if (!repository.updateStatus(id, status)) {
             throw ApiException.notFound("invoice tidak ditemukan");
@@ -89,25 +125,15 @@ public class InvoiceService {
     // ── internal ──
 
     private Invoice loadWithTotals(long id) {
-        Invoice header = repository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("invoice tidak ditemukan"));
-        var items = header.items();
-        BigDecimal subtotal = InvoiceMath.subtotal(items);
-        BigDecimal tax = InvoiceMath.tax(subtotal, header.taxRate());
-        BigDecimal total = InvoiceMath.total(subtotal, tax);
-        return new Invoice(header.id(), header.clientId(), header.clientName(),
-                header.projectId(), header.projectName(), header.number(),
-                header.status(), header.currency(), header.exchangeRate(), header.issuedAt(),
-                header.dueDays(), header.taxRate(), header.notes(), header.createdAt(),
-                subtotal, tax, total, items);
+        // mapHeader sudah menghitung subtotal/tax/total/overdue (dipakai juga oleh list).
+        return repository.findById(id).orElseThrow(() -> ApiException.notFound("invoice tidak ditemukan"));
     }
 
     private void insertItems(long invoiceId, List<InvoiceItemInput> items) {
         int order = 0;
         for (var it : items) {
             BigDecimal amount = InvoiceMath.lineAmount(it.quantity(), it.unitPrice());
-            repository.createItem(invoiceId, it.description(), it.quantity(),
-                    it.unitPrice(), amount, order++);
+            repository.createItem(invoiceId, it.description(), it.quantity(), it.unitPrice(), amount, order++);
         }
     }
 
@@ -127,6 +153,12 @@ public class InvoiceService {
         }
     }
 
+    private void requireProject(Long projectId) {
+        if (projectId != null && projectRepository.findById(projectId).isEmpty()) {
+            throw ApiException.badRequest("project tidak ditemukan");
+        }
+    }
+
     private void validate(InvoiceInput in) {
         if (in.items() == null || in.items().isEmpty()) {
             throw ApiException.badRequest("invoice harus punya minimal satu item");
@@ -134,10 +166,40 @@ public class InvoiceService {
         if (in.taxRate() != null && (in.taxRate().signum() < 0 || in.taxRate().compareTo(BigDecimal.ONE) > 0)) {
             throw ApiException.badRequest("tarif pajak tidak wajar");
         }
+        if (in.exchangeRate() != null && !fitsNumeric(in.exchangeRate(), 18, 6)) {
+            throw ApiException.badRequest("kurs terlalu besar");
+        }
         for (var it : in.items()) {
             if (it.quantity() == null || it.quantity().signum() <= 0) {
                 throw ApiException.badRequest("kuantitas item harus lebih dari 0");
             }
+            if (it.unitPrice() == null) {
+                throw ApiException.badRequest("harga satuan item wajib");
+            }
+            // Tolak nilai yang tak muat kolom NUMERIC agar tidak jadi error DB 500 saat insert.
+            if (!fitsNumeric(it.quantity(), 12, 2)) {
+                throw ApiException.badRequest("kuantitas item terlalu besar");
+            }
+            if (!fitsNumeric(it.unitPrice(), 14, 2)) {
+                throw ApiException.badRequest("harga satuan item terlalu besar");
+            }
+            BigDecimal amount = InvoiceMath.lineAmount(it.quantity(), it.unitPrice());
+            if (!fitsNumeric(amount, 14, 2)) {
+                throw ApiException.badRequest("total baris item terlalu besar");
+            }
         }
+    }
+
+    /**
+     * true bila value muat kolom NUMERIC(precision, scale). Nilai dibulatkan ke
+     * `scale` dulu (seperti perilaku Postgres) lalu dicek: digit integer
+     * (precision - scale) tidak boleh melebihi p - s.
+     */
+    private static boolean fitsNumeric(BigDecimal value, int precision, int scale) {
+        if (value == null) {
+            return true;
+        }
+        BigDecimal rounded = value.setScale(scale, RoundingMode.HALF_UP);
+        return rounded.precision() - rounded.scale() <= precision - scale;
     }
 }

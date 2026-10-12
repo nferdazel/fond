@@ -3,17 +3,16 @@ package com.qouver.fond.monitor;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
-
 import java.time.Duration;
 import java.time.OffsetDateTime;
 
 /**
- * Satu pemeriksaan monitor dalam satu transaksi pendek.
+ * Menulis hasil cek + transisi insiden dalam transaksi pendek (hanya DB).
  *
- * Dipisah dari {@link MonitorScheduler} agar:
- *  - transaksi tidak menahan koneksi DB selama HTTP ke target/Telegram;
- *  - kegagalan satu monitor tidak membatalkan putaran lain (scheduler
- *    menangkap error per monitor).
+ * I/O jaringan TIDAK boleh terjadi di dalam transaksi: probe HTTP/TCP dijalankan
+ * pemanggil ({@link MonitorScheduler}) di luar transaksi, dan notifikasi Telegram
+ * dikirim oleh pemanggil berdasarkan {@link Outcome} yang dikembalikan. Dengan
+ * begitu transaksi tidak menahan koneksi DB selama panggilan jaringan (timeout 8s).
  */
 @ApplicationScoped
 public class MonitorCheckService {
@@ -21,30 +20,28 @@ public class MonitorCheckService {
     @Inject
     MonitorRepository repository;
 
-    @Inject
-    Notifier notifier;
-
-    /** Cek satu monitor sesuai jenisnya, lalu transisi insiden + notifikasi. */
-    @Transactional
-    public void check(Monitor m, MonitorProbe probe) {
-        boolean up;
-        Integer status = null;
-        Integer latency = null;
-        String error = null;
-
-        MonitorProbe.Result r = probe.run(m);
-        up = r.up();
-        status = r.statusCode();
-        latency = r.latencyMs();
-        error = r.error();
-
-        repository.recordCheck(m.id(), up, status, latency, error);
-        transition(m, up, error);
+    /** Transisi yang perlu memicu notifikasi (dikirim di luar transaksi). */
+    public enum Verdict {
+        NONE,
+        DOWN,
+        UP
     }
 
-    /** Push monitor: pakai data heartbeat (bukan probe jaringan). */
+    public record Outcome(Verdict verdict, String cause) {
+        static Outcome none() {
+            return new Outcome(Verdict.NONE, null);
+        }
+    }
+
+    /** Catat hasil probe (sudah dijalankan di luar transaksi) + transisi insiden. */
     @Transactional
-    public void checkPush(Monitor m) {
+    public Outcome recordResult(Monitor m, MonitorProbe.Result r, int failThreshold) {
+        return record(m.id(), r.up(), r.statusCode(), r.latencyMs(), r.error(), failThreshold);
+    }
+
+    /** Push monitor: hitung status dari heartbeat, catat + transisi. Tanpa I/O jaringan. */
+    @Transactional
+    public Outcome checkPush(Monitor m, int failThreshold) {
         OffsetDateTime last = repository.lastHeartbeat(m.id());
         boolean up;
         String error = null;
@@ -58,19 +55,26 @@ public class MonitorCheckService {
                 error = "heartbeat kedaluwarsa";
             }
         }
-        repository.recordCheck(m.id(), up, null, null, error);
-        transition(m, up, error);
+        return record(m.id(), up, null, null, error, failThreshold);
     }
 
-    /** Buka/tutup insiden + notifikasi saat status berubah. */
-    private void transition(Monitor m, boolean up, String cause) {
-        var open = repository.openIncident(m.id());
+    /** Buka/tutup insiden saat status berubah. Murni DB. */
+    private Outcome record(
+            long monitorId, boolean up, Integer statusCode, Integer latencyMs, String error, int failThreshold) {
+        repository.recordCheck(monitorId, up, statusCode, latencyMs, error);
+        var open = repository.openIncident(monitorId);
         if (!up && open.isEmpty()) {
-            repository.openIncident(m.id(), cause);
-            notifier.down(m, cause);
+            // Histeresis: jangan buka insiden sebelum N hasil cek terbaru
+            // semuanya gagal (anti-flapping).
+            if (!repository.recentAllDown(monitorId, failThreshold)) {
+                return Outcome.none();
+            }
+            repository.openIncident(monitorId, error);
+            return new Outcome(Verdict.DOWN, error);
         } else if (up && open.isPresent()) {
             repository.resolveIncident(open.get());
-            notifier.up(m);
+            return new Outcome(Verdict.UP, null);
         }
+        return Outcome.none();
     }
 }

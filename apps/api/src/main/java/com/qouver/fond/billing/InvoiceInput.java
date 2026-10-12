@@ -1,10 +1,10 @@
 package com.qouver.fond.billing;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -21,5 +21,4 @@ public record InvoiceInput(
         @PositiveOrZero int dueDays,
         @PositiveOrZero BigDecimal taxRate,
         @Size(max = 1000) String notes,
-        @NotNull @Size(min = 1) List<@NotNull InvoiceItemInput> items) {
-}
+        @NotNull @Size(min = 1) List<@NotNull @Valid InvoiceItemInput> items) {}

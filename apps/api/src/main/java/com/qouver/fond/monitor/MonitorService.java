@@ -4,7 +4,6 @@ import com.qouver.fond.common.ApiException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
-
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,23 +26,28 @@ public class MonitorService {
             Integer latencyMs,
             OffsetDateTime checkedAt,
             double uptime24h,
-            String pushToken) {
-    }
+            String pushToken) {}
 
     @Transactional
     public List<MonitorStatus> statuses() {
         var latest = repository.latestStatuses();
         List<MonitorStatus> out = new ArrayList<>();
         for (var s : latest) {
-            var m = repository.findById(s.monitorId()).orElse(null);
-            if (m == null) continue;
-            String token = m.isPush()
-                    ? repository.ensurePushToken(m.id()).orElse(null)
+            String token = "push".equals(s.kind())
+                    ? repository.findPushToken(s.monitorId()).orElse(null)
                     : null;
             out.add(new MonitorStatus(
-                    m.id(), m.name(), m.url(), m.kind(), m.active(),
-                    s.up(), s.statusCode(), s.latencyMs(), s.checkedAt(),
-                    repository.uptimePercent(m.id(), 24), token));
+                    s.monitorId(),
+                    s.name(),
+                    s.url(),
+                    s.kind(),
+                    s.active(),
+                    s.up(),
+                    s.statusCode(),
+                    s.latencyMs(),
+                    s.checkedAt(),
+                    repository.uptimePercent(s.monitorId(), 24),
+                    token));
         }
         return out;
     }
@@ -60,7 +64,10 @@ public class MonitorService {
         if (!k.equals("http") && !k.equals("push")) throw ApiException.badRequest("kind harus http|push");
         int iv = intervalSec <= 0 ? 60 : intervalSec;
         long id = repository.create(name.trim(), url.trim(), k, iv);
-        return repository.findById(id).orElseThrow();
+        if ("push".equals(k)) {
+            repository.createPushToken(id);
+        }
+        return repository.findById(id).orElseThrow(() -> ApiException.notFound("monitor tidak ditemukan"));
     }
 
     @Transactional
@@ -86,5 +93,4 @@ public class MonitorService {
         }
         repository.touchHeartbeat(token);
     }
-
 }

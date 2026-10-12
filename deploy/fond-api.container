@@ -15,10 +15,16 @@ PublishPort=127.0.0.1:8099:8099
 EnvironmentFile=/srv/qouver/apps/fond/env/fond-api.env
 # JVM tuning ada di Dockerfile (ENV JAVA_OPTS). Bisa dioverride di sini bila perlu.
 #
-# Metrik & log server dashboard. Log di-mount `:ro,z` (read-only + relabel
-# SELinux bersama) agar container bisa membacanya di host ber-SELinux.
-Volume=/proc:/host/proc:ro
+# Metrik & log server dashboard. Root host di-mount read-only di /host agar
+# metrik disk (/host) dan /proc host (/host/proc) terbaca. Log juga `:ro`.
+Volume=/:/host:ro
 Pull=never
+
+# Hardening. ReadOnly/Tmpfs belum diterapkan — perlu verifikasi jalur tulis
+# runtime dulu (AppCDS/Quarkus) sebelum diaktifkan.
+NoNewPrivileges=true
+DropCapability=ALL
+User=1001
 
 [Service]
 Restart=always
