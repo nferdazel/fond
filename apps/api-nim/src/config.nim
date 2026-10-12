@@ -21,6 +21,9 @@ type
     dbPassword*: string     ## DB_PASSWORD; sentinel "__set_me__" -> gagal bila prod
     cookieSecure*: bool     ## FOND_AUTH_COOKIE_SECURE, default (profile == "prod")
     migrationsDir*: string  ## FOND_MIGRATIONS_DIR; kosong -> migrasi dilewati
+    serverServices*: string ## FOND_SERVER_SERVICES; daftar "Nama=url" dipisah koma
+    procDir*: string        ## FOND_SERVER_PROC_DIR, default /host/proc
+    hostRoot*: string       ## FOND_SERVER_HOST_ROOT, default /host
 
 const
   passwordSentinel* = "__set_me__"
@@ -63,6 +66,14 @@ proc loadConfig*(): Config =
   result.dbPassword = getEnv("DB_PASSWORD", passwordSentinel)
   result.cookieSecure = envBool("FOND_AUTH_COOKIE_SECURE", profile == "prod")
   result.migrationsDir = getEnv("FOND_MIGRATIONS_DIR", "")
+  # Nilai bawaan sama dengan application.properties versi Java, supaya cutover
+  # tidak butuh env baru (dan perilaku lokal pun sama).
+  result.serverServices = getEnv("FOND_SERVER_SERVICES",
+    "fond=https://fond.qouver.com/api/ping,sds=https://sds.qouver.com," &
+      "cbs=https://cbs.qouver.com,skyward=https://skyward.qouver.com," &
+      "qouver=https://qouver.com")
+  result.procDir = getEnv("FOND_SERVER_PROC_DIR", "/host/proc")
+  result.hostRoot = getEnv("FOND_SERVER_HOST_ROOT", "/host")
 
   if profile == "prod" and
       (result.dbPassword.len == 0 or result.dbPassword == passwordSentinel):

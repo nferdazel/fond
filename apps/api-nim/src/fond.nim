@@ -29,7 +29,7 @@ proc main() =
   projects.registerRoutes(conn)
   invoices.registerRoutes(conn)
   payments.registerRoutes(conn)
-  server.registerRoutes(conn)
+  server.registerRoutes(conn, cfg)
   registerAuthFilter(conn)
 
   if cfg.migrationsDir.len > 0:
