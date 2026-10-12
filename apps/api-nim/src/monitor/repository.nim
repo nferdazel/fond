@@ -1,0 +1,173 @@
+## Akses data monitoring. SQL-nya **porting langsung** dari
+## `MonitorRepository.java` supaya perilakunya sama terhadap DB yang sama
+## (tabel `monitor`, `check_result`, `incident`, `push_heartbeat` —
+## `V5__health_monitoring.sql`).
+##
+## `created_at`/`checked_at` diformat ISO-8601 UTC langsung di SQL
+## (`to_char ... AT TIME ZONE 'UTC'`) supaya bentuknya tidak bergantung pada
+## TimeZone sesi Postgres — sama seperti modul freelance/billing.
+
+import std/[options, strutils, sysrand]
+
+import ../db
+
+type
+  Monitor* = object
+    id*: int64
+    name*, url*, kind*: string
+    intervalSec*: int
+    active*: bool
+    createdAt*: string
+
+  LatestStatus* = object
+    ## Baris mentah status terakhir — identitas monitor + hasil `check_result`
+    ## terbaru (boleh null bila belum pernah dicek).
+    monitorId*: int64
+    name*, url*, kind*: string
+    active*: bool
+    up*: Option[bool]
+    statusCode*: Option[int]
+    latencyMs*: Option[int]
+    checkedAt*: Option[string]
+
+  Incident* = object
+    id*: int64
+    monitorId*: int64
+    monitorName*: string
+    startedAt*: string
+    resolvedAt*: Option[string]
+    cause*: Option[string]
+
+const
+  monitorColumns =
+    "id, name, url, kind, interval_sec, active, " &
+      "to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS created_at"
+
+proc optInt(row: Row, col: string): Option[int] =
+  if row.isNull(col): none(int) else: some(row.intv(col))
+
+proc optBool(row: Row, col: string): Option[bool] =
+  if row.isNull(col): none(bool) else: some(row.boolv(col))
+
+proc toMonitor(row: Row): Monitor =
+  Monitor(
+    id: int64(row.intv("id")),
+    name: row.str("name"),
+    url: row.str("url"),
+    kind: row.str("kind"),
+    intervalSec: row.intv("interval_sec"),
+    active: row.boolv("active"),
+    createdAt: row.str("created_at"))
+
+# ── monitor ─────────────────────────────────────────────────────────────────
+
+proc findAll*(db: Db): seq[Monitor] =
+  for row in db.queryRows("SELECT " & monitorColumns & " FROM monitor ORDER BY name"):
+    result.add toMonitor(row)
+
+proc findById*(db: Db, id: int64): Option[Monitor] =
+  let row = db.queryOne("SELECT " & monitorColumns & " FROM monitor WHERE id = ?",
+    arg($id))
+  if row.isSome: some(toMonitor(row.get)) else: none(Monitor)
+
+proc create*(db: Db, name, url, kind: string, intervalSec: int): int64 =
+  let row = db.queryOne(
+    "INSERT INTO monitor (name, url, kind, interval_sec) VALUES (?, ?, ?, ?) " &
+      "RETURNING id",
+    arg(name), arg(url), arg(kind), arg(intervalSec))
+  if row.isNone:
+    raise newException(DbError, "gagal membuat monitor")
+  int64(row.get.intv("id"))
+
+proc delete*(db: Db, id: int64): bool =
+  db.exec("DELETE FROM monitor WHERE id = ?", arg($id)) > 0
+
+proc setActive*(db: Db, id: int64, active: bool): bool =
+  db.exec("UPDATE monitor SET active = ? WHERE id = ?", arg(active), arg($id)) > 0
+
+# ── hasil cek ───────────────────────────────────────────────────────────────
+
+proc latestStatuses*(db: Db): seq[LatestStatus] =
+  ## Status + identitas tiap monitor untuk halaman, satu kueri (LATERAL).
+  const sql = "SELECT m.id AS monitor_id, m.name, m.url, m.kind, m.active, " &
+    "r.up, r.status_code, r.latency_ms, " &
+    "to_char(r.checked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS checked_at " &
+    "FROM monitor m " &
+    "LEFT JOIN LATERAL (SELECT up, status_code, latency_ms, checked_at " &
+    "  FROM check_result c WHERE c.monitor_id = m.id " &
+    "  ORDER BY checked_at DESC LIMIT 1) r ON true " &
+    "ORDER BY m.name"
+  for row in db.queryRows(sql):
+    result.add LatestStatus(
+      monitorId: int64(row.intv("monitor_id")),
+      name: row.str("name"),
+      url: row.str("url"),
+      kind: row.str("kind"),
+      active: row.boolv("active"),
+      up: optBool(row, "up"),
+      statusCode: optInt(row, "status_code"),
+      latencyMs: optInt(row, "latency_ms"),
+      checkedAt: row.optStr("checked_at"))
+
+proc uptimePercent*(db: Db, monitorId: int64, hours: int): float =
+  ## Persen uptime N jam terakhir; -1.0 bila belum ada data (unknown) —
+  ## parity `MonitorRepository.uptimePercent`.
+  let totalRow = db.queryOne(
+    "SELECT count(*) AS n FROM check_result WHERE monitor_id = ? " &
+      "AND checked_at > now() - (? || ' hours')::interval",
+    arg($monitorId), arg(hours))
+  let total = if totalRow.isSome: totalRow.get.intv("n") else: 0
+  if total == 0:
+    return -1.0
+  let upRow = db.queryOne(
+    "SELECT count(*) AS n FROM check_result WHERE monitor_id = ? AND up = true " &
+      "AND checked_at > now() - (? || ' hours')::interval",
+    arg($monitorId), arg(hours))
+  let up = if upRow.isSome: upRow.get.intv("n") else: 0
+  (up.float * 100.0) / total.float
+
+# ── insiden ─────────────────────────────────────────────────────────────────
+
+proc recentIncidents*(db: Db, limit: int): seq[Incident] =
+  const sql = "SELECT i.id, i.monitor_id, m.name AS monitor_name, " &
+    "to_char(i.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS started_at, " &
+    "to_char(i.resolved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS resolved_at, " &
+    "i.cause " &
+    "FROM incident i JOIN monitor m ON m.id = i.monitor_id " &
+    "ORDER BY i.started_at DESC LIMIT ?"
+  for row in db.queryRows(sql, arg(limit)):
+    result.add Incident(
+      id: int64(row.intv("id")),
+      monitorId: int64(row.intv("monitor_id")),
+      monitorName: row.str("monitor_name"),
+      startedAt: row.str("started_at"),
+      resolvedAt: row.optStr("resolved_at"),
+      cause: row.optStr("cause"))
+
+# ── push heartbeat ──────────────────────────────────────────────────────────
+
+proc createPushToken*(db: Db, monitorId: int64): string =
+  ## Token acak 32 heksadesimal huruf kecil, setara `UUID.randomUUID()` tanpa
+  ## tanda hubung versi Java. Sumber acak dari OS (`sysrand`), bukan time-seed.
+  var token = ""
+  for b in urandom(16):
+    token.add toHex(b, 2)
+  token = token.toLowerAscii()
+  discard db.exec("INSERT INTO push_heartbeat (monitor_id, token) VALUES (?, ?)",
+    arg($monitorId), arg(token))
+  token
+
+proc findPushToken*(db: Db, monitorId: int64): Option[string] =
+  ## LIMIT 1 agar aman walau ada baris duplikat lama (parity Java).
+  let row = db.queryOne(
+    "SELECT token FROM push_heartbeat WHERE monitor_id = ? LIMIT 1", arg($monitorId))
+  if row.isSome: some(row.get.str("token")) else: none(string)
+
+proc monitorIdByToken*(db: Db, token: string): Option[int64] =
+  let row = db.queryOne("SELECT monitor_id FROM push_heartbeat WHERE token = ?",
+    arg(token))
+  if row.isSome: some(int64(row.get.intv("monitor_id"))) else: none(int64)
+
+proc touchHeartbeat*(db: Db, token: string) =
+  discard db.exec("UPDATE push_heartbeat SET last_seen_at = now() WHERE token = ?",
+    arg(token))
