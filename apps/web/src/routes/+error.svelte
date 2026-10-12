@@ -1,21 +1,22 @@
 <script lang="ts">
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
+  import { t } from '$lib/i18n.svelte';
 </script>
 
 <svelte:head>
-  <title>Kesalahan · fond</title>
+  <title>{t('error.docTitle')}</title>
 </svelte:head>
 
 <div class="box">
-  <h1>Terjadi kesalahan</h1>
+  <h1>{t('error.title')}</h1>
   <p class="muted">
-    Halaman tidak bisa ditampilkan.
-    {#if $page.error?.message}
-      <br /><span class="detail">{$page.error.message}</span>
+    {t('error.body')}
+    {#if page.error?.message}
+      <br /><span class="detail">{page.error.message}</span>
     {/if}
   </p>
   <div class="actions">
-    <a class="btn-link" href="/">Kembali ke ringkasan</a>
+    <a class="btn-link" href="/">{t('error.backHome')}</a>
   </div>
 </div>
 

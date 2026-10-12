@@ -96,8 +96,8 @@ export const en: Dict = {
   'status.paused': 'Paused',
   'status.done': 'Done',
 
-
   'invoices.title': 'Invoices',
+  'invoices.overdue': 'Overdue',
   'invoices.eyebrow': 'Billing',
   'invoices.tabInvoices': 'Invoices',
   'invoices.add': 'New invoice',
@@ -151,7 +151,6 @@ export const en: Dict = {
   'billing.charge': 'Bill',
   'billing.income': 'Income (IDR)',
 
-
   'overview.title': 'Overview',
   'overview.eyebrow': 'Workspace',
   'work.title': 'Work',
@@ -182,7 +181,8 @@ export const en: Dict = {
 
   'server.mapTitle': 'Operations map',
   'server.legendActivity': 'Blinking = activity',
-  'server.mapHint': 'Each sphere is a service, live from server data. Packets move on health checks; the core pulses with load.',
+  'server.mapHint':
+    'Each sphere is a service, live from server data. Packets move on health checks; the core pulses with load.',
   'server.host': 'Host',
   'server.load': 'Load 1 min',
   'server.memory': 'Memory available',
@@ -205,10 +205,18 @@ export const en: Dict = {
   'server.logError': 'Could not load log',
   'server.logEmpty': '(empty)',
   'server.emptyServices': 'No service targets.',
+  'server.noData': 'No data',
 
   'cms.title': 'Blog',
   'cms.lead': 'The blog page is not built yet.',
-  'cms.body': 'Planned: manage articles (markdown) published to qouver.com via commit, keeping the site static. Nothing to show here yet.'
+  'cms.body':
+    'Planned: manage articles (markdown) published to qouver.com via commit, keeping the site static. Nothing to show here yet.',
+
+  'error.docTitle': 'Error · fond',
+  'error.title': 'Something went wrong',
+  'error.body': 'The page could not be shown.',
+  'error.backHome': 'Back to overview',
+  'scene.error': '3D failed to load'
 };
 
 /** Katalog Indonesia. */
@@ -300,8 +308,8 @@ export const id: Dict = {
   'status.paused': 'Jeda',
   'status.done': 'Selesai',
 
-
   'invoices.title': 'Invoice',
+  'invoices.overdue': 'Jatuh tempo',
   'invoices.eyebrow': 'Tagihan',
   'invoices.tabInvoices': 'Invoice',
   'invoices.add': 'Buat invoice',
@@ -355,7 +363,6 @@ export const id: Dict = {
   'billing.charge': 'Tagih',
   'billing.income': 'Pemasukan (IDR)',
 
-
   'overview.title': 'Ringkasan',
   'overview.eyebrow': 'Ruang kerja',
   'work.title': 'Kerja',
@@ -386,7 +393,8 @@ export const id: Dict = {
 
   'server.mapTitle': 'Peta operasi',
   'server.legendActivity': 'Berkedip = aktivitas',
-  'server.mapHint': 'Tiap bola adalah satu layanan, langsung dari data server. Paket bergerak saat health check; inti berdenyut mengikuti beban.',
+  'server.mapHint':
+    'Tiap bola adalah satu layanan, langsung dari data server. Paket bergerak saat health check; inti berdenyut mengikuti beban.',
   'server.host': 'Host',
   'server.load': 'Beban 1 menit',
   'server.memory': 'Memori tersedia',
@@ -409,10 +417,18 @@ export const id: Dict = {
   'server.logError': 'Gagal memuat log',
   'server.logEmpty': '(kosong)',
   'server.emptyServices': 'Tidak ada target layanan.',
+  'server.noData': 'Tanpa data',
 
   'cms.title': 'Blog',
   'cms.lead': 'Halaman blog belum dibangun.',
-  'cms.body': 'Rencananya: kelola artikel (markdown) yang dipublikasikan ke qouver.com lewat commit, situs tetap statis. Belum ada yang bisa ditampilkan.'
+  'cms.body':
+    'Rencananya: kelola artikel (markdown) yang dipublikasikan ke qouver.com lewat commit, situs tetap statis. Belum ada yang bisa ditampilkan.',
+
+  'error.docTitle': 'Kesalahan · fond',
+  'error.title': 'Terjadi kesalahan',
+  'error.body': 'Halaman tidak bisa ditampilkan.',
+  'error.backHome': 'Kembali ke ringkasan',
+  'scene.error': '3D gagal dimuat'
 };
 
 const catalogs: Record<Locale, Dict> = { en, id };

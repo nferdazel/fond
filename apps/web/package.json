@@ -8,13 +8,20 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "format": "bash scripts/format-write.sh",
+    "format:check": "bash scripts/format-check.sh"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^3.0.6",
     "@sveltejs/kit": "^2.8.0",
     "@sveltejs/vite-plugin-svelte": "^4.0.0",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/svelte": "^5.2.8",
     "@types/three": "^0.186.0",
+    "jsdom": "^26.0.0",
+    "prettier": "^3.9.0",
+    "prettier-plugin-svelte": "^4.1.1",
     "svelte": "^5.1.0",
     "svelte-check": "^4.0.5",
     "three": "^0.186.1",

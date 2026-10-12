@@ -4,7 +4,7 @@
   import { serverApi } from '$lib/server';
   import { monitorApi } from '$lib/monitors';
   import type { MonitorStatus, Incident } from '$lib/monitors';
-  import { t } from '$lib/i18n.svelte';
+  import { t, i18n } from '$lib/i18n.svelte';
   import type { HostMetrics, ServiceHealth } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
   import ErrorBanner from '$components/ErrorBanner.svelte';
@@ -35,8 +35,14 @@
   function applyMetrics(h: HostMetrics) {
     host = h;
     loads = push(loads, h.load1);
-    memPct = push(memPct, h.memTotalKb ? ((h.memTotalKb - h.memAvailableKb) / h.memTotalKb) * 100 : 0);
-    diskPct = push(diskPct, h.diskTotalBytes ? ((h.diskTotalBytes - h.diskFreeBytes) / h.diskTotalBytes) * 100 : 0);
+    memPct = push(
+      memPct,
+      h.memTotalKb ? ((h.memTotalKb - h.memAvailableKb) / h.memTotalKb) * 100 : 0
+    );
+    diskPct = push(
+      diskPct,
+      h.diskTotalBytes ? ((h.diskTotalBytes - h.diskFreeBytes) / h.diskTotalBytes) * 100 : 0
+    );
     lastRefresh = new Date().toLocaleTimeString();
   }
 
@@ -89,12 +95,21 @@
     const dur = inc.resolvedAt
       ? Math.round((new Date(inc.resolvedAt).getTime() - start.getTime()) / 60000)
       : null;
-    const when = start.toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const when = start.toLocaleString(i18n.intlLocale(), {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
     return dur === null ? `${when} · ${t('server.ongoing')}` : `${when} · ${dur}m`;
   }
-  const memUsedPct = $derived(host && host.memTotalKb ? (host.memTotalKb - host.memAvailableKb) / host.memTotalKb : 0);
+  const memUsedPct = $derived(
+    host && host.memTotalKb ? (host.memTotalKb - host.memAvailableKb) / host.memTotalKb : 0
+  );
   const diskUsedPct = $derived(
-    host && host.diskTotalBytes ? (host.diskTotalBytes - host.diskFreeBytes) / host.diskTotalBytes : 0
+    host && host.diskTotalBytes
+      ? (host.diskTotalBytes - host.diskFreeBytes) / host.diskTotalBytes
+      : 0
   );
 </script>
 
@@ -112,95 +127,110 @@
   <p class="muted">{t('app.loading')}</p>
 {:else if host}
   <div class="page">
-  <!-- Baris status & ringkas -->
-  <div class="bar">
-    <span class="stamp">
-      <span class="dot" class:live class:dead={!live} aria-hidden="true"></span>
-      {live ? t('server.live') : t('server.disconnected')} · {lastRefresh}
-    </span>
-    <span class="summary-ok">
-      {t('server.servicesUp', { up: upCount, total: monitors.length })}
-    </span>
-  </div>
+    <!-- Baris status & ringkas -->
+    <div class="bar">
+      <span class="stamp">
+        <span class="dot" class:live class:dead={!live} aria-hidden="true"></span>
+        {live ? t('server.live') : t('server.disconnected')} · {lastRefresh}
+      </span>
+      <span class="summary-ok">
+        {t('server.servicesUp', { up: upCount, total: monitors.length })}
+      </span>
+    </div>
 
-  <!-- Grid: kiri scene + metrik, kanan daftar layanan -->
-  <div class="grid">
-    <section class="left">
-      <ServerScene {services} {host} />
-      <ul class="legend">
-        <li><span class="swatch up"></span>{t('server.up')}</li>
-        <li><span class="swatch down"></span>{t('server.down')}</li>
-        <li><span class="swatch blink"></span>{t('server.legendActivity')}</li>
-      </ul>
+    <!-- Grid: kiri scene + metrik, kanan daftar layanan -->
+    <div class="grid">
+      <section class="left">
+        <ServerScene {services} {host} />
+        <ul class="legend">
+          <li><span class="swatch up"></span>{t('server.up')}</li>
+          <li><span class="swatch down"></span>{t('server.down')}</li>
+          <li><span class="swatch blink"></span>{t('server.legendActivity')}</li>
+        </ul>
 
-      <div class="metrics">
-        <div class="metric">
-          <div class="m-head">
-            <span class="eyebrow">{t('server.load')}</span>
-            <strong>{host.load1.toFixed(2)}</strong>
+        <div class="metrics">
+          <div class="metric">
+            <div class="m-head">
+              <span class="eyebrow">{t('server.load')}</span>
+              <strong>{host.load1.toFixed(2)}</strong>
+            </div>
+            <Sparkline values={loads} max={2} />
+            <span class="m-sub">5m {host.load5.toFixed(2)} · 15m {host.load15.toFixed(2)}</span>
           </div>
-          <Sparkline values={loads} max={2} />
-          <span class="m-sub">5m {host.load5.toFixed(2)} · 15m {host.load15.toFixed(2)}</span>
-        </div>
-        <div class="metric">
-          <div class="m-head">
-            <span class="eyebrow">{t('server.memory')}</span>
-            <strong>{(memUsedPct * 100).toFixed(0)}%</strong>
+          <div class="metric">
+            <div class="m-head">
+              <span class="eyebrow">{t('server.memory')}</span>
+              <strong>{(memUsedPct * 100).toFixed(0)}%</strong>
+            </div>
+            <Sparkline values={memPct} max={100} color="var(--ok)" />
+            <span class="m-sub"
+              >{mb(host.memAvailableKb)} {t('server.free')} / {mb(host.memTotalKb)}</span
+            >
           </div>
-          <Sparkline values={memPct} max={100} color="var(--ok)" />
-          <span class="m-sub">{mb(host.memAvailableKb)} {t('server.free')} / {mb(host.memTotalKb)}</span>
-        </div>
-        <div class="metric">
-          <div class="m-head">
-            <span class="eyebrow">{t('server.disk')}</span>
-            <strong class:bad={diskUsedPct > 0.85}>{(diskUsedPct * 100).toFixed(0)}%</strong>
+          <div class="metric">
+            <div class="m-head">
+              <span class="eyebrow">{t('server.disk')}</span>
+              <strong class:bad={diskUsedPct > 0.85}>{(diskUsedPct * 100).toFixed(0)}%</strong>
+            </div>
+            <Sparkline
+              values={diskPct}
+              max={100}
+              color={diskUsedPct > 0.85 ? 'var(--danger)' : 'var(--text-muted)'}
+            />
+            <span class="m-sub">{gb(host.diskFreeBytes)} {t('server.free')}</span>
           </div>
-          <Sparkline values={diskPct} max={100} color={diskUsedPct > 0.85 ? 'var(--danger)' : 'var(--text-muted)'} />
-          <span class="m-sub">{gb(host.diskFreeBytes)} {t('server.free')}</span>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="right">
-      <h2>{t('server.monitorsTitle')}</h2>
-      <ul class="services">
-        {#each monitors as m (m.id)}
-          <li class:down={m.up === false} class:unknown={m.up === null}>
-            <span class="badge" class:ok={m.up === true} class:unk={m.up === null} aria-hidden="true">
-              {m.up === true ? '✓' : m.up === false ? '✕' : '·'}
-            </span>
-            <span class="svc-name">{m.name}</span>
-            <span class="svc-status">
-              {m.up === true ? t('server.up') : m.up === false ? t('server.down') : t('server.pending')}
-              {#if m.kind === 'push' && m.pushToken && m.up !== true}
-                <button
-                  class="tiny"
-                  title={t('server.copyToken')}
-                  onclick={() => navigator.clipboard?.writeText(m.pushToken ?? '')}
-                >token</button>
-              {/if}
-            </span>
-            <span class="svc-uptime" title={t('server.uptime24hTitle')}>
-              {m.uptime24h.toFixed(1)}%
-            </span>
-            <a class="svc-link" href={m.url} target="_blank" rel="noopener">{t('common.open')}</a>
-          </li>
-        {/each}
-      </ul>
-
-      {#if incidents.length > 0}
-        <h2>{t('server.incidentsTitle')}</h2>
-        <ul class="incidents">
-          {#each incidents.slice(0, 6) as inc (inc.id)}
-            <li>
-              <span class="inc-name">{inc.monitorName}</span>
-              <span class="inc-time">{formatIncident(inc)}</span>
+      <section class="right">
+        <h2>{t('server.monitorsTitle')}</h2>
+        <ul class="services">
+          {#each monitors as m (m.id)}
+            <li class:down={m.up === false} class:unknown={m.up === null}>
+              <span
+                class="badge"
+                class:ok={m.up === true}
+                class:unk={m.up === null}
+                aria-hidden="true"
+              >
+                {m.up === true ? '✓' : m.up === false ? '✕' : '·'}
+              </span>
+              <span class="svc-name">{m.name}</span>
+              <span class="svc-status">
+                {m.up === true
+                  ? t('server.up')
+                  : m.up === false
+                    ? t('server.down')
+                    : t('server.pending')}
+                {#if m.kind === 'push' && m.pushToken && m.up !== true}
+                  <button
+                    class="tiny"
+                    title={t('server.copyToken')}
+                    onclick={() => navigator.clipboard?.writeText(m.pushToken ?? '')}>token</button
+                  >
+                {/if}
+              </span>
+              <span class="svc-uptime" title={t('server.uptime24hTitle')}>
+                {m.uptime24h < 0 ? t('server.noData') : m.uptime24h.toFixed(1) + '%'}
+              </span>
+              <a class="svc-link" href={m.url} target="_blank" rel="noopener">{t('common.open')}</a>
             </li>
           {/each}
         </ul>
-      {/if}
-    </section>
-  </div>
+
+        {#if incidents.length > 0}
+          <h2>{t('server.incidentsTitle')}</h2>
+          <ul class="incidents">
+            {#each incidents.slice(0, 6) as inc (inc.id)}
+              <li>
+                <span class="inc-name">{inc.monitorName}</span>
+                <span class="inc-time">{formatIncident(inc)}</span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+    </div>
   </div>
 {:else}
   <p class="muted">{t('app.loading')}</p>

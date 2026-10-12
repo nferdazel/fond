@@ -33,8 +33,7 @@
   }
 
   function money(n: number, currency: string): string {
-    const locale = currency === 'USD' ? 'en-US' : 'id-ID';
-    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(n || 0);
+    return new Intl.NumberFormat(i18n.intlLocale(), { style: 'currency', currency }).format(n || 0);
   }
 
   const statusLabels = $derived<Record<string, string>>({

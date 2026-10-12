@@ -76,6 +76,7 @@ export type Invoice = {
   subtotal: number;
   taxAmount: number;
   total: number;
+  overdue: boolean;
   items: InvoiceItem[];
 };
 
@@ -120,7 +121,6 @@ export type PaymentInput = {
   method?: string;
   note?: string;
 };
-
 
 export type ServiceHealth = {
   name: string;

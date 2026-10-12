@@ -1,5 +1,6 @@
 <script lang="ts">
   import { toast } from '$lib/toast.svelte';
+  import { t } from '$lib/i18n.svelte';
 </script>
 
 <!-- aria-live: pembaca layar mengumumkan tanpa memindahkan fokus. -->
@@ -7,7 +8,7 @@
   {#if toast.message}
     <div class="toast" class:err={toast.kind === 'error'}>
       {toast.message}
-      <button class="close" onclick={() => toast.clear()} aria-label="Tutup">×</button>
+      <button class="close" onclick={() => toast.clear()} aria-label={t('common.close')}>×</button>
     </div>
   {/if}
 </div>

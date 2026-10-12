@@ -16,6 +16,7 @@
   import { onMount, onDestroy } from 'svelte';
   import * as THREE from 'three';
   import type { HostMetrics, ServiceHealth } from '$lib/types';
+  import { t } from '$lib/i18n.svelte';
 
   let { services = [], host = null }: { services: ServiceHealth[]; host: HostMetrics | null } =
     $props();
@@ -214,7 +215,12 @@
     scene.add(
       new THREE.Points(
         pg,
-        new THREE.PointsMaterial({ color: dark ? 0x8a857a : 0x9a9285, size: 0.045, transparent: true, opacity: 0.5 })
+        new THREE.PointsMaterial({
+          color: dark ? 0x8a857a : 0x9a9285,
+          size: 0.045,
+          transparent: true,
+          opacity: 0.5
+        })
       )
     );
   }
@@ -532,7 +538,10 @@
         buildGraph(services);
       }
     });
-    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    themeObs.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme']
+    });
 
     return () => {
       window.removeEventListener('resize', onWindowResize);
@@ -575,9 +584,8 @@
 <div class="scene">
   <canvas bind:this={canvasEl} aria-hidden="true"></canvas>
   {#if sceneError}
-    <p class="scene-error">3D gagal dimuat: {sceneError}</p>
+    <p class="scene-error">{t('scene.error')}: {sceneError}</p>
   {/if}
-
 </div>
 
 <style>

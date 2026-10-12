@@ -4,7 +4,7 @@
   import { theme } from '$lib/theme.svelte';
   import { i18n, t } from '$lib/i18n.svelte';
   import { goto } from '$app/navigation';
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import { onMount } from 'svelte';
   import Toast from '$components/Toast.svelte';
 
@@ -17,7 +17,7 @@
     { href: '/server', key: 'nav.server' }
   ];
 
-  const isLoginPage = $derived($page.url.pathname === '/login');
+  const isLoginPage = $derived(page.url.pathname === '/login');
 
   onMount(() => {
     i18n.init();
@@ -27,7 +27,7 @@
   });
 
   $effect(() => {
-    const path = $page.url.pathname;
+    const path = page.url.pathname;
     if (!auth.ready) return;
     const onLogin = path === '/login';
     if (!auth.user && !onLogin) goto('/login');
@@ -40,7 +40,7 @@
   }
 
   function isActive(href: string): boolean {
-    return $page.url.pathname === href;
+    return page.url.pathname === href;
   }
 </script>
 
@@ -90,7 +90,7 @@
       </div>
     </aside>
 
-    <main id="konten" class="content" class:full={$page.url.pathname === '/server'} tabindex="-1">
+    <main id="konten" class="content" class:full={page.url.pathname === '/server'} tabindex="-1">
       {@render children()}
     </main>
 

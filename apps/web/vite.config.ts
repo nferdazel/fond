@@ -8,8 +8,5 @@ export default defineConfig({
       // dev: arahkan ke fond-api lokal
       '/api': 'http://127.0.0.1:8099'
     }
-  },
-  test: {
-    include: ['src/**/*.{test,spec}.ts']
   }
 });

@@ -10,5 +10,7 @@ export const invoiceApi = {
     api<Invoice>(`/invoices/${id}`, { method: 'PUT', body: input }),
   updateStatus: (id: number, status: string) =>
     api<Invoice>(`/invoices/${id}/status`, { method: 'PATCH', body: { status } }),
-  remove: (id: number) => api(`/invoices/${id}`, { method: 'DELETE' })
+  remove: (id: number) => api(`/invoices/${id}`, { method: 'DELETE' }),
+  /** URL unduh PDF (navigasi langsung, bukan fetch). */
+  pdfUrl: (id: number) => `/api/invoices/${id}/pdf`
 };

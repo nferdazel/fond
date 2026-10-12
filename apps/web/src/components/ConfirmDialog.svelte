@@ -1,13 +1,16 @@
 <script lang="ts">
+  import { t } from '$lib/i18n.svelte';
+
   /**
    * Dialog konfirmasi sederhana. Kontrol lewat prop `open`.
-   * Tutup via tombol Batal/Escape. Fokus pindah ke dialog saat terbuka.
+   * Escape/tombol Batal menutup; fokus terjebak di dalam dialog dan dikembalikan
+   * ke elemen sebelumnya saat ditutup.
    */
   let {
     open = false,
-    title = 'Konfirmasi',
+    title = t('common.confirm'),
     message = '',
-    confirmLabel = 'Ya',
+    confirmLabel = t('common.yes'),
     onConfirm,
     onCancel
   }: {
@@ -20,13 +23,44 @@
   } = $props();
 
   let dialogEl: HTMLDivElement | undefined = $state();
+  let lastFocused: HTMLElement | null = null;
+
+  const FOCUSABLE =
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
   function onKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') onCancel();
+    if (e.key === 'Escape') {
+      onCancel();
+      return;
+    }
+    if (e.key === 'Tab' && dialogEl) {
+      const items = Array.from(dialogEl.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+        (el) => el.offsetParent !== null
+      );
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
   }
 
   $effect(() => {
-    if (open && dialogEl) dialogEl.focus();
+    if (open) {
+      lastFocused = document.activeElement as HTMLElement;
+      if (dialogEl) {
+        const items = dialogEl.querySelectorAll<HTMLElement>(FOCUSABLE);
+        (items[0] ?? dialogEl).focus();
+      }
+    } else if (lastFocused) {
+      lastFocused.focus();
+      lastFocused = null;
+    }
   });
 </script>
 
@@ -45,7 +79,7 @@
       <h2>{title}</h2>
       <p>{message}</p>
       <div class="actions">
-        <button class="ghost" onclick={onCancel}>Batal</button>
+        <button class="ghost" onclick={onCancel}>{t('common.cancel')}</button>
         <button class="danger" onclick={onConfirm}>{confirmLabel}</button>
       </div>
     </div>

@@ -3,7 +3,7 @@
   import { ApiError } from '$lib/api';
   import { clientApi } from '$lib/clients';
   import { projectApi } from '$lib/projects';
-  import { t } from '$lib/i18n.svelte';
+  import { t, i18n } from '$lib/i18n.svelte';
   import { toast } from '$lib/toast.svelte';
   import type { Client, Project } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
@@ -22,7 +22,10 @@
   // filter: null = semua klien
   let filterClientId = $state<number | null>(null);
 
-  let clientDialog = $state<{ open: boolean; editing: Client | null }>({ open: false, editing: null });
+  let clientDialog = $state<{ open: boolean; editing: Client | null }>({
+    open: false,
+    editing: null
+  });
   let projectDialog = $state<{ open: boolean; editing: Project | null }>({
     open: false,
     editing: null
@@ -84,7 +87,7 @@
     const price = Number(p.price) || 0;
     const hours = Number(p.hours) || 0;
     if (price <= 0 || hours <= 0) return '-';
-    return `${p.currency} ${(price / hours).toLocaleString(undefined, { maximumFractionDigits: 0 })}/${t('projects.hourShort')}`;
+    return `${p.currency} ${(price / hours).toLocaleString(i18n.intlLocale(), { maximumFractionDigits: 0 })}/${t('projects.hourShort')}`;
   }
 
   function dateRange(p: Project): string {
@@ -128,7 +131,11 @@
     {/each}
   </div>
 
-  <DataTable empty={shown.length === 0} emptyText={t('projects.empty')}>
+  <DataTable
+    empty={shown.length === 0}
+    emptyText={t('projects.empty')}
+    caption={t('projects.title')}
+  >
     {#snippet head()}
       <tr>
         <th>{t('projects.name')}</th>
@@ -147,7 +154,8 @@
           <td class="r-sub">{p.clientName}</td>
           <td>{statusLabels[p.status] ?? p.status}</td>
           <td class="r-num">
-            {#if p.price !== null}{p.currency} {p.price.toLocaleString()}{:else}-{/if}
+            {#if p.price !== null}{p.currency}
+              {p.price.toLocaleString(i18n.intlLocale())}{:else}-{/if}
           </td>
           <td class="r-num">{derivedRate(p)}</td>
           <td class="r-sub">{dateRange(p)}</td>
@@ -172,7 +180,10 @@
     {#each clients as c (c.id)}
       <li>
         <span class="c-name">{c.name}</span>
-        <span class="c-meta">{c.defaultCurrency}{#if c.email} · {c.email}{/if}</span>
+        <span class="c-meta"
+          >{c.defaultCurrency}{#if c.email}
+            · {c.email}{/if}</span
+        >
         <span class="c-actions">
           <button class="tiny" onclick={() => (clientDialog = { open: true, editing: c })}>
             {t('common.edit')}

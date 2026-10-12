@@ -26,7 +26,6 @@
 
   let form = $state<InvoiceInput>(emptyForm());
 
-
   function today(): string {
     return new Date().toISOString().slice(0, 10);
   }
@@ -133,7 +132,11 @@
   }
 
   /** Tulis satu field item secara eksplisit (bind: ke item di each tidak andal). */
-  function setItem(index: number, field: 'description' | 'quantity' | 'unitPrice', value: string | number) {
+  function setItem(
+    index: number,
+    field: 'description' | 'quantity' | 'unitPrice',
+    value: string | number
+  ) {
     form.items = form.items.map((it, i) => (i === index ? { ...it, [field]: value } : it));
   }
 
@@ -144,7 +147,10 @@
 
   // Total pratinjau (mengikuti perhitungan server).
   const previewSubtotal = $derived(
-    form.items.reduce((sum, it) => sum + (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0), 0)
+    form.items.reduce(
+      (sum, it) => sum + (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0),
+      0
+    )
   );
   const previewTax = $derived(previewSubtotal * (Number(form.taxRate) || 0));
   const previewTotal = $derived(previewSubtotal + previewTax);
@@ -196,8 +202,6 @@
     return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(n || 0);
   }
 
-
-
   // ── Dialog pembayaran ──
   let payInvoice = $state<Invoice | null>(null);
   let payForm = $state({ paidAt: today(), amount: 0, method: '', note: '' });
@@ -245,7 +249,9 @@
 </svelte:head>
 
 <PageHeader eyebrow={t('billing.eyebrow')} title={t('billing.title')}>
-  <button class="primary" onclick={startCreate} disabled={clients.length === 0}>{t('invoices.add')}</button>
+  <button class="primary" onclick={startCreate} disabled={clients.length === 0}
+    >{t('invoices.add')}</button
+  >
 </PageHeader>
 
 <ErrorBanner message={error} />
@@ -259,7 +265,11 @@
     {#if loading}
       <p class="muted">{t('app.loading')}</p>
     {:else}
-      <DataTable empty={invoices.length === 0} emptyText={t('invoices.empty')}>
+      <DataTable
+        empty={invoices.length === 0}
+        emptyText={t('invoices.empty')}
+        caption={t('invoices.title')}
+      >
         {#snippet head()}
           <tr>
             <th>{t('invoices.number')}</th>
@@ -274,17 +284,24 @@
             <tr class:editing={editingId === inv.id}>
               <td class="mono">{inv.number}</td>
               <td>{inv.clientName}</td>
-              <td>{statusLabels[inv.status] ?? inv.status}</td>
+              <td
+                >{statusLabels[inv.status] ?? inv.status}{#if inv.overdue}
+                  · <strong>{t('invoices.overdue')}</strong>{/if}</td
+              >
               <td>{money(inv.total, inv.currency)}</td>
               <td class="table-actions">
                 <button onclick={() => startEdit(inv)}>{t('common.edit')}</button>
-                <a class="btn-link" href={`/api/invoices/${inv.id}/pdf`} target="_blank" rel="noopener">{t('invoices.pdf')}</a>
+                <a class="btn-link" href={invoiceApi.pdfUrl(inv.id)} target="_blank" rel="noopener"
+                  >{t('invoices.pdf')}</a
+                >
                 {#if inv.status === 'draft'}
                   <button onclick={() => setStatus(inv, 'sent')}>{t('invoices.send')}</button>
                 {:else if inv.status === 'sent' || inv.status === 'paid'}
                   <button onclick={() => openPay(inv)}>{t('invoices.pay')}</button>
                 {/if}
-                <button class="danger" onclick={() => (pendingDelete = inv)}>{t('common.delete')}</button>
+                <button class="danger" onclick={() => (pendingDelete = inv)}
+                  >{t('common.delete')}</button
+                >
               </td>
             </tr>
           {/each}
@@ -295,7 +312,11 @@
 
   <aside class="panel">
     <form onsubmit={submit}>
-      <h2>{editingId === null ? t('billing.new') : `${t('billing.edit')} ${invoices.find((i) => i.id === editingId)?.number ?? ''}`}</h2>
+      <h2>
+        {editingId === null
+          ? t('billing.new')
+          : `${t('billing.edit')} ${invoices.find((i) => i.id === editingId)?.number ?? ''}`}
+      </h2>
 
       <FormField label={t('invoices.client')}>
         <select bind:value={form.clientId} onchange={onClientChange} required>
@@ -307,7 +328,11 @@
       </FormField>
 
       <FormField label={t('invoices.project')} hint={t('common.optional')}>
-        <select bind:value={form.projectId} onchange={onProjectChange} disabled={projects.length === 0}>
+        <select
+          bind:value={form.projectId}
+          onchange={onProjectChange}
+          disabled={projects.length === 0}
+        >
           <option value={null}>{t('invoices.noProject')}</option>
           {#each projects as p (p.id)}
             <option value={p.id}>{p.name}</option>
@@ -322,8 +347,17 @@
             <option value="USD">USD</option>
           </select>
         </FormField>
-        <FormField label={t('invoices.rate')} hint={form.currency === 'IDR' ? '1' : t('common.optional')}>
-          <input type="number" min="0" step="0.01" bind:value={form.exchangeRate} disabled={form.currency === 'IDR'} />
+        <FormField
+          label={t('invoices.rate')}
+          hint={form.currency === 'IDR' ? '1' : t('common.optional')}
+        >
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            bind:value={form.exchangeRate}
+            disabled={form.currency === 'IDR'}
+          />
         </FormField>
       </div>
 
@@ -391,11 +425,15 @@
       </FormField>
 
       <div class="totals">
-        <div><span>{t('invoices.subtotal')}</span><span>{money(previewSubtotal, form.currency)}</span></div>
+        <div>
+          <span>{t('invoices.subtotal')}</span><span>{money(previewSubtotal, form.currency)}</span>
+        </div>
         {#if (Number(form.taxRate) || 0) > 0}
           <div><span>{t('invoices.tax')}</span><span>{money(previewTax, form.currency)}</span></div>
         {/if}
-        <div class="grand"><span>{t('invoices.grand')}</span><span>{money(previewTotal, form.currency)}</span></div>
+        <div class="grand">
+          <span>{t('invoices.grand')}</span><span>{money(previewTotal, form.currency)}</span>
+        </div>
       </div>
 
       <div class="form-actions">
@@ -432,7 +470,11 @@
       <input type="number" min="0" step="100" bind:value={payForm.amount} required />
     </FormField>
     <FormField label={t('billing.method')} hint={t('common.optional')}>
-      <input bind:value={payForm.method} maxlength="100" placeholder={t('billing.methodPlaceholder')} />
+      <input
+        bind:value={payForm.method}
+        maxlength="100"
+        placeholder={t('billing.methodPlaceholder')}
+      />
     </FormField>
     <FormField label={t('billing.note')} hint={t('common.optional')}>
       <input bind:value={payForm.note} maxlength="500" />
@@ -528,5 +570,4 @@
       justify-self: end;
     }
   }
-
 </style>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ApiError } from '$lib/api';
   import { projectApi } from '$lib/projects';
-  import { t } from '$lib/i18n.svelte';
+  import { t, i18n } from '$lib/i18n.svelte';
   import type { Project, ProjectInput } from '$lib/types';
   import FormField from '$components/FormField.svelte';
 
@@ -26,7 +26,7 @@
     const hours = Number(form.hours) || 0;
     if (price <= 0 || hours <= 0) return '-';
     const rate = price / hours;
-    return `${form.currency} ${rate.toLocaleString(undefined, { maximumFractionDigits: 2 })} / ${t('projects.hourShort')}`;
+    return `${form.currency} ${rate.toLocaleString(i18n.intlLocale(), { maximumFractionDigits: 2 })} / ${t('projects.hourShort')}`;
   });
 
   function empty(): ProjectInput {
@@ -110,13 +110,7 @@
     </FormField>
   </div>
   <FormField label={t('projects.rate')} hint={t('projects.rateDerived')}>
-    <input
-      type="text"
-      readonly
-      value={derivedRate}
-      tabindex="-1"
-      aria-readonly="true"
-    />
+    <input type="text" readonly value={derivedRate} tabindex="-1" aria-readonly="true" />
   </FormField>
   <div class="row">
     <FormField label={t('projects.started')}>
