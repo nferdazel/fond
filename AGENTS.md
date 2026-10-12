@@ -146,7 +146,7 @@ Bila pola ini berulang di banyak modul, pertimbangkan composable bersama
 - **Kerjakan -> audit -> perbaiki -> commit kecil.** Satu perubahan satu commit.
 - **Verifikasi nyata**: compile/test di server (JDK/Gradle via podman) sebelum
   menganggap selesai. Build lokal tidak tersedia di mesin pengembangan.
-- Backend: `gradle test` (butuh PostgreSQL; CI sediakan `fond_test`).
+- Backend: `./gradlew test` (butuh PostgreSQL; CI sediakan `fond_test`).
 - Frontend: `npm run check` (svelte-check) + `npm run build`.
 - **Jangan push tanpa persetujuan user.**
 - Jalankan hanya test yang terdampak; jaga test tetap hijau.

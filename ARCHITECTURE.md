@@ -17,8 +17,10 @@ Browser ── HTTPS ──► fond.qouver.com (Caddy)
 
 1. **Satu container API + file web statis.** Tidak ada server Node.
 2. **Skema DB dimiliki bersama** oleh `qouver-postgres`; diperintah Flyway.
-3. **Semua nilai uang** menyimpan `amount`, `currency`, `exchange_rate`, `amount_idr`
-   (kurs di-freeze saat transaksi). Lihat `V1__init.sql`.
+3. **Nilai uang** menyimpan `currency` + `exchange_rate`. Transaksi kas
+   (pembayaran) menyimpan juga `amount_idr` (kurs di-freeze saat transaksi, basis
+   laporan). Invoice tidak menyimpan `amount_idr` — nilainya diturunkan dari item
+   × kurs saat dibutuhkan. Lihat `V1__init.sql`.
 4. **JVM Quarkus + AppCDS + JVM tuning** (bukan native). Native GraalVM terlalu
    berat untuk di-build di VPS 2 vCPU. Build tetap **di VPS** (pola sama dengan
    project lain) — tidak ada registry.

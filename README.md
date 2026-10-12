@@ -72,7 +72,7 @@ Requires JDK 21+ and Node 20+.
 
 ```bash
 # API (dev mode, auto-reload)
-cd apps/api && gradle quarkusDev
+cd apps/api && ./gradlew quarkusDev
 
 # Web
 cd apps/web && npm install && npm run dev
@@ -90,6 +90,8 @@ The web dev server proxies `/api` to `http://127.0.0.1:8099`
 - **Deploy:** a GitHub webhook calls `deploy/deploy-vps.sh` on the VPS (the same
   pattern as the other Qouver projects). The API is built **on the VPS** (JVM),
   the web is built on the VPS. **No container registry, no GitHub secrets.**
+- **Manual deploy:** `deploy/deploy-vps.sh fond refs/heads/main`. The ref argument
+  is required — without it the fail-closed guard skips the deploy.
 
 JVM optimizations (AppCDS plus tuning) are in `apps/api/Dockerfile` and
 `apps/api/src/main/resources/application.properties`.
