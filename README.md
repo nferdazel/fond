@@ -50,7 +50,8 @@ Architecture details (deploy paths, isolation, security) are in
   Indonesian available). Archivo typeface, self-hosted.
 - **Database:** PostgreSQL (`qouver-postgres`), database `fond`.
 
-No chart library, no UI framework: SVG and CSS only, sized for a small VPS.
+No chart library, no UI framework: the interface is SVG and CSS, plus one
+Three.js scene for the operations map, sized for a small VPS.
 
 ---
 
@@ -68,7 +69,7 @@ AGENTS.md   Engineering patterns
 
 ## Local development
 
-Requires JDK 21+ and Node 20+.
+Requires JDK 21+ and Node 22+.
 
 ```bash
 # API (dev mode, auto-reload)
@@ -85,11 +86,13 @@ The web dev server proxies `/api` to `http://127.0.0.1:8099`
 
 ## Build and deploy
 
-- **CI** (`.github/workflows/ci.yml`): tests and static checks on every push and
-  pull request. It only tests.
+- **CI** (`.github/workflows/ci.yml`): tests and static checks (Spotless,
+  svelte-check, Prettier, vitest, gitleaks) on every push and pull request. It
+  does not build or deploy.
 - **Deploy:** a GitHub webhook calls `deploy/deploy-vps.sh` on the VPS (the same
-  pattern as the other Qouver projects). The API is built **on the VPS** (JVM),
-  the web is built on the VPS. **No container registry, no GitHub secrets.**
+  pattern as the other Qouver projects). The API is built **on the VPS** (JVM);
+  the web is built on the VPS (`npm ci` + `npm run build`). **No container
+  registry, no GitHub secrets.**
 - **Manual deploy:** `deploy/deploy-vps.sh fond refs/heads/main`. The ref argument
   is required — without it the fail-closed guard skips the deploy.
 

@@ -63,8 +63,9 @@ push main
 ```
 
 - **Tanpa registry / GHCR.** Tanpa secrets GitHub.
-- CI (`.github/workflows/ci.yml`) hanya menjalankan test (`gradle test`, `npm`),
-  bukan build/deploy.
+- CI (`.github/workflows/ci.yml`) hanya menjalankan test & pemeriksaan statis
+  (`./gradlew spotlessCheck` lalu `./gradlew test`; web: `npm ci`, `npm run check`,
+  `npm run format:check`, `npm test`, `npm run build`; gitleaks) — bukan build/deploy.
 
 ## Optimasi runtime
 

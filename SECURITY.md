@@ -15,10 +15,20 @@ Perlakukan sebagai permukaan serangan setara produksi.
 
 ## Dashboard server
 
-Berjalan **tanpa** Podman socket dan **tanpa** `systemctl`. Metrik host dibaca
-dari `/proc` (bind-mount read-only); status layanan dicek via health endpoint
-publik; log dari direktori logs per-project (mount sempit, read-only). Socket
-Podman hanya bila benar-benar butuh detail container — dan hanya read-only.
+Berjalan **tanpa** Podman socket dan **tanpa** `systemctl`. Root host di-mount
+**read-only** di `/host`: metrik `/proc` host dibaca dari `/host/proc`
+(`fond.server.proc-dir`) dan disk host dari `/host` (`fond.server.host-root`).
+Container API diperkuat `User=1001` + `DropCapability=ALL` + `NoNewPrivileges=true`.
+Status layanan dicek via health endpoint publik; log dari direktori logs
+per-project (mount sempit, read-only). Socket Podman hanya bila benar-benar butuh
+detail container — dan hanya read-only.
+
+## Webhook deploy
+
+Webhook memicu `deploy/deploy-vps.sh` hanya untuk `ref = refs/heads/main`
+(fail-closed; ref lain = skip). Hook `fond` memakai `payload-hmac-sha256` dengan
+header `X-Hub-Signature-256`; secret hanya ada di server. Deploy diakhiri health
+gate (`/q/health/live`) — gagal sehat membuat deploy berhenti, bukan "sukses" palsu.
 
 ## Pelaporan
 

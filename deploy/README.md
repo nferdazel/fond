@@ -18,6 +18,22 @@ push main → GitHub webhook → deploy/deploy-vps.sh (di VPS)
 - **Tanpa secrets GitHub.**
 - CI (`.github/workflows/ci.yml`) hanya test.
 
+## Perilaku script
+
+- **Ref wajib, fail-closed.** `deploy-vps.sh <repo> <ref>`. Hanya
+  `refs/heads/main` yang dideploy; ref kosong/event lain → `skip` (`exit 0`).
+  Manual: `deploy/deploy-vps.sh fond refs/heads/main`.
+- **Health gate.** Setelah restart, script menunggu `/q/health/live` (fond-api).
+  Gagal sehat → `log ERROR` + `exit 1` — jangan "sukses" palsu.
+- **Self-update script & unit.** Script menyalin versi terbaru dirinya
+  (`scripts/deploy-vps.sh`) dan unit quadlet (`fond-api.container`) dari repo, lalu
+  `systemctl --user daemon-reload`. Penggantian script server WAJIB lewat `mv`
+  (inode baru), bukan `cp` ke file yang sedang dieksekusi (`cp` pernah menghentikan
+  deploy, 2026-10-12).
+- **Build image API** memakai `-PskipSpotless` (konteks build Docker tak punya git
+  repo; format dicek di CI). Web: `npm ci` + `npm run build`.
+- **Publish hanya loopback**: `127.0.0.1:8099`.
+
 ## Berkas
 
 | Berkas | Fungsi |

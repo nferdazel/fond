@@ -144,10 +144,19 @@ Bila pola ini berulang di banyak modul, pertimbangkan composable bersama
 ## 7. Alur kerja (workflow)
 
 - **Kerjakan -> audit -> perbaiki -> commit kecil.** Satu perubahan satu commit.
-- **Verifikasi nyata**: compile/test di server (JDK/Gradle via podman) sebelum
-  menganggap selesai. Build lokal tidak tersedia di mesin pengembangan.
-- Backend: `./gradlew test` (butuh PostgreSQL; CI sediakan `fond_test`).
-- Frontend: `npm run check` (svelte-check) + `npm run build`.
+- **Verifikasi nyata.** Compile/format berjalan lokal dengan JDK 21 (mis. via
+  sdkman: `export JAVA_HOME=$HOME/.sdkman/candidates/java/21.0.11-zulu`); suite
+  `./gradlew test` tetap butuh PostgreSQL.
+- Backend: `./gradlew compileJava compileTestJava`; format `./gradlew spotlessApply`
+  (perbaiki) / `./gradlew spotlessCheck` (cek). `./gradlew test` butuh PostgreSQL;
+  CI menyediakan `fond_test`.
+- Frontend: `npm ci` (bukan `npm install`), lalu `npm run check` (svelte-check),
+  `npm test` (vitest), `npm run build`, `npm run format:check` (Prettier ratchet).
+- **Format (ratchet).** Java diformat **Spotless** (palantir-java-format), web
+  **Prettier** (+ plugin Svelte). Keduanya hanya memeriksa file yang berubah vs
+  `origin/main`. Jalankan `spotlessApply` / `npm run format` sebelum commit; CI
+  memakai `spotlessCheck` / `format:check`. Build image Docker melewati Spotless
+  (`-PskipSpotless`).
 - **Jangan push tanpa persetujuan user.**
 - Jalankan hanya test yang terdampak; jaga test tetap hijau.
 

@@ -16,8 +16,11 @@ Bila kelak ada kontributor lain: buat branch, PR ke `main`, CI harus hijau.
 
 ## Aturan kode
 
-- **API (Java)**: `./gradlew test` hijau. Ikuti gaya Quarkus. jOOQ untuk SQL.
-- **Web (Svelte/TS)**: `npm run check` dan `npm run build` hijau. TypeScript strict.
+- **API (Java)**: `./gradlew test` hijau (butuh PostgreSQL). Format:
+  `./gradlew spotlessCheck` (perbaiki: `spotlessApply`). Ikuti gaya Quarkus.
+  jOOQ untuk SQL.
+- **Web (Svelte/TS)**: `npm ci`, lalu `npm run check`, `npm test`,
+  `npm run build`, dan `npm run format:check` hijau. TypeScript strict.
 - **Jangan commit** secret, `.env` asli, atau artefak build.
 - **Skema DB**: perubahan lewat file Flyway baru (`V<n>__...sql`), bukan edit migrasi lama.
 
