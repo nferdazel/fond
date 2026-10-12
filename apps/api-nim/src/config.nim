@@ -1,0 +1,69 @@
+## Konfigurasi aplikasi dari environment.
+##
+## Kontraknya beku di NIM_PLAN.local.md §8. Default sengaja sama dengan versi
+## Java (`apps/api/src/main/resources/application.properties`): port 8099 dan
+## DB_* menunjuk 127.0.0.1:5432/fond/fond_app.
+
+import std/[os, strutils]
+
+type
+  ConfigError* = object of CatchableError
+    ## Wajib gagal keras (parity Java): proses harus berhenti, bukan jalan
+    ## diam-diam memakai default yang diketahui publik.
+
+  Config* = object
+    profile*: string        ## FOND_PROFILE, fallback QUARKUS_PROFILE, default "prod"
+    port*: int              ## PORT, default 8099
+    dbHost*: string         ## DB_HOST, default 127.0.0.1
+    dbPort*: int            ## DB_PORT, default 5432
+    dbName*: string         ## DB_NAME, default fond
+    dbUser*: string         ## DB_USER, default fond_app
+    dbPassword*: string     ## DB_PASSWORD; sentinel "__set_me__" -> gagal bila prod
+    cookieSecure*: bool     ## FOND_AUTH_COOKIE_SECURE, default (profile == "prod")
+
+const
+  passwordSentinel* = "__set_me__"
+    ## Sama dengan `${DB_PASSWORD:__set_me__}` di application.properties.
+
+proc envInt(name: string, default: int): int =
+  let raw = getEnv(name, "")
+  if raw.len == 0:
+    return default
+  try:
+    parseInt(raw)
+  except ValueError:
+    raise newException(ConfigError,
+      name & " harus berupa bilangan bulat, dapat: " & raw)
+
+proc envBool(name: string, default: bool): bool =
+  let raw = getEnv(name, "")
+  if raw.len == 0:
+    return default
+  case raw.toLowerAscii
+  of "1", "true", "yes", "on": true
+  of "0", "false", "no", "off": false
+  else:
+    raise newException(ConfigError,
+      name & " harus berupa boolean, dapat: " & raw)
+
+proc loadConfig*(): Config =
+  ## Baca env. Melempar `ConfigError` bila password produksi masih kosong /
+  ## sentinel — inilah "gagal keras" yang meniru Flyway migrate-at-start.
+  let profile =
+    if getEnv("FOND_PROFILE", "").len > 0: getEnv("FOND_PROFILE")
+    else: getEnv("QUARKUS_PROFILE", "prod")
+
+  result.profile = profile
+  result.port = envInt("PORT", 8099)
+  result.dbHost = getEnv("DB_HOST", "127.0.0.1")
+  result.dbPort = envInt("DB_PORT", 5432)
+  result.dbName = getEnv("DB_NAME", "fond")
+  result.dbUser = getEnv("DB_USER", "fond_app")
+  result.dbPassword = getEnv("DB_PASSWORD", passwordSentinel)
+  result.cookieSecure = envBool("FOND_AUTH_COOKIE_SECURE", profile == "prod")
+
+  if profile == "prod" and
+      (result.dbPassword.len == 0 or result.dbPassword == passwordSentinel):
+    raise newException(ConfigError,
+      "DB_PASSWORD wajib diisi di profil prod (sentinel \"" & passwordSentinel &
+      "\" ditolak)")

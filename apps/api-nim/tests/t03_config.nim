@@ -1,0 +1,87 @@
+## Unit test config (N03). Mandiri: `nim c -r tests/t03_config.nim`.
+
+import std/[unittest, os]
+
+import ../src/config
+
+const envKeys = ["FOND_PROFILE", "QUARKUS_PROFILE", "PORT", "DB_HOST", "DB_PORT",
+  "DB_NAME", "DB_USER", "DB_PASSWORD", "FOND_AUTH_COOKIE_SECURE"]
+
+proc clearEnv() =
+  for k in envKeys:
+    delEnv(k)
+
+suite "config":
+  setup:
+    clearEnv()
+
+  test "default sama dengan versi Java (application.properties)":
+    putEnv("DB_PASSWORD", "rahasia") # agar profil prod tidak gagal keras
+    let cfg = loadConfig()
+    check cfg.profile == "prod"
+    check cfg.port == 8099
+    check cfg.dbHost == "127.0.0.1"
+    check cfg.dbPort == 5432
+    check cfg.dbName == "fond"
+    check cfg.dbUser == "fond_app"
+    check cfg.dbPassword == "rahasia"
+    check cfg.cookieSecure == true
+
+  test "override dari env":
+    putEnv("FOND_PROFILE", "dev")
+    putEnv("PORT", "8499")
+    putEnv("DB_HOST", "10.0.0.5")
+    putEnv("DB_PORT", "6432")
+    putEnv("DB_NAME", "fond_nim")
+    putEnv("DB_USER", "nim")
+    putEnv("DB_PASSWORD", "p")
+    putEnv("FOND_AUTH_COOKIE_SECURE", "false")
+    let cfg = loadConfig()
+    check cfg.profile == "dev"
+    check cfg.port == 8499
+    check cfg.dbHost == "10.0.0.5"
+    check cfg.dbPort == 6432
+    check cfg.dbName == "fond_nim"
+    check cfg.dbUser == "nim"
+    check cfg.dbPassword == "p"
+    check cfg.cookieSecure == false
+
+  test "QUARKUS_PROFILE dipakai sebagai fallback":
+    putEnv("QUARKUS_PROFILE", "dev")
+    putEnv("DB_PASSWORD", "p")
+    check loadConfig().profile == "dev"
+
+  test "FOND_PROFILE menang atas QUARKUS_PROFILE":
+    putEnv("QUARKUS_PROFILE", "dev")
+    putEnv("FOND_PROFILE", "test")
+    putEnv("DB_PASSWORD", "p")
+    check loadConfig().profile == "test"
+
+  test "profil dev: password sentinel/kosong tidak gagal":
+    putEnv("FOND_PROFILE", "dev")
+    check loadConfig().dbPassword == passwordSentinel # default = sentinel
+    putEnv("DB_PASSWORD", "")
+    check loadConfig().dbPassword == ""
+
+  test "profil prod: password sentinel (default) gagal keras":
+    putEnv("FOND_PROFILE", "prod")
+    expect ConfigError:
+      discard loadConfig()
+
+  test "profil prod: DB_PASSWORD kosong gagal keras":
+    putEnv("FOND_PROFILE", "prod")
+    putEnv("DB_PASSWORD", "")
+    expect ConfigError:
+      discard loadConfig()
+
+  test "profil prod: DB_PASSWORD eksplisit sentinel gagal keras":
+    putEnv("FOND_PROFILE", "prod")
+    putEnv("DB_PASSWORD", passwordSentinel)
+    expect ConfigError:
+      discard loadConfig()
+
+  test "PORT/DB_PORT non-numerik -> ConfigError":
+    putEnv("DB_PASSWORD", "p")
+    putEnv("PORT", "bukan-angka")
+    expect ConfigError:
+      discard loadConfig()
