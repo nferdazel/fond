@@ -8,7 +8,7 @@
 ## `{.async.}` (template `quote`-nya bertabrakan dengan transformasi async),
 ## karena itu hasil request ditampung dulu lalu di-`check` di luar.
 
-import std/[unittest, asyncdispatch, httpclient, json, strutils, tables]
+import std/[unittest, asyncdispatch, asyncnet, httpclient, json, strutils, tables]
 
 import ../src/http
 
@@ -114,3 +114,22 @@ suite "router (integrasi)":
     check allowHeader == "GET"
     check paramCode == 200
     check paramBody == """{"id":42}"""
+
+  test "POST tanpa Content-Length sampai ke router (bukan 411, patch D-15)":
+    # `httpclient` selalu mengirim `Content-Length: 0`, jadi kasus ini hanya bisa
+    # diuji dengan soket mentah. Server sudah dijalankan test di atas (urutan
+    # test dalam satu berkas berurutan), jadi di sini cukup mengirim request.
+    var statusLine = ""
+
+    proc kirimMentah() {.async.} =
+      let sock = newAsyncSocket()
+      await sock.connect("127.0.0.1", Port(TestPort))
+      await sock.send("POST /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+        "Connection: close\r\n\r\n")
+      statusLine = (await sock.recv(4096)).split("\r\n")[0]
+      sock.close()
+
+    waitFor kirimMentah()
+    # Yang penting: request sampai ke router (405 karena /api/ping hanya GET).
+    # Versi stdlib menjawab 411 sebelum router sempat jalan.
+    check statusLine == "HTTP/1.1 405 Method Not Allowed"
