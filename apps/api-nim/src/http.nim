@@ -109,8 +109,16 @@ proc json*(ctx: Ctx, code: HttpCode, body: JsonNode) {.async, gcsafe.} =
   await ctx.req.respond(code, $body, jsonHeaders())
 
 proc error*(ctx: Ctx, code: HttpCode, message: string) {.async, gcsafe.} =
-  ## Satu jalur error, sama seperti ApiExceptionMapper di versi Java.
-  await ctx.json(code, %*{"error": message})
+  ## Satu jalur error, meniru `ApiExceptionMapper` versi Java.
+  ##
+  ## Content-type-nya `application/json` POLOS (tanpa charset), bukan
+  ## `jsonHeaders()`: dari 54 berkas golden, SEMUA error 4xx resource
+  ## (404 `clients_get_missing`, 404 `invoices_get_missing`, 400
+  ## `invoices_patch_status_invalid`, ...) memakai bentuk polos itu — mapper
+  ## Java memanggil `.type("application/json")` eksplisit. Hanya respons resource
+  ## normal (200/201/409) yang ber-charset.
+  await ctx.req.respond(code, $(%*{"error": message}),
+    newHttpHeaders({"Content-Type": "application/json"}))
 
 proc body*(ctx: Ctx): string =
   ctx.req.body
