@@ -48,4 +48,8 @@ COPY --from=build /project/build/quarkus-app/ /deployments/
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=50 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Djava.util.logging.manager=org.jboss.logmanager.LogManager"
 
 EXPOSE 8099
-ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar /deployments/quarkus-run.jar"]
+# `exec`: PID 1 harus Java, bukan `sh`. Tanpa `exec`, shell menjadi PID 1 dan
+# TIDAK meneruskan SIGTERM ke JVM, sehingga tiap restart berakhir SIGKILL
+# ("StopSignal SIGTERM failed to stop container ... resorting to SIGKILL") dan
+# service berstatus Failed dengan restart ~14 detik.
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /deployments/quarkus-run.jar"]
