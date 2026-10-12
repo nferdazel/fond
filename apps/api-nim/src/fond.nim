@@ -18,6 +18,7 @@ import log
 import migrate
 import routes/[auth, clients, health, heartbeat, invoices, monitors, payments,
   ping, projects, server]
+import server/stream
 
 proc main() =
   let cfg = loadConfig()
@@ -41,6 +42,9 @@ proc main() =
       $res.skipped.len & " dilewati")
   else:
     log.info("migrasi dilewati (FOND_MIGRATIONS_DIR kosong)")
+
+  # Publisher SSE: satu loop, dihitung sekali per interval (parity Java).
+  startStreamer(cfg)
 
   log.info("fond-api (nim) profil=" & cfg.profile & " port=" & $cfg.port)
   waitFor start(cfg.port)

@@ -1,19 +1,42 @@
-## Lapisan HTTP: router tipis di atas asynchttpserver (versi vendored, lihat
-## vendor/asynchttpserver.PROVENANCE.md — POST tanpa Content-Length harus
-## diterima seperti versi Java).
+## Lapisan HTTP: router + server tipis.
 ##
-## Sengaja tanpa dependensi luar (lihat NIM_PLAN.local.md D-01). Tugasnya cuma
-## mencocokkan rute (termasuk path param `{id}`) dan membalas JSON dengan bentuk
-## yang sama seperti fond-api versi Java.
+## **Kenapa bukan `std/asynchttpserver` (D-17).** `acceptRequest` menggabungkan
+## "terima koneksi" dengan "proses seluruh siklus hidup koneksi", dan selalu
+## meng-`await` callback-nya. Konsekuensinya terukur saat mengerjakan N21 (SSE):
+## satu koneksi yang panjang — stream SSE yang memang tidak pernah selesai, atau
+## sekadar tab browser yang menahan keep-alive — membekukan SELURUH API. Percobaan
+## "detach" dengan `asyncCheck acceptRequest` malah membuat loop tanpa yield
+## (busy-spin 100% CPU, tidak melayani apa pun) — bug itu ditemukan worker N12/N13
+## saat replay golden, dan dilaporkan dengan jujur.
+##
+## Server di sini: SATU penerima (`await accept`) + SATU TUGAS per koneksi + satu
+## request per koneksi (`Connection: close`). SSE menulis langsung ke soketnya
+## (`req.client`) dan tidak pernah kembali, sehingga tidak memblokir koneksi lain.
+##
+## API publik (`Ctx`, `get/post/put/delete/patch`, `ctx.json`, `ctx.error`,
+## `req.respond`, `req.body`, `req.url`, `req.headers`, `req.client`) sengaja
+## dipertahankan supaya modul rute tidak perlu diubah.
 
-import std/[asyncdispatch, json, strutils, tables, uri]
+import std/[asyncdispatch, asyncnet, httpcore, json, net, options, strutils,
+  tables, uri]
 
-import ../vendor/asynchttpserver
 import log
 
-export asynchttpserver
+export httpcore
+
+const
+  maxBodyBytes* = 8 * 1024 * 1024
+    ## Batas badan request (asynchttpserver memakai 8 MiB, dipertahankan).
+  maxHeaderBytes = 64 * 1024
 
 type
+  Request* = object
+    client*: AsyncSocket
+    reqMethod*: HttpMethod
+    url*: Uri
+    headers*: HttpHeaders
+    body*: string
+
   Ctx* = object
     req*: Request
     params*: Table[string, string]
@@ -30,6 +53,10 @@ type
     handler: Handler
 
 var routes: seq[Route]
+
+# ---------------------------------------------------------------------------
+# Router
+# ---------------------------------------------------------------------------
 
 proc splitPath*(path: string): seq[string] =
   ## Pisahkan path menjadi segmen.
@@ -71,12 +98,6 @@ proc delete*(path: string, handler: Handler) = addRoute(HttpDelete, path, handle
 
 proc patch*(path: string, handler: Handler) = addRoute(HttpPatch, path, handler)
 
-proc jsonHeaders*(): HttpHeaders =
-  ## Parity RESTEasy: respons resource JSON memakai charset UTF-8 (34 dari 54
-  ## berkas golden). Filter auth sengaja memakai "application/json" polos —
-  ## itu diurus pemanggilnya, bukan di sini.
-  newHttpHeaders({"Content-Type": "application/json;charset=UTF-8"})
-
 var beforeHandlers: seq[BeforeHandler]
 
 proc before*(handler: BeforeHandler) =
@@ -86,6 +107,16 @@ proc before*(handler: BeforeHandler) =
 proc allBefore(): seq[BeforeHandler] {.gcsafe.} =
   {.cast(gcsafe).}:
     result = beforeHandlers
+
+# ---------------------------------------------------------------------------
+# Header & body helper
+# ---------------------------------------------------------------------------
+
+proc jsonHeaders*(): HttpHeaders =
+  ## Parity RESTEasy: respons resource JSON memakai charset UTF-8 (34 dari 54
+  ## berkas golden). Error 4xx memakai `application/json` polos — lihat
+  ## `ctx.error`.
+  newHttpHeaders({"Content-Type": "application/json;charset=UTF-8"})
 
 proc cookieValue*(ctx: Ctx, name: string): string =
   ## Nilai cookie dari header `Cookie`; "" bila tidak ada.
@@ -105,6 +136,57 @@ proc cookieValue*(ctx: Ctx, name: string): string =
     if kv[0 ..< eq].strip() == name:
       return kv[eq + 1 .. ^1].strip()
 
+proc body*(ctx: Ctx): string =
+  ctx.req.body
+
+proc jsonBody*(ctx: Ctx): JsonNode =
+  if ctx.req.body.len == 0:
+    return newJNull()
+  parseJson(ctx.req.body)
+
+# ---------------------------------------------------------------------------
+# Menulis respons
+# ---------------------------------------------------------------------------
+
+proc alasan(code: HttpCode): string =
+  ## Reason phrase untuk kode yang dipakai fond (manusia yang meng-curl tetap
+  ## melihat "200 OK"; harness membandingkan kode, bukan frasa ini).
+  case int(code)
+  of 200: "OK"
+  of 201: "Created"
+  of 204: "No Content"
+  of 400: "Bad Request"
+  of 401: "Unauthorized"
+  of 404: "Not Found"
+  of 405: "Method Not Allowed"
+  of 409: "Conflict"
+  of 411: "Length Required"
+  of 413: "Content Too Large"
+  of 500: "Internal Server Error"
+  else: ""
+
+proc respond*(req: Request, code: HttpCode, content: string,
+    headers: HttpHeaders = nil) {.async, gcsafe.} =
+  ## Tulis respons utuh (tanpa chunked), lalu koneksi ditutup oleh pemanggil
+  ## (`layaniKoneksi`), jadi tidak ada keep-alive — sederhana dan cukup: klien
+  ## fond (browser & harness) tidak pernah bergantung pada reuse koneksi.
+  if req.client.isClosed:
+    return
+  var kepala = "HTTP/1.1 " & $int(code) & " " & alasan(code) & "\r\n"
+  var adaPanjang = false
+  if headers != nil:
+    for kunci, nilaiList in headers.table:
+      for nilai in nilaiList:
+        if kunci == "content-length":
+          adaPanjang = true
+        if kunci == "connection":
+          continue
+        kepala.add kunci & ": " & nilai & "\r\n"
+  if not adaPanjang:
+    kepala.add "Content-Length: " & $content.len & "\r\n"
+  kepala.add "Connection: close\r\n\r\n"
+  await req.client.send(kepala & content)
+
 proc json*(ctx: Ctx, code: HttpCode, body: JsonNode) {.async, gcsafe.} =
   await ctx.req.respond(code, $body, jsonHeaders())
 
@@ -120,13 +202,9 @@ proc error*(ctx: Ctx, code: HttpCode, message: string) {.async, gcsafe.} =
   await ctx.req.respond(code, $(%*{"error": message}),
     newHttpHeaders({"Content-Type": "application/json"}))
 
-proc body*(ctx: Ctx): string =
-  ctx.req.body
-
-proc jsonBody*(ctx: Ctx): JsonNode =
-  if ctx.req.body.len == 0:
-    return newJNull()
-  parseJson(ctx.req.body)
+# ---------------------------------------------------------------------------
+# Dispatch
+# ---------------------------------------------------------------------------
 
 proc allRoutes(): seq[Route] {.gcsafe.} =
   ## Tabel rute untuk dipakai dari callback server (yang wajib `gcsafe`).
@@ -173,14 +251,139 @@ proc handleRequest*(req: Request) {.async, gcsafe.} =
     except CatchableError:
       discard
 
+# ---------------------------------------------------------------------------
+# Membaca permintaan dari soket
+# ---------------------------------------------------------------------------
+
+proc keMetode(token: string): Option[HttpMethod] =
+  case token
+  of "GET": some(HttpGet)
+  of "POST": some(HttpPost)
+  of "PUT": some(HttpPut)
+  of "DELETE": some(HttpDelete)
+  of "PATCH": some(HttpPatch)
+  of "OPTIONS": some(HttpOptions)
+  of "HEAD": some(HttpHead)
+  else: none(HttpMethod)
+
+proc kirimKode(client: AsyncSocket, code: HttpCode) {.async.} =
+  ## Balasan minimal untuk permintaan yang tidak bisa diproses sama sekali.
+  await client.send("HTTP/1.1 " & $int(code) & " " & alasan(code) & "\r\n" &
+    "Content-Length: 0\r\nConnection: close\r\n\r\n")
+
+proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
+  ## Satu koneksi = satu request, lalu ditutup. Pengecualian: SSE — handler-nya
+  ## menahan koneksi (dan menulis langsung ke soket) sampai klien putus.
+  ##
+  ## Kepala request dibaca mentah sampai `CRLFCRLF`, **tidak** memakai
+  ## `recvLine`: perilakunya terhadap baris kosong tidak dapat diandalkan
+  ## (terbukti di sini — baris kosong terakhir kembali sebagai `"\r\n\n"`, dan
+  ## loop berbasis recvLine jadi menunggu baris yang tidak pernah datang).
+  ## Byte yang terlanjur terbaca setelah kepala dipakai sebagai awal badan.
+  var req = Request(client: client, headers: newHttpHeaders())
+  try:
+    var buf = ""
+    var akhirKepala = -1
+    while akhirKepala < 0:
+      if buf.len > maxHeaderBytes:
+        await kirimKode(client, Http400)
+        return
+      let potongan = await client.recv(4096)
+      if potongan.len == 0:
+        return
+      buf.add potongan
+      akhirKepala = buf.find("\r\n\r\n")
+
+    let barisKepala = buf[0 ..< akhirKepala].split("\r\n")
+    var badan = buf[akhirKepala + 4 .. ^1]
+
+    if barisKepala.len == 0:
+      await kirimKode(client, Http400)
+      return
+    let bagian = barisKepala[0].split(' ')
+    if bagian.len < 2:
+      await kirimKode(client, Http400)
+      return
+    let metode = keMetode(bagian[0])
+    if metode.isNone:
+      await kirimKode(client, Http400)
+      return
+    req.reqMethod = metode.get
+    req.url = parseUri(bagian[1])
+
+    for i in 1 ..< barisKepala.len:
+      let baris = barisKepala[i]
+      let titikDua = baris.find(':')
+      if titikDua > 0:
+        # `add` (bukan `[]=`) supaya header berulang tidak saling menimpa;
+        # `HttpHeaders` menyimpan kunci dalam huruf kecil.
+        req.headers.add(baris[0 ..< titikDua].strip(),
+          baris[titikDua + 1 .. ^1].strip())
+
+    let tbl = req.headers.table
+    if tbl.hasKey("transfer-encoding"):
+      # Klien fond (browser, curl, harness) memakai Content-Length. Java menerima
+      # chunked; di sini belum didukung dan itu DILAPORKAN (411), bukan dianggap
+      # badan kosong diam-diam.
+      await kirimKode(client, Http411)
+      return
+    if tbl.hasKey("content-length"):
+      var panjang = 0
+      try:
+        panjang = parseInt(tbl["content-length"][0].strip())
+      except ValueError:
+        await kirimKode(client, Http400)
+        return
+      if panjang < 0:
+        await kirimKode(client, Http400)
+        return
+      if panjang > maxBodyBytes:
+        await kirimKode(client, Http413)
+        return
+      if badan.len > panjang:
+        badan.setLen(panjang)
+      req.body = badan
+      var sisa = panjang - badan.len
+      while sisa > 0:
+        let potongan = await client.recv(min(sisa, 65536))
+        if potongan.len == 0:
+          break
+        req.body.add potongan
+        sisa -= potongan.len
+      if sisa != 0:
+        await kirimKode(client, Http400)
+        return
+
+    await handleRequest(req)
+  except CatchableError as e:
+    log.error("koneksi gagal: " & $e.name & ": " & e.msg)
+    try:
+      await kirimKode(client, Http500)
+    except CatchableError:
+      discard
+  finally:
+    if not client.isClosed:
+      client.close()
+
 proc start*(port: int, address = "0.0.0.0"): Future[void] {.async.} =
-  ## Jalankan server: bind + listen dulu (supaya log startup tidak bohong),
-  ## baru masuk loop accept.
-  let server = newAsyncHttpServer()
-  server.listen(Port(port), address)
+  ## Satu penerima + satu tugas per koneksi. `await accept` mengembalikan kendali
+  ## ke dispatcher secara alami (tidak ada busy loop) dan hanya ada satu
+  ## `accept()` berjalan, jadi tidak ada balapan menerima koneksi.
+  ## `buffered = false` WAJIB. Bawaan `newAsyncSocket()` adalah `buffered = true`
+  ## (dan soket hasil `accept` mewarisinya), dan pada soket buffered respons kita
+  ## mengendap di buffer ruang-pengguna lalu hilang saat `close()` — gejalanya
+  ## klien menerima 0 byte lalu timeout, tanpa error di sisi server. Terbukti
+  ## lewat uji A/B: `buffered=true` -> timeout, `buffered=false` -> 200.
+  let socket = newAsyncSocket(buffered = false)
+  socket.setSockOpt(OptReuseAddr, true)
+  socket.bindAddr(Port(port), address)
+  socket.listen()
   echo "fond-api (nim) listening on ", address, ":", port
   while true:
-    if server.shouldAcceptRequest():
-      await server.acceptRequest(handleRequest)
-    else:
-      await sleepAsync(100)
+    var client: AsyncSocket
+    try:
+      client = await socket.accept()
+    except CatchableError as e:
+      log.error("accept gagal: " & $e.name & ": " & e.msg)
+      continue
+    asyncCheck layaniKoneksi(client)

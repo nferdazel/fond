@@ -26,6 +26,8 @@ type
     hostRoot*: string       ## FOND_SERVER_HOST_ROOT, default /host
     monitorFailThreshold*: int
       ## FOND_MONITOR_FAIL_THRESHOLD, default 2 (parity fond.monitor.fail-threshold)
+    streamSeconds*: int
+      ## FOND_SERVER_STREAM_SECONDS, default 3 (parity fond.server.stream-seconds)
 
 const
   passwordSentinel* = "__set_me__"
@@ -77,6 +79,7 @@ proc loadConfig*(): Config =
   result.procDir = getEnv("FOND_SERVER_PROC_DIR", "/host/proc")
   result.hostRoot = getEnv("FOND_SERVER_HOST_ROOT", "/host")
   result.monitorFailThreshold = envInt("FOND_MONITOR_FAIL_THRESHOLD", 2)
+  result.streamSeconds = envInt("FOND_SERVER_STREAM_SECONDS", 3)
 
   if profile == "prod" and
       (result.dbPassword.len == 0 or result.dbPassword == passwordSentinel):

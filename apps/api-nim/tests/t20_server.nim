@@ -9,29 +9,26 @@ import ../src/config
 import ../src/http
 import ../src/server/metrics
 import ../src/server/probe
-import ../src/routes/server
+import ../src/server/status
 
 const stubPort = 8095
 
 # ── server stub untuk probe ──────────────────────────────────────────────────
 
-proc stubHandler(req: Request) {.async, gcsafe.} =
-  let code =
-    case req.url.path
-    of "/ok": Http200
-    of "/pindah": Http302
-    of "/tidak-ada": Http404
-    else: Http500
-  await req.respond(code, "stub", newHttpHeaders({"Content-Type": "text/plain"}))
+proc teksHeader(): HttpHeaders =
+  newHttpHeaders({"Content-Type": "text/plain"})
 
-proc jalankanStub() {.async.} =
-  let server = newAsyncHttpServer()
-  server.listen(Port(stubPort))
-  while true:
-    if server.shouldAcceptRequest():
-      await server.acceptRequest(stubHandler)
-    else:
-      await sleepAsync(20)
+proc daftarkanStub() =
+  ## Stub memakai server kita sendiri (bukan std/asynchttpserver): sekaligus
+  ## membuktikan jalur respons 2xx/3xx/4xx/5xx benar.
+  get("/ok", proc (ctx: Ctx) {.async, gcsafe.} =
+    await ctx.req.respond(Http200, "stub", teksHeader()))
+  get("/pindah", proc (ctx: Ctx) {.async, gcsafe.} =
+    await ctx.req.respond(Http302, "", newHttpHeaders({"Location": "/ok"})))
+  get("/tidak-ada", proc (ctx: Ctx) {.async, gcsafe.} =
+    await ctx.req.respond(Http404, "stub", teksHeader()))
+  get("/boom", proc (ctx: Ctx) {.async, gcsafe.} =
+    await ctx.req.respond(Http500, "stub", teksHeader()))
 
 proc procFixture(): string =
   ## Direktori /proc tiruan agar hasilnya deterministik.
@@ -74,7 +71,8 @@ suite "metrik host":
 
 suite "probe layanan":
   test "2xx/3xx hidup, 4xx/5xx dan port mati tidak":
-    asyncCheck jalankanStub()
+    daftarkanStub()
+    asyncCheck start(stubPort)
 
     var
       okUp = false
