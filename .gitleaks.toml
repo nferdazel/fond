@@ -7,8 +7,14 @@ title = "fond gitleaks config"
 useDefault = true
 
 [allowlist]
-description = "Contoh env & placeholder"
+description = "Contoh env, placeholder, dan berkas fixture golden"
 paths = [
   '''deploy/env/.*\.env\.example$''',
-  '''\.gitleaks\.toml$'''
+  '''\.gitleaks\.toml$''',
+  # Berkas golden = rekaman respons Java untuk dibandingkan harness. Isinya
+  # memuat token heartbeat monitor uji (dari DB harness, bukan kredensial hidup),
+  # dan normalizer harness mengganti nilai `pushToken` per kunci sebelum
+  # dibandingkan — jadi isinya memang fixture, bukan rahasia.
+  # Pola dibuat tahan rename: apps/api-nim/ -> apps/api/.
+  '''apps/api(-nim)?/tests/golden/'''
 ]
