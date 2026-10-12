@@ -55,3 +55,7 @@ tmp/
 # ── Dokumen internal ──
 _PERSONAL/
 *.local.md
+
+# ── Nim ──
+apps/api-nim/fond
+nimcache/
