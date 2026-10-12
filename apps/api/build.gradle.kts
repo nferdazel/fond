@@ -62,12 +62,18 @@ tasks.test {
 
 // Format Java otomatis (F28). Ratchet: hanya file yang berubah vs origin/main
 // yang diformat/dicek, sehingga commit lama tidak di-reformat massal.
-spotless {
-    ratchetFrom("origin/main")
-    java {
-        palantirJavaFormat("2.102.0")
-        removeUnusedImports()
-        trimTrailingWhitespace()
-        endWithNewline()
+//
+// Build image Docker TIDAK punya git repo (hanya source yang di-COPY) sehingga
+// `ratchetFrom` gagal. Lint/format bukan tugas build image (itu tugas CI),
+// jadi lewati dengan `-PskipSpotless`.
+if (!project.hasProperty("skipSpotless")) {
+    spotless {
+        ratchetFrom("origin/main")
+        java {
+            palantirJavaFormat("2.102.0")
+            removeUnusedImports()
+            trimTrailingWhitespace()
+            endWithNewline()
+        }
     }
 }

@@ -12,11 +12,13 @@ FROM docker.io/library/gradle:8.10-jdk21@sha256:963d59f7f22767da4efbcf46b661361b
 WORKDIR /project
 COPY settings.gradle.kts build.gradle.kts gradle.properties ./
 # Cache dependency layer
-RUN gradle dependencies --no-daemon || true
+RUN gradle dependencies --no-daemon -PskipSpotless || true
 COPY src/ src/
 # `-x test` (Gradle) untuk melewati test — BUKAN `-DskipTests` (itu proyekti
 # sistem Maven, diabaikan Gradle). Test dijalankan di CI, bukan saat build image.
-RUN gradle build -x test --no-daemon
+# `-PskipSpotless`: lint/format dicek di CI; konteks build tak punya git repo
+# (ratchetFrom butuh itu) dan build image tak perlu memformat.
+RUN gradle build -x test -PskipSpotless --no-daemon
 
 # ── Stage 2: runtime ──
 FROM docker.io/library/eclipse-temurin:21-jre@sha256:cff19e6215689161eb6162c11b86b0c60ddf802164f2eaf48d570f8fb79a36c5
