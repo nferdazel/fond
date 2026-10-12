@@ -196,6 +196,28 @@ proc exec*(db: Db, sql: string, args: varargs[Arg]): int =
       raise newException(DbError, msg)
     pqclear(res)
 
+proc execRaw*(db: Db, sql: string): int =
+  ## Jalankan SQL **apa adanya** — tanpa terjemahan `?`→`$n`, tanpa parameter.
+  ##
+  ## Dipakai untuk DDL/migrasi: satu berkas bisa berisi beberapa pernyataan dan
+  ## libpq menjalankannya lewat simple query protocol. JANGAN dipakai untuk kueri
+  ## yang nilainya berasal dari input pengguna (itu tugas `exec`).
+  withBorrowed(db):
+    let res = pqexec(conn, sql.cstring)
+    if res == nil:
+      raise newException(DbError, describe(res, sql))
+    let status = pqresultStatus(res)
+    if status == PGRES_COMMAND_OK:
+      let tuples = $pqcmdTuples(res)
+      result = if tuples.len == 0: 0 else: parseInt(tuples)
+    elif status == PGRES_TUPLES_OK:
+      result = int(pqntuples(res))
+    else:
+      let msg = describe(res, sql)
+      pqclear(res)
+      raise newException(DbError, msg)
+    pqclear(res)
+
 proc queryRows*(db: Db, sql: string, args: varargs[Arg]): Rows =
   ## Jalankan SELECT; kembalikan semua baris sebagai string.
   let sqlText = dollarize(sql)
