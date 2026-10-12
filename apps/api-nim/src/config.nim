@@ -28,6 +28,15 @@ type
       ## FOND_MONITOR_FAIL_THRESHOLD, default 2 (parity fond.monitor.fail-threshold)
     streamSeconds*: int
       ## FOND_SERVER_STREAM_SECONDS, default 3 (parity fond.server.stream-seconds)
+    issuerName*: string     ## FOND_ISSUER_NAME — identitas penerbit di PDF invoice
+    issuerAddress*: string  ## FOND_ISSUER_ADDRESS — boleh beberapa baris (dipisah \n)
+    issuerEmail*: string    ## FOND_ISSUER_EMAIL
+    telegramBotToken*: string ## FOND_TELEGRAM_BOT_TOKEN; kosong -> notifikasi no-op
+    telegramChatId*: string   ## FOND_TELEGRAM_CHAT_ID; kosong -> notifikasi no-op
+    monitorStaleSeconds*: int
+      ## FOND_MONITOR_STALE_SECONDS, default 300: ambang watchdog scheduler monitor
+    monitorRetentionDays*: int
+      ## FOND_MONITOR_RETENTION_DAYS, default 14: retensi riwayat check_result
 
 const
   passwordSentinel* = "__set_me__"
@@ -80,6 +89,13 @@ proc loadConfig*(): Config =
   result.hostRoot = getEnv("FOND_SERVER_HOST_ROOT", "/host")
   result.monitorFailThreshold = envInt("FOND_MONITOR_FAIL_THRESHOLD", 2)
   result.streamSeconds = envInt("FOND_SERVER_STREAM_SECONDS", 3)
+  result.issuerName = getEnv("FOND_ISSUER_NAME", "")
+  result.issuerAddress = getEnv("FOND_ISSUER_ADDRESS", "")
+  result.issuerEmail = getEnv("FOND_ISSUER_EMAIL", "")
+  result.telegramBotToken = getEnv("FOND_TELEGRAM_BOT_TOKEN", "")
+  result.telegramChatId = getEnv("FOND_TELEGRAM_CHAT_ID", "")
+  result.monitorStaleSeconds = envInt("FOND_MONITOR_STALE_SECONDS", 300)
+  result.monitorRetentionDays = envInt("FOND_MONITOR_RETENTION_DAYS", 14)
 
   if profile == "prod" and
       (result.dbPassword.len == 0 or result.dbPassword == passwordSentinel):
