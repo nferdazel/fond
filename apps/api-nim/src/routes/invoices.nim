@@ -5,12 +5,13 @@
 ## `application/json` polos (`ctx.error`) — parity `ApiExceptionMapper` Java.
 ## DELETE → 204 tanpa badan & tanpa content-type.
 ##
-## Catatan cakupan: `GET /api/invoices/{id}/pdf` (PDF) SENGAJA tidak ada di sini
-## — itu item N18 di luar cakupan N16.
+## `GET /api/invoices/{id}/pdf` (PDF) ditambahkan di N18: lihat
+## `billing/invoice_pdf`. Content-type `application/pdf`, `Content-Disposition`
+## inline dengan nama `<nomor invoice>.pdf`, `lang` default "id".
 
-import std/[asyncdispatch, httpcore, json, strutils, tables]
+import std/[asyncdispatch, httpcore, json, strutils, tables, uri]
 
-import ../billing/[errors, types]
+import ../billing/[errors, invoice_pdf, types]
 import ../billing/invoice_service as svc
 import ../config
 import ../db
@@ -23,6 +24,20 @@ proc intParam(ctx: Ctx): int =
   except KeyError, ValueError:
     raiseApi(Http404, "invoice tidak ditemukan")
 
+proc langParam(ctx: Ctx): string =
+  ## `?lang=` dari query; default "id" (parity Java `lang == null ? "id" : lang`).
+  ## Hanya "en" (tanpa peduli huruf besar/kecil) yang memilih bahasa Inggris.
+  let q = ctx.req.url.query
+  if q.len == 0:
+    return "id"
+  for part in q.split('&'):
+    let eq = part.find('=')
+    if eq < 0:
+      continue
+    if decodeUrl(part[0 ..< eq]) == "lang":
+      return decodeUrl(part[eq + 1 .. ^1])
+  "id"
+
 proc registerRoutes*(db: Db, cfg: Config) =
   get("/api/invoices", proc (ctx: Ctx) {.async, gcsafe.} =
     apiTry(ctx):
@@ -34,6 +49,17 @@ proc registerRoutes*(db: Db, cfg: Config) =
   get("/api/invoices/{id}", proc (ctx: Ctx) {.async, gcsafe.} =
     apiTry(ctx):
       await ctx.json(Http200, toJson(svc.get(db, intParam(ctx)))))
+
+  get("/api/invoices/{id}/pdf", proc (ctx: Ctx) {.async, gcsafe.} =
+    ## PDF invoice (parity `InvoiceResource.pdf`): `application/pdf` +
+    ## `Content-Disposition: inline`. Id tak ada → 404 lewat `ctx.error`
+    ## (`application/json` polos, parity `ApiExceptionMapper`).
+    apiTry(ctx):
+      let inv = svc.get(db, intParam(ctx))
+      let body = renderInvoicePdf(inv, issuerLines(cfg), langParam(ctx))
+      await ctx.req.respond(Http200, body, newHttpHeaders({
+        "Content-Type": "application/pdf",
+        "Content-Disposition": "inline; filename=\"" & inv.number & ".pdf\""})))
 
   post("/api/invoices", proc (ctx: Ctx) {.async, gcsafe.} =
     apiTry(ctx):
