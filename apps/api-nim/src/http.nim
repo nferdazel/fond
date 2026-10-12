@@ -1,8 +1,8 @@
 ## Lapisan HTTP: router tipis di atas std/asynchttpserver.
 ##
 ## Sengaja tanpa dependensi luar (lihat NIM_PLAN.local.md D-01). Tugasnya cuma
-## dua: mencocokkan rute (termasuk path param `{id}`) dan membalas JSON dengan
-## bentuk yang sama seperti fond-api versi Java.
+## mencocokkan rute (termasuk path param `{id}`) dan membalas JSON dengan bentuk
+## yang sama seperti fond-api versi Java.
 
 import std/[asynchttpserver, asyncdispatch, json, strutils, tables, uri]
 
@@ -22,11 +22,32 @@ type
 
 var routes: seq[Route]
 
-proc splitPath(path: string): seq[string] =
-  ## "/api/clients/{id}" -> @["api", "clients", "{id}"]
-  for p in path.split('/'):
-    if p.len > 0:
-      result.add p
+proc splitPath*(path: string): seq[string] =
+  ## Pisahkan path menjadi segmen.
+  ##
+  ## Sengaja KETAT: segmen kosong di ujung dipertahankan, sehingga
+  ## `/api/ping/` TIDAK dianggap sama dengan `/api/ping` (parity dengan JAX-RS,
+  ## yang tidak memaafkan trailing slash).
+  result = path.split('/')
+  if result.len > 0 and result[0].len == 0:
+    result.delete(0)
+
+proc matchRoute*(routeParts, pathParts: seq[string],
+    params: var Table[string, string]): bool =
+  ## Cocokkan segmen rute dengan segmen path. `{nama}` = path param.
+  if routeParts.len != pathParts.len:
+    return false
+  for i in 0 ..< routeParts.len:
+    let r = routeParts[i]
+    let isParam = r.len > 2 and r[0] == '{' and r[^1] == '}'
+    if isParam:
+      # Segmen kosong bukan nilai param yang sah (`/api/clients//` -> 404).
+      if pathParts[i].len == 0:
+        return false
+      params[r[1 .. ^2]] = pathParts[i]
+    elif r != pathParts[i]:
+      return false
+  result = true
 
 proc addRoute(meth: HttpMethod, path: string, handler: Handler) =
   routes.add Route(meth: meth, parts: splitPath(path), handler: handler)
@@ -40,18 +61,6 @@ proc put*(path: string, handler: Handler) = addRoute(HttpPut, path, handler)
 proc delete*(path: string, handler: Handler) = addRoute(HttpDelete, path, handler)
 
 proc patch*(path: string, handler: Handler) = addRoute(HttpPatch, path, handler)
-
-proc matches(routeParts: seq[string], pathParts: seq[string],
-    params: var Table[string, string]): bool =
-  if routeParts.len != pathParts.len:
-    return false
-  for i in 0 ..< routeParts.len:
-    let r = routeParts[i]
-    if r.len > 2 and r[0] == '{' and r[^1] == '}':
-      params[r[1 .. ^2]] = pathParts[i]
-    elif r != pathParts[i]:
-      return false
-  true
 
 proc jsonHeaders(): HttpHeaders =
   newHttpHeaders({"Content-Type": "application/json"})
@@ -85,15 +94,19 @@ proc handleRequest*(req: Request) {.async, gcsafe.} =
   var allowed: seq[string]
   for route in allRoutes():
     var params = initTable[string, string]()
-    if matches(route.parts, pathParts, params):
+    if matchRoute(route.parts, pathParts, params):
       if route.meth == req.reqMethod:
         await route.handler(Ctx(req: req, params: params))
         return
       allowed.add $route.meth
   if allowed.len > 0:
-    await req.respond(Http405, "{}", jsonHeaders())
+    var headers = newHttpHeaders()
+    headers["Allow"] = allowed.join(", ")
+    await req.respond(Http405, "", headers)
   else:
-    await req.respond(Http404, "{}", jsonHeaders())
+    # Body kosong tanpa content-type, seperti RESTEasy.
+    # (dikonfirmasi terhadap respons Java asli lewat harness golden N06)
+    await req.respond(Http404, "", newHttpHeaders())
 
 proc start*(port: int, address = "0.0.0.0"): Future[void] {.async.} =
   ## Jalankan server: bind + listen dulu (supaya log startup tidak bohong),
