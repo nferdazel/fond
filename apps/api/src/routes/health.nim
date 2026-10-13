@@ -4,22 +4,35 @@
 ## persis dari produksi (capture 43.133.148.191:8099, 2026-10-12) supaya diff
 ## golden bersih: `{"status":"UP","checks":[]}` versi pretty-print Jackson
 ## (indentasi 4 spasi).
+##
+## `/q/health/ready` memeriksa koneksi DB dengan `SELECT 1`, seperti Java yang
+## punya "Database connections health check" dari datasource Agroal. Bentuk badan
+## UP disalin dari capture prod; bentuk DOWN tidak ada di capture, jadi dibuat
+## mengikuti bentuk UP dengan status DOWN — bukan klaim parity byte-per-byte.
 
-import std/[asyncdispatch, httpcore]
+import std/[asyncdispatch, httpcore, options]
 
+import ../db
 import ../http
 
 const
   liveBody = "{\n    \"status\": \"UP\",\n    \"checks\": [\n    ]\n}"
 
-  ## PARITY GAP (dicatat di laporan N03): Java juga menyertakan pemeriksaan
-  ## "Database connections health check" di sini. Lapisan DB (N04) belum ada,
-  ## jadi entri itu belum diisi — belum boleh dianggap parity penuh.
   readyBody = "{\n    \"status\": \"UP\",\n    \"checks\": [\n        {\n" &
     "            \"name\": \"Database connections health check\",\n" &
     "            \"status\": \"UP\",\n" &
     "            \"data\": {\n" &
     "                \"<default>\": \"UP\"\n" &
+    "            }\n" &
+    "        }\n" &
+    "    ]\n" &
+    "}"
+
+  readyDownBody = "{\n    \"status\": \"DOWN\",\n    \"checks\": [\n        {\n" &
+    "            \"name\": \"Database connections health check\",\n" &
+    "            \"status\": \"DOWN\",\n" &
+    "            \"data\": {\n" &
+    "                \"<default>\": \"DOWN\"\n" &
     "            }\n" &
     "        }\n" &
     "    ]\n" &
@@ -34,9 +47,22 @@ proc healthHeaders(): HttpHeaders =
 proc liveHandler(ctx: Ctx): Future[void] {.async, gcsafe.} =
   await ctx.req.respond(Http200, liveBody, healthHeaders())
 
-proc readyHandler(ctx: Ctx): Future[void] {.async, gcsafe.} =
-  await ctx.req.respond(Http200, readyBody, healthHeaders())
-
-proc registerRoutes*() =
+proc registerRoutes*(db: Db = nil) =
+  ## `db` = koneksi aplikasi, diserahkan `fond.nim`. Tanpa `db` (jalur test
+  ## bebas-DB seperti `t03_health`) ready menjawab **503 DOWN** — fail-closed,
+  ## supaya lupa menyerahkan koneksi tidak pernah terlihat seperti "sehat".
   get("/q/health/live", liveHandler)
-  get("/q/health/ready", readyHandler)
+
+  get("/q/health/ready", proc (ctx: Ctx) {.async, gcsafe.} =
+    var hidup = false
+    if db != nil:
+      try:
+        # Koneksi mati dideteksi pool dan dibuka ulang (`acquireConn`), jadi
+        # pemeriksaan ini benar-benar mengukur DB, bukan status koneksi lama.
+        hidup = db.queryOne("SELECT 1 AS x").isSome
+      except DbError:
+        hidup = false
+    if hidup:
+      await ctx.req.respond(Http200, readyBody, healthHeaders())
+    else:
+      await ctx.req.respond(Http503, readyDownBody, healthHeaders()))

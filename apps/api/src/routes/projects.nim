@@ -24,12 +24,6 @@ proc send(ctx: Ctx, code: HttpCode, body: string) {.async, gcsafe.} =
 proc fail(ctx: Ctx, e: ref ApiError) {.async, gcsafe.} =
   await ctx.error(HttpCode(e.status), e.msg)
 
-proc pathId(ctx: Ctx): Option[int64] =
-  try:
-    some(parseBiggestInt(ctx.params["id"]).int64)
-  except ValueError:
-    none(int64)
-
 proc numberText(o: RawObject, key: string): Option[string] =
   ## Leksem angka: teks mentah, atau isi bila nilainya dikutip (Jackson menerima
   ## string untuk `BigDecimal`/`Long`). `none` bila tak ada atau `null`.
@@ -110,14 +104,15 @@ proc projectInput(o: RawObject): tuple[inp: ProjectInput, problems: seq[string]]
 
 proc registerRoutes*(db: Db) =
   get("/api/projects", proc (ctx: Ctx) {.async, gcsafe.} =
-    var filter = none(int64)
-    for (k, v) in decodeQuery(ctx.req.url.query):
-      if k == "clientId":
-        try:
-          filter = some(parseBiggestInt(v).int64)
-        except ValueError:
-          await ctx.error(Http400, "data tidak valid")
-          return
+    # `@QueryParam("clientId") Long`: nilai tak terpetakan → 404 polos
+    # (JAX-RS §3.2), bukan 400 berbadan seperti sebelumnya.
+    let q = queryId(ctx, "clientId")
+    if q.ada and not q.sah:
+      # Parameter ADA tapi nilainya tak terpetakan → 404 polos (JAX-RS §3.2).
+      # `ada = false` (tanpa filter) tetap daftar normal.
+      await ctx.req.respond(Http404, "", newHttpHeaders())
+      return
+    let filter = if q.ada: some(q.nilai) else: none(int64)
     try:
       await send(ctx, Http200, renderProjects(listProjects(db, filter)))
     except ApiError as e:

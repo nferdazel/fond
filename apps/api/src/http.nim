@@ -55,6 +55,53 @@ type
 var routes: seq[Route]
 
 # ---------------------------------------------------------------------------
+# Parameter rute & query
+# ---------------------------------------------------------------------------
+
+proc angkaJavaSah(s: string): bool =
+  ## Angka ala `Long.valueOf`/`Integer.valueOf` Java: awalan '-'/'+' opsional lalu
+  ## digit desimal saja. `parseBiggestInt` Nim juga menerima `0x10` dan `1_0`,
+  ## yang di Java BUKAN angka — kalau dibiarkan, nilai yang di sini "sah" justru
+  ## 404 di Java (atau jadi id yang salah).
+  if s.len == 0:
+    return false
+  var i = 0
+  if s[0] == '-' or s[0] == '+':
+    i = 1
+  if i >= s.len:
+    return false
+  while i < s.len:
+    if s[i] notin {'0' .. '9'}:
+      return false
+    inc i
+  true
+
+proc pathId*(ctx: Ctx, nama = "id"): Option[int64] =
+  ## `@PathParam` bertipe `long`. Nilai non-numerik BUKAN 400, melainkan **404
+  ## tanpa badan** — JAX-RS §3.2: konversi `@PathParam`/`@QueryParam`/`@MatrixParam`
+  ## yang gagal "MUST generate an instance of NotFoundException ... and no entity".
+  ## Pemanggil menjawab `respond(Http404, "", newHttpHeaders())` bila hasilnya
+  ## `none`, sehingga kelima modul berperilaku sama (dulu invoices/payments
+  ## menjawab 404 berbadan).
+  let teks = ctx.params.getOrDefault(nama)
+  if not angkaJavaSah(teks):
+    return none(int64)
+  some(parseBiggestInt(teks).int64)
+
+proc queryId*(ctx: Ctx, nama: string): tuple[ada, sah: bool, nilai: int64] =
+  ## `@QueryParam("x") Long`: aturan 404-tanpa-badan yang sama seperti
+  ## `@PathParam` (JAX-RS §3.2). `ada=false` = parameter tidak dikirim;
+  ## `sah=false` = nilainya tak bisa dipetakan → pemanggil menjawab 404 polos
+  ## (bukan 400 berbadan, dan bukan pula diabaikan diam-diam).
+  for (k, v) in decodeQuery(ctx.req.url.query):
+    if k == nama:
+      result.ada = true
+      if angkaJavaSah(v):
+        result.nilai = parseBiggestInt(v).int64
+        result.sah = true
+      return
+
+# ---------------------------------------------------------------------------
 # Router
 # ---------------------------------------------------------------------------
 

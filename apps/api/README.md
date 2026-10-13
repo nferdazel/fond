@@ -101,7 +101,10 @@ quadlet, `ENTRYPOINT` bentuk exec supaya SIGTERM sampai ke proses.
 
 - Badan permintaan `Transfer-Encoding: chunked` tidak didukung → dijawab 411.
   POST tanpa `Content-Length` (badan kosong) tetap dijawab normal seperti Java.
-- `/q/health/ready` masih statis UP — sama seperti Java; itu bukan gate DB.
+- `/q/health/ready` memeriksa koneksi DB dengan `SELECT 1` (parity pemeriksaan
+  datasource Java) dan menjawab **503 DOWN** bila gagal. `/q/health/live` tetap
+  konstan UP — itu yang dipakai health gate deploy. Bentuk badan DOWN tidak
+  tercapture dari Java, jadi mengikuti bentuk UP (bukan parity byte-per-byte).
 - PDF invoice: isi, label, dan tata letaknya mengikuti versi Java, tapi bukan
   byte-identik dengan OpenPDF (jarak baris, deskripsi sel panjang dipangkas `...`,
   tanpa kamus `/Info` + `/ID`).

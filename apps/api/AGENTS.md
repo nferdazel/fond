@@ -159,6 +159,7 @@ skemanya direset lalu dibangun dari 11 migrasi asli app ini (`db/migration/`).
 | `t22_monitors` | `fond_monitor` | 18771 |
 | `t23_heartbeat` | `fond_monitor` | 18772 |
 | `t24_scheduler` | `fond_monitor` | 18770 (stub) |
+| `t25_http_kontrak` | `fond_server` | 18773 |
 
 Cara jalan (cwd `apps/api`): `nimble test` (semua) atau
 `nim c -r --hints:off tests/tXX_nama.nim`. Butuh Postgres lokal — cara menyiapkan

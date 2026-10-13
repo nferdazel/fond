@@ -26,14 +26,6 @@ proc fail(ctx: Ctx, e: ref ApiError) {.async, gcsafe.} =
   ## `ApiError` domain -> respons error seragam (parity `ApiExceptionMapper`).
   await ctx.error(HttpCode(e.status), e.msg)
 
-proc pathId(ctx: Ctx): Option[int64] =
-  ## `@PathParam("id") long`. Nilai non-angka -> 404 polos, meniru kegagalan
-  ## konversi RESTEasy (bukan 400).
-  try:
-    some(parseBiggestInt(ctx.params["id"]).int64)
-  except ValueError:
-    none(int64)
-
 const emailLocalChars = {'a' .. 'z', 'A' .. 'Z', '0' .. '9', '.', '!', '#',
   '$', '%', '&', '\'', '*', '+', '/', '=', '?', '^', '_', '`', '{', '|', '}',
   '~', '-'}

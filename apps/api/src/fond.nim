@@ -26,7 +26,7 @@ proc main() =
   let conn = openDb(cfg)
 
   ping.registerRoutes()
-  health.registerRoutes()
+  health.registerRoutes(conn)
   auth.registerRoutes(conn, cfg)
   clients.registerRoutes(conn)
   projects.registerRoutes(conn)

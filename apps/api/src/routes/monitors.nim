@@ -22,14 +22,6 @@ proc send(ctx: Ctx, code: HttpCode, body: string) {.async, gcsafe.} =
 proc fail(ctx: Ctx, e: ref ApiError) {.async, gcsafe.} =
   await ctx.error(HttpCode(e.status), e.msg)
 
-proc pathId(ctx: Ctx): Option[int64] =
-  ## `@PathParam("id") long`. Nilai non-angka → 404 polos, meniru kegagalan
-  ## konversi RESTEasy (bukan 400), sama seperti modul lain.
-  try:
-    some(parseBiggestInt(ctx.params["id"]).int64)
-  except ValueError:
-    none(int64)
-
 proc parseObject(ctx: Ctx): Option[JsonNode] =
   if ctx.req.body.len == 0:
     return none(JsonNode)
