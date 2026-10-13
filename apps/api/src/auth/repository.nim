@@ -70,10 +70,13 @@ proc createSession*(db: Db, userId: int64, tokenHash: string) =
     arg($userId), arg(tokenHash))
 
 proc findUserBySession*(db: Db, tokenHash: string): Option[AuthUser] =
+  # `u.active = true` adalah penyimpangan SENGAJA dari Java (yang tidak menyaring):
+  # kolom `active` ada untuk menonaktifkan akun, dan tanpa filter ini sesi 14 hari
+  # tetap hidup sehingga kontrol nonaktif tak berfungsi. Arahnya lebih aman.
   let row = db.queryOne(
     "SELECT " & userColumns & " FROM app_user u " &
       "JOIN user_session s ON s.user_id = u.id " &
-      "WHERE s.token_hash = ? AND s.expires_at > now()",
+      "WHERE s.token_hash = ? AND s.expires_at > now() AND u.active = true",
     arg(tokenHash))
   if row.isSome: some(toAuthUser(row.get)) else: none(AuthUser)
 

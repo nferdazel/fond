@@ -12,12 +12,36 @@
 ## Cookie juga di-diff literal oleh harness, jadi bentuknya dikunci di
 ## `auth/cookie.nim` (perhatikan `Version=1` bawaan RESTEasy).
 
-import std/[asyncdispatch, httpcore, json, options, strutils]
+import std/[asyncdispatch, httpcore, json, options, strutils, times]
 
 import ../auth/[cookie, repository, service]
 import ../config
 import ../db
 import ../http
+
+const
+  loginLimit = 20         ## percobaan login per jendela
+  loginWindowSec = 60.0
+
+var
+  loginWindowStart = 0.0
+  loginCount = 0
+
+proc bolehCobaLogin(): bool =
+  ## Throttle fixed-window sederhana. Dua alasan (audit A-34):
+  ##   1. `login` menjalankan bcrypt SINKRON (cost 10 ≈ 50-100 ms) di dalam
+  ##      handler `{.async.}`, jadi puluhan permintaan paralel bisa membekukan
+  ##      seluruh event loop termasuk monitoring dan SSE;
+  ##   2. `/api/auth/login` publik — tanpa batas, password bisa di-brute-force.
+  ## Kuncinya GLOBAL, bukan per-IP: peer selalu Caddy di 127.0.0.1 (tidak ada
+  ## penanganan X-Forwarded-For), jadi kunci per-IP hanya menyesatkan.
+  {.cast(gcsafe).}:
+    let now = epochTime()
+    if now - loginWindowStart > loginWindowSec:
+      loginWindowStart = now
+      loginCount = 0
+    inc loginCount
+    result = loginCount <= loginLimit
 
 proc jsonString(node: JsonNode, key: string): string =
   ## Field yang hilang / bukan string dianggap string kosong, sehingga jatuh ke
@@ -71,6 +95,12 @@ proc registerRoutes*(db: Db, cfg: Config) =
     let problems = problemsOf([("username", username), ("password", password)])
     if problems.len > 0:
       await badRequest(ctx, problems.join("; "))
+      return
+    if not bolehCobaLogin():
+      # 429 dengan bentuk error yang sama seperti 4xx lain (`application/json`
+      # polos). Ini penyimpangan SENGAJA dari Java (Java tidak membatasi sama
+      # sekali) — lihat komentar `bolehCobaLogin`.
+      await ctx.error(Http429, "terlalu banyak percobaan login")
       return
     let loggedIn = login(db, username, password)
     if loggedIn.isNone:

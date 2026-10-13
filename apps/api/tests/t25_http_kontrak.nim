@@ -13,8 +13,8 @@
 ## Cara jalan (cwd `apps/api`): `nim c -r --hints:off tests/t25_http_kontrak.nim`
 ## DB: `fond_server` (skema penuh dari 11 migrasi). Port uji 18773.
 
-import std/[asyncdispatch, httpclient, httpcore, json, options, os, strutils,
-  tables, unittest]
+import std/[asyncdispatch, httpclient, httpcore, json, options, os, sequtils,
+  strutils, tables, unittest]
 
 import ../src/auth/[cookie, filter, service]
 import ../src/config
@@ -283,3 +283,35 @@ suite "kontrak HTTP lintas modul":
     check hasil[4].code == 201
     check hasil[5].code == 400
     check hasil[5].body == """{"error":"name: size must be between 0 and 120"}"""
+
+  # HARUS TERAKHIR di berkas ini: throttle jendela-60-detik bersifat GLOBAL untuk
+  # proses, jadi setelah kena 429 test yang butuh login akan ikut tertahan.
+  test "login dibatasi (A-34): percobaan beruntun berhenti di 429":
+    ensureServer()
+
+    let base = "http://127.0.0.1:" & $TestPort
+    let hdr = newHttpHeaders({"Content-Type": "application/json"})
+    var
+      kode: seq[int]
+      body429 = ""
+      ct429 = ""
+
+    proc skenario() {.async.} =
+      for _ in 0 ..< 25:
+        let r = await oneRequest(HttpPost, base & "/api/auth/login",
+          "{\"username\":\"harness\",\"password\":\"salah\"}", hdr)
+        kode.add ord(r.code)
+        if r.code == Http429:
+          body429 = r.body
+          ct429 = r.ct
+          break
+
+    waitFor skenario()
+
+    # Test lain di berkas ini juga sudah login, jadi jumlah pasti 401 sebelum 429
+    # tidak dipatok — yang penting: dibatasi, dan tak lebih dari batas 20.
+    check kode.len > 0
+    check kode[^1] == 429
+    check kode.count(401) <= 20
+    check ct429 == "application/json"
+    check body429 == """{"error":"terlalu banyak percobaan login"}"""

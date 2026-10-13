@@ -200,3 +200,17 @@ suite "verifikasi sesi":
     let hidup = db.login("harness", harnessPassword).get.token
     check db.deleteExpiredSessions() == 1
     check db.authenticate(hidup).isSome
+
+  test "sesi user non-aktif tidak lagi berlaku (A-36)":
+    resetSchema()
+    discard db.bootstrapOwner("owner", "Owner", "o@example.test",
+      "rahasia-owner")
+    let sesi = db.login("owner", "rahasia-owner").get
+    check db.authenticate(sesi.token).isSome
+
+    # Java tidak menyaring `active` di query sesi (dan tidak ada UI untuk
+    # menonaktifkan user), jadi sesi 14 hari tetap hidup. Di sini sesi dicabut —
+    # penyimpangan sengaja, arahnya lebih aman.
+    discard db.execRaw(
+      "UPDATE app_user SET active = false WHERE username = 'owner'")
+    check db.authenticate(sesi.token).isNone

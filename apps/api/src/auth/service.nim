@@ -4,8 +4,11 @@
 ## - Password salah **dan** user tidak ada sama-sama mengembalikan "gagal";
 ##   untuk user yang tidak ada tetap dilakukan hash-verify terhadap hash dummy
 ##   supaya waktu respons tidak membocorkan keberadaan user (anti-enumeration).
-## - User non-aktif diperiksa **sebelum** hash-verify (short-circuit), sama
-##   seperti versi Java, jadi biayanya juga sama.
+## - User non-aktif diperiksa **sebelum** hash-verify (short-circuit), sama seperti
+##   versi Java. Konsekuensinya user non-aktif dijawab JAUH lebih cepat (tanpa
+##   bcrypt) sehingga status akun bisa ditebak dari waktu respons; dibiarkan sama
+##   seperti Java karena dampaknya kecil (tidak ada jalan menonaktifkan user dari
+##   UI, hanya lewat DB langsung).
 ## - Sesi 14 hari; token mentah hanya dikirim ke klien, di DB hanya hash-nya.
 
 import std/[options, strutils]
