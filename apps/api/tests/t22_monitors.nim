@@ -4,7 +4,7 @@
 ## Cara jalan (cwd `apps/api`):
 ##   nim c -r --hints:off tests/t22_monitors.nim
 ##
-## DB dev (NIM_PLAN.local.md §9): host=/tmp port=15433 dbname=fond_monitor
+## DB dev (NIM_PLAN.local.md §9): host=/tmp port=15433 dbname=fond_monitor22
 ## user=fond_app password=fond_app. Skema direset lalu dibangun dari 11 migrasi
 ## **asli** repo Java (pola t09/t12), jadi SQL-nya diuji terhadap skema nyata.
 ##
@@ -29,7 +29,7 @@ const TestPort = 18771
 
 proc testCfg(): Config =
   Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_monitor", dbUser: "fond_app", dbPassword: "fond_app",
+    dbName: "fond_monitor22", dbUser: "fond_app", dbPassword: "fond_app",
     cookieSecure: false, monitorFailThreshold: 2)
 
 proc findMigrationsDir(): string =

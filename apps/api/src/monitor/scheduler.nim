@@ -221,9 +221,9 @@ proc pingWatchdog*(cfg: Config) {.async, gcsafe.} =
   except CatchableError as e:
     log.warn("watchdog: gagal ping: " & e.msg)
 
-proc jedaKeJam(jam, menit: int): int =
+proc jedaKeJam*(jam, menit: int): int =
   ## Milidetik sampai pukul `jam:menit` berikutnya (waktu lokal, seperti cron
-  ## `0 30 3 * * ?` di Java).
+  ## `0 30 3 * * ?` di Java). Diekspor agar bisa diuji langsung (A-47).
   let sekarang = now()
   let target = dateTime(sekarang.year, sekarang.month, sekarang.monthday,
     jam, menit, 0, zone = local())

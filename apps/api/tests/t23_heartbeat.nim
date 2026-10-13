@@ -4,7 +4,7 @@
 ## Cara jalan (cwd `apps/api`):
 ##   nim c -r --hints:off tests/t23_heartbeat.nim
 ##
-## DB dev (NIM_PLAN.local.md §9): host=/tmp port=15433 dbname=fond_monitor
+## DB dev (NIM_PLAN.local.md §9): host=/tmp port=15433 dbname=fond_monitor23
 ## user=fond_app password=fond_app. Skema direset lalu dibangun dari migrasi
 ## **asli** repo Java (pola t09/t12).
 ##
@@ -27,7 +27,7 @@ const TestPort = 18772
 
 proc testCfg(): Config =
   Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_monitor", dbUser: "fond_app", dbPassword: "fond_app",
+    dbName: "fond_monitor23", dbUser: "fond_app", dbPassword: "fond_app",
     cookieSecure: false, monitorFailThreshold: 2)
 
 proc findMigrationsDir(): string =

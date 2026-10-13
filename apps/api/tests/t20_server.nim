@@ -13,8 +13,9 @@ import ../src/server/probe
 import ../src/server/status
 import ../src/tls
 
-const stubPort = 8095
-const ipv6Port = 8097
+const
+  stubPort = 8095
+  ipv6Port = 18780   ## bukan 8097 (dipakai app/agen lain saat suite paralel; A-49)
 
 var hostTerakhir = ""
   ## Kepala `Host` yang diterima stub terakhir (uji A-24).
@@ -51,6 +52,19 @@ proc daftarkanStub() =
     await ctx.req.respond(Http404, "stub", teksHeader()))
   get("/boom", proc (ctx: Ctx) {.async, gcsafe.} =
     await ctx.req.respond(Http500, "stub", teksHeader()))
+
+var stubStarted = false
+
+proc ensureStub() =
+  ## Nyalakan stub sekali saja; tiap test yang butuh memanggil ini sendiri
+  ## sehingga tidak ada ketergantungan urutan test (A-49). `start` menjalankan
+  ## bind/listen sinkron sampai `await accept` pertama, jadi soket siap setelah
+  ## pemanggilan ini.
+  if stubStarted:
+    return
+  stubStarted = true
+  daftarkanStub()
+  asyncCheck start(stubPort)
 
 # ── responder mentah (bukan server kita) ─────────────────────────────────────
 
@@ -138,8 +152,7 @@ suite "metrik host":
 
 suite "probe layanan":
   test "2xx/3xx hidup, 4xx/5xx dan port mati tidak":
-    daftarkanStub()
-    asyncCheck start(stubPort)
+    ensureStub()
 
     var
       okUp = false
@@ -205,7 +218,7 @@ suite "probe layanan":
     check sesudah <= sebelum + 2
 
   test "Host memuat port non-standar (regresi A-24)":
-    daftarkanStub()
+    ensureStub()
     # Port stub bukan port standar skema http, jadi Host WAJIB memuat `:port` —
     # tanpa itu vhost bisa menjawab 404 dan layanan yang hidup terlihat DOWN.
     let h = waitFor probe("catat", "http://127.0.0.1:" & $stubPort & "/catat-host")
@@ -243,6 +256,7 @@ suite "context TLS":
 
 suite "respons /api/server/status":
   test "bentuk JSON + urutan layanan mengikuti konfigurasi":
+    ensureStub()
     var node: JsonNode
     proc skenario() {.async.} =
       node = await statusNode(testCfg())

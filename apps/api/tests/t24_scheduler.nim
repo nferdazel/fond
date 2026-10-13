@@ -4,15 +4,20 @@
 ## Cara jalan (cwd `apps/api`):
 ##   nim c -r --hints:off tests/t24_scheduler.nim
 ##
-## DB dev (NIM_PLAN.local.md §9): host=/tmp port=15433 dbname=fond_monitor
+## DB dev (NIM_PLAN.local.md §9): host=/tmp port=15433 dbname=fond_monitor24
 ## user=fond_app password=fond_app. Skema direset lalu dibangun dari 11 migrasi
-## ASLI repo Java, jadi SQL-nya diuji terhadap skema sebenarnya.
+## ASLI repo Java, jadi SQL-nya diuji terhadap skema sebenarnya. DB ini KHUSUS
+## berkas ini (fond_monitor22/23 milik t22/t23) supaya suite bisa paralel (A-49).
 ##
 ## Jalur jaringan diuji terhadap server stub lokal (server kita sendiri di port
 ## 18770): probe HTTP (2xx vs 5xx), TCP (port hidup vs mati), dan POST Telegram
 ## (badan JSON yang benar-benar diterima). Path `/botTEST/sendMessage` sengaja
 ## literal, karena router kita mencocokkan path per segmen (param = satu segmen
 ## penuh) — jadi token uji bernilai "TEST".
+##
+## Stub dinyalakan sendiri oleh berkas ini lewat `ensureStub()` (sekali), jadi
+## tidak ada ketergantungan urutan test (A-49). Port "mati" memakai `portMati`
+## yang tidak dipakai berkas test lain (dulu `stubPort + 1` = 18771 = port t22).
 
 import std/[asyncdispatch, asyncnet, json, nativesockets, options, os, strutils,
   times, unittest]
@@ -23,11 +28,15 @@ import ../src/http
 import ../src/migrate
 import ../src/monitor/[httpx, notifier, repository, scheduler]
 
-const stubPort = 18770
+const
+  stubPort = 18770
+  stubDuaPort = 18781   ## server kedua untuk uji httpx (bukan 18773 = port t25)
+  portMati = 18799      ## sengaja tidak ada yang mendengarkan
+                        ## (dulu `stubPort + 1` = 18771 = port server t22)
 
 proc testCfg(telegram = false): Config =
   Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_monitor", dbUser: "fond_app", dbPassword: "fond_app",
+    dbName: "fond_monitor24", dbUser: "fond_app", dbPassword: "fond_app",
     cookieSecure: false, monitorFailThreshold: 1, schedulerEnabled: true,
     telegramBotToken: (if telegram: "TEST" else: ""),
     telegramChatId: (if telegram: "12345" else: ""))
@@ -57,12 +66,25 @@ proc resetSchema() =
 
 var badanTerakhir = ""
 var kodeStub = 200
+var telegramDiterima = 0   ## cacah POST Telegram yang sampai ke stub
+var watchdogDiterima = 0   ## cacah ping watchdog yang sampai ke stub
+var telegramPutus = 0      ## cacah koneksi yang ditutup tanpa balasan (code 0)
+var putusMode = false      ## bila true, POST Telegram dijawab dengan EOF (code 0)
 
 proc daftarkanStub() =
   get("/ok", proc (ctx: Ctx) {.async, gcsafe.} =
     await ctx.req.respond(Http200, "ok", newHttpHeaders({"Content-Type": "text/plain"})))
   get("/gagal", proc (ctx: Ctx) {.async, gcsafe.} =
     await ctx.req.respond(Http500, "gagal", newHttpHeaders({"Content-Type": "text/plain"})))
+  get("/watchdog", proc (ctx: Ctx) {.async, gcsafe.} =
+    {.cast(gcsafe).}:
+      inc watchdogDiterima
+    await ctx.req.respond(Http200, "ok", newHttpHeaders({"Content-Type": "text/plain"})))
+  get("/watchdog-gagal", proc (ctx: Ctx) {.async, gcsafe.} =
+    {.cast(gcsafe).}:
+      inc watchdogDiterima
+    await ctx.req.respond(Http500, "gagal", newHttpHeaders({"Content-Type": "text/plain"})))
+
   get("/drip", proc (ctx: Ctx) {.async, gcsafe.} =
     # Kepala langsung, lalu 1 byte tiap 200 ms: meniru target yang mengalirkan
     # data pelan (regresi A-03 di `httpx`).
@@ -81,11 +103,33 @@ proc daftarkanStub() =
   post("/botTEST/sendMessage", proc (ctx: Ctx) {.async, gcsafe.} =
     # Global test (hanya diubah test ini, di proses single-thread): klaim eksplisit.
     var kode = Http200
+    var putus = false
     {.cast(gcsafe).}:
       badanTerakhir = ctx.body
+      inc telegramDiterima
+      putus = putusMode
       kode = HttpCode(kodeStub)
+    if putus:
+      # Tanpa respons: koneksi ditutup → klien melihat EOF (code 0). Meniru
+      # kegagalan transport pada jalur notifier.
+      {.cast(gcsafe).}:
+        inc telegramPutus
+      return
     await ctx.req.respond(kode, "{}",
       newHttpHeaders({"Content-Type": "application/json"})))
+
+var stubStarted = false
+
+proc ensureStub() =
+  ## Nyalakan stub sekali saja. Test yang butuh stub memanggil ini sendiri,
+  ## jadi tidak ada test yang bergantung pada test sebelumnya (A-49). `start`
+  ## menjalankan bind/listen secara sinkron sampai `await accept` pertama, jadi
+  ## setelah ini soket sudah siap menerima.
+  if stubStarted:
+    return
+  stubStarted = true
+  daftarkanStub()
+  asyncCheck start(stubPort)
 
 # ── responder mentah (AF_INET/AF_INET6) untuk uji A-23/A-24/A-25 ─────────────
 
@@ -195,8 +239,7 @@ suite "scheduler monitor (N24)":
     check ketiga.cause.get == "heartbeat kedaluwarsa"
 
   test "probe HTTP: 2xx hidup, 5xx mati dengan sebab 'HTTP <kode>'":
-    daftarkanStub()
-    asyncCheck start(stubPort)
+    ensureStub()
     waitFor sleepAsync(200)
 
     let hidup = waitFor probeHttp("http://127.0.0.1:" & $stubPort & "/ok")
@@ -210,16 +253,19 @@ suite "scheduler monitor (N24)":
     check mati.error.get == "HTTP 500"
 
     # Port yang tidak ada -> tidak sampai balasan, ada pesan error transport.
-    let jauh = waitFor probeHttp("http://127.0.0.1:" & $(stubPort + 1) & "/ok")
+    let jauh = waitFor probeHttp("http://127.0.0.1:" & $portMati & "/ok")
     check not jauh.up
     check jauh.statusCode.isNone
     check jauh.error.get.len > 0
 
   test "probe TCP: port hidup vs mati vs format salah":
+    ensureStub()
+    waitFor sleepAsync(200)
+
     let hidup = waitFor probeTcp("127.0.0.1:" & $stubPort)
     check hidup.up
 
-    let mati = waitFor probeTcp("127.0.0.1:" & $(stubPort + 1))
+    let mati = waitFor probeTcp("127.0.0.1:" & $portMati)
     check not mati.up
     check mati.error.get.len > 0
 
@@ -228,6 +274,11 @@ suite "scheduler monitor (N24)":
     check salah.error.get == "format tcp harus host:port"
 
   test "putaran: probe + catat + transisi insiden bekerja bersama":
+    ensureStub()
+    waitFor sleepAsync(200)
+    # Monitor seed (URL publik) dimatikan supaya putaran hanya menyentuh stub
+    # lokal: deterministik, tanpa jaringan luar.
+    discard db.exec("UPDATE monitor SET active = false")
     let id = monitorContoh("mon-stub", "http://127.0.0.1:" & $stubPort & "/gagal")
     let cfg = testCfg()
     waitFor putaran(db, cfg)
@@ -291,16 +342,25 @@ suite "scheduler monitor (N24)":
     check pesanMacet(301) ==
       "⚠️ fond monitor: scheduler tampak MACET (tidak ada cek baru 301 dtk)."
 
-  test "notifier: tanpa Telegram = no-op (tidak melempar)":
+  test "notifier: tanpa Telegram = no-op (tidak menyentuh jaringan)":
+    ensureStub()
+    # Arahkan ke stub yang MENCACAH hit: no-op tidak boleh mengirim apa pun.
+    telegramApiBase = "http://127.0.0.1:" & $stubPort
+    telegramDiterima = 0
+    badanTerakhir = ""
+
     let m = Monitor(id: 7, name: "sds", url: "https://sds.qouver.com",
       kind: "http", intervalSec: 60, active: true)
     waitFor kirimDown(testCfg(), m, some("HTTP 503"))
     waitFor kirimMacet(testCfg(), 300)
-    check true      # sampai sini tanpa exception = lulus
+
+    check telegramDiterima == 0     # tidak ada POST sama sekali
+    check badanTerakhir.len == 0
 
   test "notifier: POST Telegram mengirim chat_id + text ke path yang benar":
-    daftarkanStub()
+    ensureStub()
     telegramApiBase = "http://127.0.0.1:" & $stubPort
+    telegramDiterima = 0
     badanTerakhir = ""
     kodeStub = 200
 
@@ -308,26 +368,50 @@ suite "scheduler monitor (N24)":
       kind: "http", intervalSec: 60, active: true)
     waitFor kirimDown(testCfg(telegram = true), m, some("HTTP 503"))
 
+    check telegramDiterima == 1     # benar-benar sampai ke endpoint
     check badanTerakhir.len > 0
     let badan = parseJson(badanTerakhir)
     check badan["chat_id"].getStr == "12345"
     check badan["text"].getStr == "🔴 DOWN: sds (HTTP 503)\nhttps://sds.qouver.com"
 
-  test "notifier: kegagalan Telegram tidak melempar":
-    daftarkanStub()
+  test "notifier: Telegram non-2xx tidak melempar (cabang else dieksekusi)":
+    ensureStub()
     telegramApiBase = "http://127.0.0.1:" & $stubPort
+    telegramDiterima = 0
+    # Stub balas 500: notifier mengambil cabang "gagal (HTTP 500)", bukan
+    # cabang sukses. Dulu test ini men-set kodeStub=500 lalu langsung pindah ke
+    # port mati, sehingga cabang ini tak pernah jalan (A-48).
     kodeStub = 500
-    # Port mati: kegagalan transport juga harus ditelan.
-    telegramApiBase = "http://127.0.0.1:" & $(stubPort + 1)
 
     let m = Monitor(id: 7, name: "sds", url: "https://sds.qouver.com",
       kind: "http", intervalSec: 60, active: true)
     waitFor kirimUp(testCfg(telegram = true), m)
-    check true      # sampai sini tanpa exception = lulus
+
+    check kodeStub == 500           # respons yang diterima memang non-2xx
+    check telegramDiterima == 1     # request mencapai stub (cabang dieksekusi)
+
+  test "notifier: kegagalan transport (code 0) tidak melempar":
+    ensureStub()
+    # Server menerima lalu menutup tanpa balasan -> klien melihat EOF (code 0);
+    # notifier mengambil cabang `code == 0` dan tidak boleh melempar.
+    telegramApiBase = "http://127.0.0.1:" & $stubPort
+    telegramPutus = 0
+    putusMode = true
+
+    let m = Monitor(id: 7, name: "sds", url: "https://sds.qouver.com",
+      kind: "http", intervalSec: 60, active: true)
+    waitFor kirimDown(testCfg(telegram = true), m, some("HTTP 503"))
+
+    check telegramPutus == 1        # koneksi benar-benar dibuat lalu diputus
+    putusMode = false
+
+    # Koneksi ditolak (port mati) juga harus ditelan — tanpa exception.
+    telegramApiBase = "http://127.0.0.1:" & $portMati
+    waitFor kirimUp(testCfg(telegram = true), m)
 
   test "scheduler mati bila FOND_SCHEDULER_ENABLED=false (parity capture golden)":
     let cfg = Config(profile: "prod", port: 0, dbHost: "/tmp", dbPort: 15433,
-      dbName: "fond_monitor", dbUser: "fond_app", dbPassword: "fond_app",
+      dbName: "fond_monitor24", dbUser: "fond_app", dbPassword: "fond_app",
       cookieSecure: true, schedulerEnabled: false)
     # Saat dimatikan, tidak ada putaran yang boleh berjalan (putaran terakhir
     # tidak bergeser) — inilah yang membuat capture golden tetap deterministik.
@@ -335,13 +419,86 @@ suite "scheduler monitor (N24)":
     startMonitorScheduler(db, cfg)
     check lastRunEpoch == sebelum
 
-# Server stub tersendiri (port berbeda dari `stubPort`) supaya test ini tidak
-# bergantung pada urutan test sebelumnya — kebiasaan yang sengaja dihindari.
-const stubDuaPort = 18773
+# ── inti scheduler yang dulu tak diuji (A-47) ────────────────────────────────
+
+suite "scheduler: inti (A-47)":
+  setup:
+    resetSchema()
+
+  test "jedaKeJam: target beberapa jam, dan yang sudah lewat -> besok":
+    # Target 2 jam dari sekarang (dibulatkan ke menit) -> jarak ~2 jam. Konstruksi
+    # `dateTime(...)` memakai jam:menit dari waktu lokal, jadi lintas tengah malam
+    # pun tetap ~2 jam.
+    let dua = now() + initDuration(hours = 2)
+    let j = jedaKeJam(dua.hour, dua.minute)
+    check j >= 2 * 3600 * 1000 - 61_000
+    check j <= 2 * 3600 * 1000
+
+    # Jam:menit saat ini sudah lewat detik ini -> target berikutnya besok.
+    let sekarang = now()
+    let besok = jedaKeJam(sekarang.hour, sekarang.minute)
+    check besok > 23 * 3600 * 1000
+    check besok <= 24 * 3600 * 1000
+
+  test "purge: hanya riwayat lebih tua dari retensi yang dihapus":
+    let id = monitorContoh("mon-purge-a47", "https://contoh.test")
+    discard db.exec(
+      "INSERT INTO check_result (monitor_id, up, checked_at) " &
+      "VALUES (?, true, now() - interval '30 days')", arg(int(id)))
+    discard db.exec(
+      "INSERT INTO check_result (monitor_id, up) VALUES (?, true)", arg(int(id)))
+
+    var cfg = testCfg()
+    cfg.monitorRetentionDays = 14
+    purge(db, cfg)           # jalur `purge` membaca cfg.monitorRetentionDays
+
+    let sisa = db.queryOne(
+      "SELECT count(*) AS n FROM check_result WHERE monitor_id = ?", arg(int(id)))
+    check sisa.get.intv("n") == 1
+
+  test "selfCheck: cek terakhir tua -> notifikasi MACET, cek segar -> diam":
+    ensureStub()
+    telegramApiBase = "http://127.0.0.1:" & $stubPort
+    kodeStub = 200
+    badanTerakhir = ""
+
+    let id = monitorContoh("mon-macet", "https://contoh.test")
+    # Hasil cek terakhir tua (1 jam) DAN putaran terakhir tua -> macet.
+    discard db.exec(
+      "INSERT INTO check_result (monitor_id, up, checked_at) " &
+      "VALUES (?, true, now() - interval '1 hour')", arg(int(id)))
+    lastRunEpoch = 1
+    var cfg = testCfg(telegram = true)
+    cfg.monitorStaleSeconds = 60
+    waitFor selfCheck(db, cfg)
+    check badanTerakhir.len > 0
+    check badanTerakhir.contains("MACET")
+
+    # Hasil cek segar + putaran baru -> tidak macet, tidak ada notifikasi.
+    badanTerakhir = ""
+    let m = toMonitorAktif(id)
+    discard catatHasil(db, m, hasilUp(), 1)
+    lastRunEpoch = int64(epochTime())
+    waitFor selfCheck(db, cfg)
+    check badanTerakhir.len == 0
+
+  test "pingWatchdog: ping ke URL terkonfigurasi; 2xx & non-2xx ditelan":
+    ensureStub()
+    var cfg = testCfg()
+    cfg.watchdogUrl = "http://127.0.0.1:" & $stubPort & "/watchdog"
+    watchdogDiterima = 0
+    waitFor pingWatchdog(cfg)
+    check watchdogDiterima == 1
+
+    # Respons non-2xx hanya dicatat, tidak melempar.
+    cfg.watchdogUrl = "http://127.0.0.1:" & $stubPort & "/watchdog-gagal"
+    watchdogDiterima = 0
+    waitFor pingWatchdog(cfg)
+    check watchdogDiterima == 1
 
 suite "klien HTTP (httpx) — ketahanan baca badan":
   test "badan mengalir pelan / raksasa tidak menahan loop (regresi A-03)":
-    daftarkanStub()
+    ensureStub()
     asyncCheck start(stubDuaPort)
     let base = "http://127.0.0.1:" & $stubDuaPort
 
@@ -407,4 +564,30 @@ suite "probe: port, Host, IPv6 (A-23/A-24/A-25)":
     let h = waitFor mintaAsync("GET", "http://[::1]:" & $int(p) & "/ok",
       connectMs = 2000, requestMs = 2000)
     check h.code == 200
+
+# Suite ini SENGAJA ditaruh paling akhir: `startMonitorScheduler` menjadwalkan
+# lima loop tak berujung (`asyncCheck`, pola sama seperti `start(...)` server di
+# t22/t23). Test ini hanya membutuhkan putaran PERTAMA yang dijalankan langsung
+# setelah start; setelah itu loop tertidur (`roundSeconds` = 60 dtk dst) dan
+# tidak pernah dijalankan lagi karena suite berakhir. Tidak ada `runForever`,
+# jadi proses keluar normal — tidak ada test yang menggantung.
+suite "scheduler aktif (A-47)":
+  test "startMonitorScheduler aktif: putaran pertama langsung, efek terlihat":
+    resetSchema()
+    ensureStub()
+    # Monitor seed ber-URL publik dimatikan supaya putaran hanya menyentuh stub
+    # lokal — deterministik dan tanpa jaringan luar.
+    discard db.exec("UPDATE monitor SET active = false")
+    let id = monitorContoh("mon-aktif", "http://127.0.0.1:" & $stubPort & "/ok")
+
+    let cfg = testCfg()      # schedulerEnabled=true, ambang kegagalan 1
+    startMonitorScheduler(db, cfg)
+
+    # Putaran pertama dijalankan sebelum jeda `roundSeconds`; beri kesempatan
+    # coroutine berjalan lalu buktikan baris hasil cek benar-benar tercatat.
+    waitFor sleepAsync(500)
+    let row = db.queryOne(
+      "SELECT count(*) AS n FROM check_result WHERE monitor_id = ?", arg(int(id)))
+    check row.get.intv("n") >= 1
+    check lastRunEpoch > 0
 
