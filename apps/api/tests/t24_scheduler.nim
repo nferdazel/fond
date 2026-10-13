@@ -197,6 +197,25 @@ suite "scheduler monitor (N24)":
       "SELECT count(*) AS n FROM check_result WHERE monitor_id = ?", arg(int(id)))
     check sisa.get.intv("n") == 1
 
+  test "retensi sesi: hanya sesi kedaluwarsa yang dihapus":
+    let u = db.queryOne(
+      "INSERT INTO app_user (username, display_name, password_hash) " &
+      "VALUES ('purge-user', 'Purge', 'x') RETURNING id")
+    let uid = int64(u.get.intv("id"))
+    discard db.exec("INSERT INTO user_session (user_id, token_hash, expires_at) " &
+      "VALUES (?, 'basi', now() - interval '1 hour')", arg($uid))
+    discard db.exec("INSERT INTO user_session (user_id, token_hash, expires_at) " &
+      "VALUES (?, 'hidup', now() + interval '1 day')", arg($uid))
+
+    purgeSesi(db)
+
+    let basi = db.queryOne(
+      "SELECT count(*) AS n FROM user_session WHERE token_hash = 'basi'")
+    let hidup = db.queryOne(
+      "SELECT count(*) AS n FROM user_session WHERE token_hash = 'hidup'")
+    check basi.get.intv("n") == 0
+    check hidup.get.intv("n") == 1
+
   test "watchdog internal: usia cek terbaru dihitung dari DB":
     let id = monitorContoh("mon-usia", "https://contoh.test")
     check db.secondsSinceLastCheck().isNone     # belum ada hasil cek

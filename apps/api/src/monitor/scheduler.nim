@@ -1,5 +1,6 @@
-## Pengecek health berkala — porting `MonitorScheduler.java` +
-## `MonitorCheckService.java` + `Watchdog.java`.
+## Worker latar belakang app: pengecek health berkala (porting
+## `MonitorScheduler.java` + `MonitorCheckService.java` + `Watchdog.java`) dan
+## purge sesi auth (padanan `SessionScheduler.java`).
 ##
 ## Prinsip ketahanan yang dipertahankan dari Java (dulu pernah jadi bug
 ## "scheduler mati sendiri"):
@@ -13,12 +14,13 @@
 ## Perbandingan waktu dilakukan di SQL (`now() - ...`) supaya tidak bergantung
 ## selisih jam proses vs jam DB.
 ##
-## Dijalankan sebagai tiga loop async (padanan tiga `@Scheduled` di Java) dan
+## Dijalankan sebagai beberapa loop async (padanan `@Scheduled` di Java) dan
 ## dimatikan oleh `FOND_SCHEDULER_ENABLED=false` (padanan
 ## `QUARKUS_SCHEDULER_ENABLED=false`, yang dipakai saat capture golden).
 
 import std/[asyncdispatch, asyncnet, net, options, parseutils, strutils, times]
 
+from ../auth/repository import deleteExpiredSessions
 import ../config
 import ../db
 import ../log
@@ -177,6 +179,15 @@ proc purge*(db: Db, cfg: Config) =
   except CatchableError as e:
     log.warn("monitor: purge gagal: " & e.msg)
 
+proc purgeSesi*(db: Db) =
+  ## Retensi `user_session` (padanan `SessionScheduler.java`). Selalu menulis
+  ## log, termasuk saat 0 baris, supaya "log kosong" tidak ambigu.
+  try:
+    let n = db.deleteExpiredSessions()
+    log.info("auth: purge sesi kedaluwarsa selesai, " & $n & " baris dihapus")
+  except CatchableError as e:
+    log.warn("auth: purge sesi gagal: " & e.msg)
+
 proc pingWatchdog*(cfg: Config) {.async, gcsafe.} =
   ## Dead man's switch: lapor "hidup" ke layanan luar. No-op bila belum diisi.
   try:
@@ -199,7 +210,7 @@ proc jedaKeJam(jam, menit: int): int =
   max(1000, int((berikut - sekarang).inMilliseconds))
 
 proc startMonitorScheduler*(db: Db, cfg: Config) =
-  ## Padanan tiga `@Scheduled` Java + watchdog eksternal.
+  ## Padanan `@Scheduled` Java + watchdog eksternal.
   ##
   ## Putaran pertama dijalankan segera setelah start (bukan menunggu satu
   ## interval) supaya status langsung terisi setelah restart; selanjutnya setiap
@@ -223,6 +234,11 @@ proc startMonitorScheduler*(db: Db, cfg: Config) =
       await sleepAsync(jedaKeJam(3, 30))
       purge(db, cfg)
 
+  proc loopPurgeSesi() {.async, gcsafe.} =
+    while true:
+      await sleepAsync(jedaKeJam(3, 15))
+      purgeSesi(db)
+
   proc loopWatchdog() {.async, gcsafe.} =
     while true:
       if cfg.watchdogUrl.len > 0:
@@ -232,6 +248,7 @@ proc startMonitorScheduler*(db: Db, cfg: Config) =
   asyncCheck loopPutaran()
   asyncCheck loopSelfCheck()
   asyncCheck loopPurge()
+  asyncCheck loopPurgeSesi()
   asyncCheck loopWatchdog()
   log.info("monitor: scheduler aktif (putaran " & $roundSeconds &
     " dtk, ambang kegagalan " & $cfg.monitorFailThreshold & ")")
