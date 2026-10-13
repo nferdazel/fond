@@ -390,3 +390,82 @@ suite "irisan HTTP monitor":
     check hbBadCode == 404
     check hbBadCt == "application/json"
     check hbBadBody == """{"error":"token tidak dikenal"}"""
+
+  test "intervalSec & active di-coerce seperti Jackson (string angka / bool)":
+    resetSchema()
+    discard bootstrapOwner(db, "harness", "Harness Owner",
+      "harness@example.test", "harness-secret")
+    let session = login(db, "harness", "harness-secret").get.token
+    ensureServer()
+
+    let base = "http://127.0.0.1:" & $TestPort
+    let jsonHdr = newHttpHeaders({"Content-Type": "application/json",
+      "Cookie": cookieName & "=" & session})
+
+    var
+      strCode = 0
+      strInterval = -1
+      striId = 0
+      junkCode = 0
+      junkBody = ""
+      bigCode = 0
+      onCode = 0
+      aktif = false
+      wrongBoolCode = 0
+
+    proc skenario() {.async.} =
+      # 1) `intervalSec` sebagai string angka → 300 (Jackson memetakan string ke
+      #    `int`), bukan jatuh ke 60 tanpa kabar.
+      let a = await oneRequest(HttpPost, base & "/api/monitors",
+        """{"name":"Coerce String","url":"https://example.test/a","kind":"http","intervalSec":"300"}""",
+        jsonHdr)
+      strCode = ord(a.code)
+      if a.code == Http201:
+        striId = parseJson(a.body)["id"].getInt
+        let m = mrepo.findById(db, striId.int64)
+        if m.isSome:
+          strInterval = m.get.intervalSec
+
+      # 2) `intervalSec` bukan angka → 400, bukan diam-diam 60.
+      let b = await oneRequest(HttpPost, base & "/api/monitors",
+        """{"name":"Coerce Junk","url":"https://example.test/b","intervalSec":"abc"}""",
+        jsonHdr)
+      junkCode = ord(b.code)
+      junkBody = b.body
+
+      # 3) di luar rentang int32 (`int intervalSec` di Java) → 400, bukan 500.
+      let c = await oneRequest(HttpPost, base & "/api/monitors",
+        """{"name":"Coerce Big","url":"https://example.test/c","intervalSec":99999999999}""",
+        jsonHdr)
+      bigCode = ord(c.code)
+
+      if striId != 0:
+        discard await oneRequest(HttpPut,
+          base & "/api/monitors/" & $striId & "/active", """{"active":false}""",
+          jsonHdr)
+        # 4) `active` sebagai string "true" → aktif (dulu string → false, jadi
+        #    permintaan "nyalakan" justru mematikan monitor).
+        let d = await oneRequest(HttpPut,
+          base & "/api/monitors/" & $striId & "/active", """{"active":"true"}""",
+          jsonHdr)
+        onCode = ord(d.code)
+        let m = mrepo.findById(db, striId.int64)
+        if m.isSome:
+          aktif = m.get.active
+
+        # 5) `active` dengan nilai yang tak bisa dipetakan → 400.
+        let e = await oneRequest(HttpPut,
+          base & "/api/monitors/" & $striId & "/active", """{"active":"ya"}""",
+          jsonHdr)
+        wrongBoolCode = ord(e.code)
+
+    waitFor skenario()
+
+    check strCode == 201
+    check strInterval == 300
+    check junkCode == 400
+    check junkBody == """{"error":"data tidak valid"}"""
+    check bigCode == 400
+    check onCode == 204
+    check aktif
+    check wrongBoolCode == 400

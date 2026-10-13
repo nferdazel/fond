@@ -36,7 +36,9 @@ type
     uptime24h*: float
     pushToken*: Option[string]
 
-proc apiError(status: int, message: string): ref ApiError =
+proc apiError*(status: int, message: string): ref ApiError =
+  ## Dipakai service dan resource (resource perlu melempar 400 saat nilai JSON
+  ## tidak bisa dipetakan, sebelum service dipanggil).
   result = newException(ApiError, message)
   result.status = status
 

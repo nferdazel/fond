@@ -44,6 +44,45 @@ proc strField(node: JsonNode, key: string): string =
   ## `@NotBlank` seperti di Java — bukan error 500.
   if node.hasKey(key) and node[key].kind == JString: node[key].getStr else: ""
 
+proc cekInt32(v: int): int =
+  ## `int` di Java = 32 bit: nilai di luar itu gagal dideserialisasi (400), bukan
+  ## tersimpan sebagai nilai lain atau berakhir 500 di kolom INTEGER.
+  if v > int(high(int32)) or v < int(low(int32)):
+    raise apiError(400, "data tidak valid")
+  v
+
+proc intCoerce(node: JsonNode, key: string): int =
+  ## Jackson memetakan angka MAUPUN string angka ke `int intervalSec` ("300" →
+  ## 300). Field hilang/null → 0, lalu service memakai 60 seperti
+  ## `MonitorService.create`. Nilai yang tak bisa dipetakan → 400, bukan
+  ## diam-diam 0 (dulu `"300"` berubah jadi interval 60 tanpa kabar).
+  if not node.hasKey(key) or node[key].kind == JNull:
+    return 0
+  let f = node[key]
+  case f.kind
+  of JInt: cekInt32(f.getInt)
+  of JString:
+    try: cekInt32(parseInt(f.getStr.strip()))
+    except ValueError: raise apiError(400, "data tidak valid")
+  else: raise apiError(400, "data tidak valid")
+
+proc boolCoerce(node: JsonNode, key: string): bool =
+  ## `boolean` primitif di Java (`ActiveInput`): hilang/null → false. Jackson juga
+  ## meng-coerce string "true"/"false" dan angka 0/1; nilai lain → 400. Sebelumnya
+  ## `{"active":"true"}` justru MEMATIKAN monitor (bukan string JString → false).
+  if not node.hasKey(key) or node[key].kind == JNull:
+    return false
+  let f = node[key]
+  case f.kind
+  of JBool: f.getBool
+  of JString:
+    case f.getStr.strip().toLowerAscii
+    of "true": true
+    of "false": false
+    else: raise apiError(400, "data tidak valid")
+  of JInt: f.getInt != 0
+  else: raise apiError(400, "data tidak valid")
+
 proc toInput(node: JsonNode): MonitorInput =
   MonitorInput(
     name: strField(node, "name"),
@@ -51,9 +90,7 @@ proc toInput(node: JsonNode): MonitorInput =
     kind: if node.hasKey("kind") and node["kind"].kind == JString:
         some(node["kind"].getStr)
       else: none(string),
-    intervalSec: if node.hasKey("intervalSec") and node["intervalSec"].kind == JInt:
-        node["intervalSec"].getInt.int
-      else: 0)
+    intervalSec: intCoerce(node, "intervalSec"))
 
 proc problems(inp: MonitorInput): seq[string] =
   ## Pesan meniru Hibernate Validator (locale Inggris), urut sebagai `@NotBlank`
@@ -89,12 +126,14 @@ proc registerRoutes*(db: Db, cfg: Config) =
     if node.isNone:
       await ctx.error(Http400, "data tidak valid")
       return
-    let inp = toInput(node.get)
-    let ps = problems(inp)
-    if ps.len > 0:
-      await ctx.error(Http400, ps.join("; "))
-      return
     try:
+      # Di dalam try: `toInput` melempar 400 bila tipe nilainya tak bisa
+      # dipetakan Jackson (bukan hanya validasi field).
+      let inp = toInput(node.get)
+      let ps = problems(inp)
+      if ps.len > 0:
+        await ctx.error(Http400, ps.join("; "))
+        return
       await send(ctx, Http201, renderMonitor(create(db, inp)))
     except ApiError as e:
       await fail(ctx, e))
@@ -109,9 +148,8 @@ proc registerRoutes*(db: Db, cfg: Config) =
       await ctx.error(Http400, "data tidak valid")
       return
     # `boolean` primitif di Java: field hilang → false (bukan null/ditolak).
-    let active = node.get.hasKey("active") and node.get["active"].kind == JBool and
-      node.get["active"].getBool
     try:
+      let active = boolCoerce(node.get, "active")
       setActive(db, id.get, active)
       await ctx.req.respond(Http204, "", newHttpHeaders())
     except ApiError as e:
