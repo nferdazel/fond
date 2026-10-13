@@ -15,13 +15,7 @@ import ../db
 import ../http
 import ../text
 import ../monitor/[service, wire]
-
-proc send(ctx: Ctx, code: HttpCode, body: string) {.async, gcsafe.} =
-  ## Respons sukses resource: JSON + charset UTF-8 (parity RESTEasy).
-  await ctx.req.respond(code, body, jsonHeaders())
-
-proc fail(ctx: Ctx, e: ref ApiError) {.async, gcsafe.} =
-  await ctx.error(HttpCode(e.status), e.msg)
+import ./helpers
 
 proc parseObject(ctx: Ctx): Option[JsonNode] =
   if ctx.req.body.len == 0:
@@ -97,39 +91,31 @@ proc problems(inp: MonitorInput): seq[string] =
 
 proc registerRoutes*(db: Db, cfg: Config) =
   get("/api/monitors", proc (ctx: Ctx) {.async, gcsafe.} =
-    try:
-      await send(ctx, Http200, renderStatuses(statuses(db)))
-    except ApiError as e:
-      await fail(ctx, e))
+    apiTry(ctx):
+      await send(ctx, Http200, renderStatuses(statuses(db))))
 
   get("/api/monitors/raw", proc (ctx: Ctx) {.async, gcsafe.} =
-    try:
-      await send(ctx, Http200, renderMonitors(list(db)))
-    except ApiError as e:
-      await fail(ctx, e))
+    apiTry(ctx):
+      await send(ctx, Http200, renderMonitors(list(db))))
 
   get("/api/monitors/incidents", proc (ctx: Ctx) {.async, gcsafe.} =
-    try:
-      await send(ctx, Http200, renderIncidents(incidents(db, 50)))
-    except ApiError as e:
-      await fail(ctx, e))
+    apiTry(ctx):
+      await send(ctx, Http200, renderIncidents(incidents(db, 50))))
 
   post("/api/monitors", proc (ctx: Ctx) {.async, gcsafe.} =
     let node = parseObject(ctx)
     if node.isNone:
       await ctx.error(Http400, "data tidak valid")
       return
-    try:
-      # Di dalam try: `toInput` melempar 400 bila tipe nilainya tak bisa
+    apiTry(ctx):
+      # Di dalam `apiTry`: `toInput` melempar 400 bila tipe nilainya tak bisa
       # dipetakan Jackson (bukan hanya validasi field).
       let inp = toInput(node.get)
       let ps = problems(inp)
       if ps.len > 0:
         await ctx.error(Http400, ps.join("; "))
         return
-      await send(ctx, Http201, renderMonitor(create(db, inp)))
-    except ApiError as e:
-      await fail(ctx, e))
+      await send(ctx, Http201, renderMonitor(create(db, inp))))
 
   put("/api/monitors/{id}/active", proc (ctx: Ctx) {.async, gcsafe.} =
     let id = pathId(ctx)
@@ -141,20 +127,16 @@ proc registerRoutes*(db: Db, cfg: Config) =
       await ctx.error(Http400, "data tidak valid")
       return
     # `boolean` primitif di Java: field hilang → false (bukan null/ditolak).
-    try:
+    apiTry(ctx):
       let active = boolCoerce(node.get, "active")
       setActive(db, id.get, active)
-      await ctx.req.respond(Http204, "", newHttpHeaders())
-    except ApiError as e:
-      await fail(ctx, e))
+      await ctx.req.respond(Http204, "", newHttpHeaders()))
 
   delete("/api/monitors/{id}", proc (ctx: Ctx) {.async, gcsafe.} =
     let id = pathId(ctx)
     if id.isNone:
       await ctx.req.respond(Http404, "", newHttpHeaders())
       return
-    try:
+    apiTry(ctx):
       delete(db, id.get)
-      await ctx.req.respond(Http204, "", newHttpHeaders())
-    except ApiError as e:
-      await fail(ctx, e))
+      await ctx.req.respond(Http204, "", newHttpHeaders()))

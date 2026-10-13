@@ -13,19 +13,7 @@ import ../db
 import ../freelance/[jsonraw, service, wire]
 import ../http
 import ../text
-
-proc parseBody(ctx: Ctx): Option[RawObject] =
-  if ctx.req.body.len == 0:
-    return none(RawObject)
-  parseRawObject(ctx.req.body)
-
-proc send(ctx: Ctx, code: HttpCode, body: string) {.async, gcsafe.} =
-  ## Respons sukses resource: JSON + charset UTF-8 (parity RESTEasy).
-  await ctx.req.respond(code, body, jsonHeaders())
-
-proc fail(ctx: Ctx, e: ref ApiError) {.async, gcsafe.} =
-  ## `ApiError` domain -> respons error seragam (parity `ApiExceptionMapper`).
-  await ctx.error(HttpCode(e.status), e.msg)
+import ./helpers
 
 const emailLocalChars = {'a' .. 'z', 'A' .. 'Z', '0' .. '9', '.', '!', '#',
   '$', '%', '&', '\'', '*', '+', '/', '=', '?', '^', '_', '`', '{', '|', '}',
@@ -92,7 +80,7 @@ proc registerRoutes*(db: Db) =
       await fail(ctx, e))
 
   post("/api/clients", proc (ctx: Ctx) {.async, gcsafe.} =
-    let body = parseBody(ctx)
+    let body = parseRawBody(ctx)
     if body.isNone:
       await ctx.error(Http400, "data tidak valid")
       return
@@ -111,7 +99,7 @@ proc registerRoutes*(db: Db) =
     if id.isNone:
       await ctx.req.respond(Http404, "", newHttpHeaders())
       return
-    let body = parseBody(ctx)
+    let body = parseRawBody(ctx)
     if body.isNone:
       await ctx.error(Http400, "data tidak valid")
       return

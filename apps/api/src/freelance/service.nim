@@ -3,17 +3,19 @@
 ## Service adalah satu-satunya lapisan yang membuka transaksi untuk modul ini,
 ## dan satu-satunya yang melempar `ApiError` (padanan `ApiException` Java).
 ## Resource memetakannya ke HTTP, jadi tidak ada `Response` di sini.
+##
+## `ApiError`/`apiError` kini menjadi satu definisi bersama di `apierror.nim`
+## (audit A-28); modul ini me-reekspornya agar pemanggil lama tetap jalan.
 
 import std/[options, strutils]
 
+import ../apierror
 import ../db
 import repository
 
-type
-  ApiError* = object of CatchableError
-    ## Kegagalan bisnis yang dipetakan resource ke `{"error": ...}`.
-    status*: int
+export apierror
 
+type
   ClientInput* = object
     name*: string
     email*, phone*, address*, taxId*, notes*: Option[string]
@@ -26,10 +28,6 @@ type
     price*, hours*: Option[string] ## teks numeric ternormalisasi
     currency*: Option[string]
     startedAt*, endedAt*: Option[string]
-
-proc apiError(status: int, message: string): ref ApiError =
-  result = newException(ApiError, message)
-  result.status = status
 
 proc conflictsFromDb(e: ref DbError, message: string): ref ApiError =
   ## Deteksi pelanggaran FK dari pesan libpq (SQLSTATE 23503 tidak diekspos oleh

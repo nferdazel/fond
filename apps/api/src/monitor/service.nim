@@ -8,17 +8,19 @@
 ## (N24): tanpa loop itu tidak ada baris `check_result`, jadi semua monitor
 ## tampil `up=null` + `uptime24h=-1.0` — persis seperti golden capture yang
 ## mematikan scheduler.
+##
+## `ApiError`/`apiError` kini menjadi satu definisi bersama di `apierror.nim`
+## (audit A-28); modul ini me-reekspornya agar pemanggil lama tetap jalan.
 
 import std/[options, strutils]
 
+import ../apierror
 import ../db
 import repository
 
-type
-  ApiError* = object of CatchableError
-    ## Kegagalan bisnis yang dipetakan resource ke `{"error": ...}`.
-    status*: int
+export apierror
 
+type
   MonitorInput* = object
     name*, url*: string
     kind*: Option[string]
@@ -35,12 +37,6 @@ type
     checkedAt*: Option[string]
     uptime24h*: float
     pushToken*: Option[string]
-
-proc apiError*(status: int, message: string): ref ApiError =
-  ## Dipakai service dan resource (resource perlu melempar 400 saat nilai JSON
-  ## tidak bisa dipetakan, sebelum service dipanggil).
-  result = newException(ApiError, message)
-  result.status = status
 
 proc statuses*(db: Db): seq[MonitorStatus] =
   for s in repository.latestStatuses(db):
