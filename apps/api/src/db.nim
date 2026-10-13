@@ -309,6 +309,16 @@ template withTx*(db: Db, body: untyped) =
   ## BEGIN/COMMIT/ROLLBACK. Bila body melempar, transaksi di-rollback lalu error
   ## diteruskan. `return`/`break` di dalam body diperlakukan sebagai keluar
   ## normal → COMMIT.
+
+  ## **JANGAN memakai `await` di dalam `withTx`** (audit A-27). `acquireConn`
+  ## menyerahkan koneksi transaksi kepada SIAPA PUN yang meminta selama
+  ## `db.tx != nil` — tidak ada kepemilikan per-task. Aman HANYA karena tidak
+  ## ada satu pun `await` di dalam body: di event loop yang kooperatif, kode
+  ## tanpa `await` berjalan sampai selesai tanpa memberi kendali ke task lain,
+  ## jadi tidak ada task kedua yang menyentuh koneksi libpq yang sama. Satu
+  ## `await` yang ditambahkan nanti (panggilan HTTP/Telegram, `sleepAsync`,
+  ## …) membuat dua task menulis ke satu koneksi — data korup atau `DbError`
+  ## yang membingungkan. I/O asinkron dikerjakan DI LUAR `withTx`.
   block:
     if db.tx != nil:
       raise newException(DbError, "withTx bersarang tidak didukung")

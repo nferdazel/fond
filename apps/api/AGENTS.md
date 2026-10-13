@@ -140,6 +140,13 @@ ditentukan sendiri.
    withTimeout(fut, ms)` bernilai true, nilainya diambil `fut.read()`.
 6. **Global yang diakses proc `{.async, gcsafe.}` perlu klaim eksplisit**
    (`{.cast(gcsafe).}`). Dipakai di seam test notifier.
+7. **`await` di dalam `withTx` merusak transaksi.** `withTx` tidak punya
+   kepemilikan koneksi per-task: selama `db.tx != nil`, `acquireConn` menyerahkan
+   koneksi transaksi itu ke pemanggil mana pun. Aman hanya karena **nol** `await`
+   di dalam `withTx` (diperiksa: seluruh `*service*` dan scheduler) — event loop
+   kooperatif tidak memberi kendali ke task lain selama tidak ada `await`. Satu
+   `await` yang ditambahkan nanti = dua task menulis ke satu koneksi libpq. I/O
+   asinkron dikerjakan DI LUAR `withTx`.
 
 ## 9. Test dan verifikasi
 

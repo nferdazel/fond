@@ -101,6 +101,11 @@ quadlet, `ENTRYPOINT` bentuk exec supaya SIGTERM sampai ke proses.
 
 - Badan permintaan `Transfer-Encoding: chunked` tidak didukung → dijawab 411.
   POST tanpa `Content-Length` (badan kosong) tetap dijawab normal seperti Java.
+- Resolusi DNS probe (`getAddrInfo`) berjalan **sinkron** di dalam event loop dan
+  tidak bisa dibatasi `withTimeout` — resolver yang menggantung membekukan seluruh
+  proses (HTTP + monitoring). Risiko diketahui dan diterima (butuh dependency
+  resolver asinkron untuk memperbaikinya); kueri DB punya batas sendiri
+  (`statement_timeout` 30 s), DNS tidak punya.
 - `/q/health/ready` memeriksa koneksi DB dengan `SELECT 1` (parity pemeriksaan
   datasource Java) dan menjawab **503 DOWN** bila gagal. `/q/health/live` tetap
   konstan UP — itu yang dipakai health gate deploy. Bentuk badan DOWN tidak
