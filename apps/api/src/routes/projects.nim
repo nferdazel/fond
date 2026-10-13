@@ -11,6 +11,7 @@ import std/[asyncdispatch, httpcore, options, sequtils, strutils, tables, uri]
 import ../db
 import ../freelance/[jsonraw, service, wire]
 import ../http
+import ../text
 import ../money
 
 proc parseBody(ctx: Ctx): Option[RawObject] =
@@ -88,7 +89,7 @@ proc projectInput(o: RawObject): tuple[inp: ProjectInput, problems: seq[string]]
   let name = o.strValue("name").get("")
   if name.strip.len == 0:
     ps.add "name: must not be blank"
-  elif name.len > 200:
+  elif javaLen(name) > 200:
     ps.add "name: size must be between 0 and 200"
   let status = o.strValue("status")
   let price = moneyText(o, "price", ps)

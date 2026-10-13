@@ -8,6 +8,7 @@
 import std/[options, httpcore]
 
 import ../db
+import ../text
 import ../money
 import errors
 import types
@@ -45,9 +46,9 @@ proc validate(inp: PaymentInput) =
     # Java `@PositiveOrZero`: negatif ditolak. Tanpa cek ini, kurs negatif untuk
     # IDR ditelan `resolveRate` jadi 1 — klien tidak tahu isinya diabaikan.
     raiseApi(Http400, "exchangeRate: must be greater than or equal to 0")
-  if inp.payMethod.isSome and inp.payMethod.get.len > 100:
+  if inp.payMethod.isSome and javaLen(inp.payMethod.get) > 100:
     raiseApi(Http400, "method: size must be between 0 and 100")
-  if inp.note.isSome and inp.note.get.len > 500:
+  if inp.note.isSome and javaLen(inp.note.get) > 500:
     raiseApi(Http400, "note: size must be between 0 and 500")
 
 proc settleIfPaid(db: Db, invoiceId: Option[int]) =

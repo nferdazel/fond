@@ -185,12 +185,15 @@ proc numText(n: JsonNode): Option[string] =
   ## Teks mentah sebuah literal angka. `parseRaw` menyimpan literal angka sebagai
   ## `JString` tak-dikutip; string JSON asli juga `JString` tetapi `$`-nya
   ## berkutip, jadi bisa dibedakan. Nilai non-angka → `none`.
+  ##
+  ## Angka yang DIKUTIP diterima (parity Jackson default: `"5"` → 5). String yang
+  ## bukan angka bukan urusan di sini — `parseInt`/`parseMoney` pemanggilnya yang
+  ## menolaknya dengan 400.
   if n == nil: return none(string)
   case n.kind
   of JInt: some($n.num)
   of JFloat: some($n.fnum)
-  of JString:
-    if $n == n.str: some(n.str) else: none(string)
+  of JString: some(n.str)
   else: none(string)
 
 proc optIntField*(n: JsonNode, key: string): Option[int] =
@@ -209,9 +212,17 @@ proc reqIntField*(n: JsonNode, key: string): int =
   v.get
 
 proc optStrField*(n: JsonNode, key: string): Option[string] =
+  ## Jackson memetakan skalar lain ke `String` juga — `{"currency":5}` → "5",
+  ## `true` → "true"; hanya objek/array yang bukan string. Tanpa ini,
+  ## `{"description":123}` dijawab "must not be blank" padahal Java menerimanya
+  ## sebagai "123".
   let f = field(n, key)
   if f == nil or f.kind == JNull: return none(string)
-  if f.kind == JString: some(f.str) else: none(string)
+  case f.kind
+  of JString: some(f.str)
+  of JInt, JFloat: numText(f)
+  of JBool: some(if f.getBool: "true" else: "false")
+  else: none(string)
 
 proc reqStrField*(n: JsonNode, key: string): string =
   let v = optStrField(n, key)

@@ -12,6 +12,7 @@ import std/[asyncdispatch, httpcore, options, sequtils, strutils, tables]
 import ../db
 import ../freelance/[jsonraw, service, wire]
 import ../http
+import ../text
 
 proc parseBody(ctx: Ctx): Option[RawObject] =
   if ctx.req.body.len == 0:
@@ -65,7 +66,7 @@ proc problems(inp: ClientInput): seq[string] =
   var ps: seq[string] = @[]
   if inp.name.strip.len == 0:
     ps.add "name: must not be blank"
-  elif inp.name.len > 200:
+  elif javaLen(inp.name) > 200:
     ps.add "name: size must be between 0 and 200"
   if inp.email.isSome and inp.email.get.len > 0 and not validEmail(inp.email.get):
     ps.add "email: must be a well-formed email address"

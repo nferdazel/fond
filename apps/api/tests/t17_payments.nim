@@ -236,3 +236,20 @@ suite "daftar":
     discard paySvc.update(db, p.id, move)
     check invoiceStatus(b.id) == "paid"
     check invoiceStatus(a.id) == "sent"
+
+    # A-16: batas `@Size` dihitung karakter ala Java, bukan byte UTF-8 —
+    # 100/500 karakter non-ASCII (200/1000 byte) diterima, lebih satu ditolak.
+    var inp = payInput(a.id, "10")
+    inp.payMethod = some(repeat("é", 100))
+    inp.note = some(repeat("é", 500))
+    check paySvc.create(db, inp).id > 0
+
+    inp = payInput(a.id, "10")
+    inp.payMethod = some(repeat("é", 101))
+    expectApi(Http400, "method: size must be between 0 and 100"):
+      discard paySvc.create(db, inp)
+
+    inp = payInput(a.id, "10")
+    inp.note = some(repeat("é", 501))
+    expectApi(Http400, "note: size must be between 0 and 500"):
+      discard paySvc.create(db, inp)

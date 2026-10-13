@@ -375,3 +375,45 @@ suite "daftar":
     let draft = create(db, inp)
     check not draft.overdue # masih draft
     check updateStatus(db, draft.id, some("sent")).overdue
+
+suite "pemetaan nilai ala Java (A-15, A-16)":
+  test "koersi skalar: angka dikutip diterima, angka → String":
+    resetSchema()
+    let cid = seedClient()
+
+    # Jackson default: `"5"` untuk field angka = 5, dan `12345` untuk field
+    # `String` = "12345". Sebelumnya yang pertama dijawab 400 dan yang kedua
+    # "must not be blank".
+    let inp = parseInvoiceInput("{\"clientId\":\"" & $cid &
+      "\",\"dueDays\":\"7\",\"notes\":12345,\"items\":[{\"description\":123," &
+      "\"quantity\":\"2\",\"unitPrice\":\"1500\"}]}")
+    check inp.dueDays == 7
+    check inp.notes == some("12345")
+    check inp.items[0].description == "123"
+    check create(db, inp).number.len > 0
+
+    # String yang BUKAN angka tetap 400, bukan diterima diam-diam.
+    expectApi(Http400, "data tidak valid"):
+      discard parseInvoiceInput("{\"clientId\":" & $cid &
+        ",\"dueDays\":\"abc\",\"items\":[{\"description\":\"x\"," &
+        "\"quantity\":\"1\",\"unitPrice\":\"1\"}]}")
+
+  test "@Size dihitung karakter ala Java, bukan byte UTF-8":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    # 'é' = 2 byte di UTF-8 tetapi 1 karakter di Java: 500/1000 karakter diterima.
+    inp.notes = some(repeat("é", 1000))
+    inp.items = @[item(repeat("é", 500), "1", "100")]
+    check create(db, inp).number.len > 0
+
+    inp.notes = none(string)
+    inp.items = @[item(repeat("é", 501), "1", "100")]
+    expectApi(Http400, "description: size must be between 0 and 500"):
+      discard create(db, inp)
+
+    inp.notes = some(repeat("é", 1001))
+    inp.items = @[item("ok", "1", "100")]
+    expectApi(Http400, "notes: size must be between 0 and 1000"):
+      discard create(db, inp)

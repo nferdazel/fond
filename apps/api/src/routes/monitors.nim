@@ -13,6 +13,7 @@ import std/[asyncdispatch, httpcore, json, options, strutils, tables]
 import ../config
 import ../db
 import ../http
+import ../text
 import ../monitor/[service, wire]
 
 proc send(ctx: Ctx, code: HttpCode, body: string) {.async, gcsafe.} =
@@ -89,7 +90,7 @@ proc problems(inp: MonitorInput): seq[string] =
   ## lalu `@Size` pada `MonitorInput.java`.
   if inp.name.strip.len == 0:
     result.add "name: must not be blank"
-  elif inp.name.len > 120:
+  elif javaLen(inp.name) > 120:
     result.add "name: size must be between 0 and 120"
   if inp.url.strip.len == 0:
     result.add "url: must not be blank"

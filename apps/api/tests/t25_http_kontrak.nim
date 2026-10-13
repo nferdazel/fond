@@ -225,3 +225,61 @@ suite "kontrak HTTP lintas modul":
     check upCt == "application/json; charset=UTF-8"
     check upBody.contains("\"status\": \"UP\"")
     check upBody.contains("Database connections health check")
+
+  test "@Size dihitung karakter ala Java (A-16) di klien/project/monitor":
+    resetSchema()
+    discard bootstrapOwner(db, "harness", "Harness Owner",
+      "harness@example.test", "harness-secret")
+    let session = login(db, "harness", "harness-secret").get.token
+    ensureServer()
+
+    let base = "http://127.0.0.1:" & $TestPort
+    let jsonHdr = newHttpHeaders({"Content-Type": "application/json",
+      "Cookie": cookieName & "=" & session})
+    var hasil: seq[tuple[label: string, code: int, body: string]]
+
+    proc skenario() {.async.} =
+      # 200 huruf 'é' = 400 byte di UTF-8, tetapi 200 karakter di Java → 201.
+      let klien = await oneRequest(HttpPost, base & "/api/clients",
+        "{\"name\":\"" & repeat("é", 200) & "\"}", jsonHdr)
+      hasil.add ("klien 200 karakter", ord(klien.code), klien.body)
+      let cid = if klien.code == Http201: parseJson(klien.body)["id"].getInt else: 0
+
+      let klienPanjang = await oneRequest(HttpPost, base & "/api/clients",
+        "{\"name\":\"" & repeat("é", 201) & "\"}", jsonHdr)
+      hasil.add ("klien 201 karakter", ord(klienPanjang.code), klienPanjang.body)
+
+      let proyek = await oneRequest(HttpPost, base & "/api/projects",
+        "{\"clientId\":" & $cid & ",\"name\":\"" & repeat("é", 200) & "\"}",
+        jsonHdr)
+      hasil.add ("project 200 karakter", ord(proyek.code), proyek.body)
+
+      let proyekPanjang = await oneRequest(HttpPost, base & "/api/projects",
+        "{\"clientId\":" & $cid & ",\"name\":\"" & repeat("é", 201) & "\"}",
+        jsonHdr)
+      hasil.add ("project 201 karakter", ord(proyekPanjang.code),
+        proyekPanjang.body)
+
+      let monitor = await oneRequest(HttpPost, base & "/api/monitors",
+        "{\"name\":\"" & repeat("é", 120) &
+        "\",\"url\":\"https://example.test/a16\"}", jsonHdr)
+      hasil.add ("monitor 120 karakter", ord(monitor.code), monitor.body)
+
+      let monitorPanjang = await oneRequest(HttpPost, base & "/api/monitors",
+        "{\"name\":\"" & repeat("é", 121) &
+        "\",\"url\":\"https://example.test/a16b\"}", jsonHdr)
+      hasil.add ("monitor 121 karakter", ord(monitorPanjang.code),
+        monitorPanjang.body)
+
+    waitFor skenario()
+
+    check hasil.len == 6
+    check hasil[0].code == 201
+    check hasil[1].code == 400
+    check hasil[1].body == """{"error":"name: size must be between 0 and 200"}"""
+    check hasil[2].code == 201
+    check hasil[3].code == 400
+    check hasil[3].body == """{"error":"name: size must be between 0 and 200"}"""
+    check hasil[4].code == 201
+    check hasil[5].code == 400
+    check hasil[5].body == """{"error":"name: size must be between 0 and 120"}"""

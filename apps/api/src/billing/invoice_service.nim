@@ -12,6 +12,7 @@
 import std/[options, strutils, httpcore]
 
 import ../db
+import ../text
 import ../money
 import errors
 import types
@@ -75,12 +76,12 @@ proc validate(inp: InvoiceInput) =
     raiseApi(Http400, "tarif pajak tidak wajar")
   if inp.exchangeRate.isSome and not fitsNumeric(inp.exchangeRate.get, 18, 6):
     raiseApi(Http400, "kurs terlalu besar")
-  if inp.notes.isSome and inp.notes.get.len > 1000:
+  if inp.notes.isSome and javaLen(inp.notes.get) > 1000:
     raiseApi(Http400, "notes: size must be between 0 and 1000")
   for it in inp.items:
     if it.description.strip.len == 0:
       raiseApi(Http400, "description: must not be blank")
-    if it.description.len > 500:
+    if javaLen(it.description) > 500:
       raiseApi(Http400, "description: size must be between 0 and 500")
     if it.quantity.signum < 0:
       # Lapisan bean Java menembak lebih dulu untuk negatif (`@PositiveOrZero`);
