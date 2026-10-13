@@ -73,7 +73,7 @@ proc ensureServer() =
   registerAuthFilter(db)
   asyncCheck start(TestPort)
 
-type ReqResult = tuple[code: HttpCode, ct: string, body: string]
+type ReqResult = tuple[code: HttpCode, ct: string, body: string, allow: string]
 
 proc oneRequest(meth: HttpMethod, url, body: string,
     headers: HttpHeaders): Future[ReqResult] {.async.} =
@@ -86,6 +86,10 @@ proc oneRequest(meth: HttpMethod, url, body: string,
       result.ct = r.headers["content-type"]
     else:
       result.ct = ""
+    if r.headers.hasKey("allow"):
+      result.allow = r.headers["allow"]
+    else:
+      result.allow = ""
     result.body = await r.body
   finally:
     client.close()
@@ -283,6 +287,46 @@ suite "kontrak HTTP lintas modul":
     check hasil[4].code == 201
     check hasil[5].code == 400
     check hasil[5].body == """{"error":"name: size must be between 0 and 120"}"""
+
+  test "filter auth: OPTIONS preflight lolos tanpa cookie (bukan 401)":
+    ensureServer()
+
+    let base = "http://127.0.0.1:" & $TestPort
+    var
+      code = 0
+      allow = ""
+
+    proc skenario() {.async.} =
+      let r = await oneRequest(HttpOptions, base & "/api/clients", "",
+        newHttpHeaders())
+      code = ord(r.code)
+      allow = r.allow
+
+    waitFor skenario()
+
+    # Filter melewatkan OPTIONS; router menjawab 200 + Allow (JAX-RS §3.2).
+    check code == 200
+    check allow.contains("GET")
+    check allow.contains("POST")
+
+  test "filter auth: jalur non-/api lolos tanpa cookie (health 200)":
+    ensureServer()
+
+    let base = "http://127.0.0.1:" & $TestPort
+    var
+      code = 0
+      body = ""
+
+    proc skenario() {.async.} =
+      let r = await oneRequest(HttpGet, base & "/q/health/live", "",
+        newHttpHeaders())
+      code = ord(r.code)
+      body = r.body
+
+    waitFor skenario()
+
+    check code == 200
+    check body.contains("\"status\": \"UP\"")
 
   # HARUS TERAKHIR di berkas ini: throttle jendela-60-detik bersifat GLOBAL untuk
   # proses, jadi setelah kena 429 test yang butuh login akan ikut tertahan.
