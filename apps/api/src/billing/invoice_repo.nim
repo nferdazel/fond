@@ -70,9 +70,13 @@ proc findItems*(db: Db, invoiceId: int): seq[InvoiceItem] =
     result.add mapItem(r)
 
 proc findAll*(db: Db): seq[Invoice] =
-  ## Header dulu, baru semua item sekaligus (hindari N+1), persis urutan Java:
-  ## header+item di-commit atomik sehingga jendela race tak menghasilkan invoice
-  ## "tanpa item".
+  ## Header dulu, baru semua item sekaligus (hindari N+1), persis urutan Java.
+  ##
+  ## Kedua kueri berjalan terpisah, di luar transaksi: bukan satu snapshot. Bila
+  ## invoice dihapus di antara keduanya, header-nya bisa muncul dengan daftar item
+  ## kosong (jendela sempit). Membungkusnya `withTx` tidak menutup celah itu —
+  ## Postgres default READ COMMITTED tetap memberi snapshot baru tiap pernyataan —
+  ## jadi risikonya dibiarkan dan dicatat di sini, bukan diklaim atomik.
   let headers = db.queryRows("SELECT " & headerColumns & headerFrom &
     " ORDER BY i.issued_at DESC, i.id DESC")
   var itemsByInvoice = initTable[int, seq[InvoiceItem]]()

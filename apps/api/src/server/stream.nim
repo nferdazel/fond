@@ -81,7 +81,7 @@ proc kirim(sock: AsyncSocket, data: string): Future[bool] {.async.} =
 
 proc broadcastOnce*(cfg: Config): Future[int] {.async.} =
   ## Hitung sekali, kirim ke semua. Mengembalikan jumlah event yang terkirim
-  ## (dipakai test).
+  ## (pemanggil saat ini membuangnya; berguna bila kelak perlu dicatat).
   let daftar = snapshot()
   if daftar.len == 0:
     return 0
@@ -120,9 +120,9 @@ proc startStreamer*(cfg: Config) =
   asyncCheck putaran()
 
 proc handleStream*(ctx: Ctx) {.async, gcsafe.} =
-  ## Pasang header, daftarkan klien, lalu TAHAN koneksi. Handler yang kembali
-  ## akan dianggap responsnya selesai oleh asynchttpserver (dan soketnya ditutup),
-  ## jadi kita bertahan sampai publisher membuang klien ini karena kirim gagal.
+  ## Pasang header, daftarkan klien, lalu TAHAN koneksi. `layaniKoneksi` menutup
+  ## soket begitu handler kembali, jadi kita bertahan sampai publisher membuang
+  ## klien ini karena kirim gagal.
   let sock = ctx.req.client
   await sock.send("HTTP/1.1 200 OK\r\n" &
     "Content-Type: text/event-stream\r\n" &
