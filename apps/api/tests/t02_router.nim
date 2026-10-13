@@ -70,6 +70,28 @@ proc kodeStatus(balasan: string): string =
   let bagian = balasan.split("\r\n")[0].split(' ')
   if bagian.len >= 2: bagian[1] else: balasan
 
+proc kirimMentahUtuh(permintaan: string, ms = 1000): string =
+  ## Varian `kirimMentah` yang menampung SELURUH balasan sampai server menutup
+  ## koneksi. Perlu karena balasan `100 Continue` bisa tiba di paket terpisah dari
+  ## respons final; satu `recv` saja bisa menangkap yang pertama saja.
+  var buf = ""
+  proc skenario() {.async.} =
+    let sock = newAsyncSocket(buffered = false)
+    await sock.connect("127.0.0.1", Port(TestPort))
+    await sock.send(permintaan)
+    for _ in 0 ..< 30:
+      let fut = sock.recv(8192)
+      if not (await withTimeout(fut, ms)):
+        break
+      let data = fut.read()
+      if data.len == 0:
+        break
+      buf.add data
+    if not sock.isClosed:
+      sock.close()
+  waitFor skenario()
+  buf
+
 suite "matchRoute (unit)":
   test "path identik cocok":
     var p = initTable[string, string]()
@@ -204,6 +226,23 @@ suite "router (integrasi)":
     let balasan = kirimMentah("DELETE /api/hapus HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
     check kodeStatus(balasan) == "204"
     check not balasan.toLowerAscii.contains("content-length")
+
+  test "Expect: 100-continue dijawab 100 Continue lalu respons final (A-22)":
+    pastikanServer()
+
+    # Ada badan → server mengirim `100 Continue` lebih dulu, baru respons rute.
+    # `/api/ping` hanya GET, jadi POST dijawab 405.
+    let adaBadan = kirimMentahUtuh("POST /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+      "Expect: 100-continue\r\nContent-Length: 5\r\n\r\nhello")
+    check adaBadan.startsWith("HTTP/1.1 100 Continue\r\n\r\n")
+    check adaBadan.contains("HTTP/1.1 405 Method Not Allowed")
+
+    # Tanpa badan (tak ada Content-Length) → JANGAN ada `100 Continue`
+    # (RFC 7231 §5.1.1 hanya berlaku bila klien punya badan untuk ditunggu).
+    let tanpaBadan = kirimMentahUtuh("POST /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+      "Expect: 100-continue\r\n\r\n")
+    check not tanpaBadan.contains("100 Continue")
+    check kodeStatus(tanpaBadan) == "405"
 
   test "HEAD dijalankan sebagai GET tanpa badan; OPTIONS 200 + Allow (A-41)":
     pastikanServer()

@@ -388,6 +388,17 @@ proc batasWaktu[T](fut: Future[T], ms: int): Future[T] {.async.} =
     raise newException(TimeoutError, "baca request melewati " & $ms & " ms")
   fut.read()
 
+proc ingin100Continue(tbl: TableRef[string, seq[string]]): bool =
+  ## `Expect: 100-continue` (RFC 7231 §5.1.1). Nama header tak peka huruf
+  ## besar/kecil (`HttpHeaders` menormalkannya ke huruf kecil); nilainya
+  ## dicocokkan longgar supaya `100-Continue`/spasi/parameter ikut terbaca.
+  if not tbl.hasKey("expect"):
+    return false
+  for nilai in tbl["expect"]:
+    if "100-continue" in nilai.strip().toLowerAscii():
+      return true
+  false
+
 proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
   ## Satu koneksi = satu request, lalu ditutup. Pengecualian: SSE — handler-nya
   ## menahan koneksi (dan menulis langsung ke soket) sampai klien putus.
@@ -472,6 +483,14 @@ proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
         return
       if badan.len > panjang:
         badan.setLen(panjang)
+      # RFC 7231 §5.1.1: klien (curl, dsb.) yang mengirim `Expect: 100-continue`
+      # menunggu balasan ini ~1 detik sebelum mengirim badan. Undertow/Quarkus
+      # (Java) menjawabnya otomatis, jadi ini paritas perilaku — tanpa ini
+      # porting terasa lebih lambat dari Java. Hanya dikirim bila memang ADA
+      # badan (Content-Length > 0); respons final tetap satu-satunya respons yang
+      # bermakna. Batas waktu baca dan cap koneksi di atas tidak berubah.
+      if panjang > 0 and ingin100Continue(tbl):
+        await client.send("HTTP/1.1 100 Continue\r\n\r\n")
       req.body = badan
       var sisa = panjang - badan.len
       while sisa > 0:
