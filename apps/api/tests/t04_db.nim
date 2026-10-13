@@ -129,6 +129,28 @@ suite "db.nim (N04)":
       require row.isSome
       check row.get.intv("n") == i
 
+# --- A-19: statement_timeout ------------------------------------------------
+suite "statement_timeout":
+  test "terpasang di tiap koneksi pool; kueri menggantung jadi DbError":
+    check db.queryOne("SELECT current_setting('statement_timeout') AS t")
+      .get.str("t") == "30s"
+    # Koneksi baru (pool membuka sendiri) juga harus mendapat batas yang sama.
+    let lain = openDb(testCfg())
+    check lain.queryOne("SELECT current_setting('statement_timeout') AS t")
+      .get.str("t") == "30s"
+    lain.close()
+
+    # Bukti mekanismenya: dengan batas kecil, kueri menggantung gagal sebagai
+    # DbError (tidak menahan event loop selamanya).
+    discard db.execRaw("SET statement_timeout = '100ms'")
+    var kena = false
+    try:
+      discard db.queryOne("SELECT pg_sleep(1)")
+    except dbmod.DbError:
+      kena = true
+    check kena
+    discard db.execRaw("SET statement_timeout = '30s'")
+
 # --- teardown --------------------------------------------------------------
 discard db.exec("DROP SCHEMA " & testSchema & " CASCADE")
 db.close()

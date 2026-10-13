@@ -83,6 +83,19 @@ proc connectDb(cfg: Config): PPGconn =
     raise newException(DbError,
       "gagal koneksi PostgreSQL ke " & cfg.dbHost & ":" & $cfg.dbPort & "/" &
       cfg.dbName & " (" & cfg.dbUser & "): " & msg)
+  # Kueri libpq sinkron dieksekusi di event loop: satu kueri yang menggantung
+  # (lock, tabel membengkak) membekukan SELURUH proses — HTTP, SSE, scheduler
+  # sekaligus — karena proses ini single-thread. Java tidak punya masalah ini
+  # (thread per request). Batas 30 detik jauh di atas kueri normal modul ini
+  # (semuanya pencarian berindeks) sehingga hanya menggigit saat ada yang rusak.
+  let timeout = pqexec(conn, "SET statement_timeout = '30s'".cstring)
+  if timeout == nil or pqresultStatus(timeout) != PGRES_COMMAND_OK:
+    let msg = if timeout == nil: "pqexec nil" else: ($pqerrorMessage(conn)).strip
+    if timeout != nil: pqclear(timeout)
+    pqfinish(conn)
+    raise newException(DbError,
+      "gagal memasang statement_timeout pada koneksi baru: " & msg)
+  pqclear(timeout)
   result = conn
 
 proc openDb*(cfg: Config): Db =
