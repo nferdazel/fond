@@ -61,6 +61,14 @@ suite "jsonRaw (leksem angka dipertahankan)":
     check parseRawObject("""{"a":}""").isNone
     check parseRawObject("""{"a":1""").isNone
 
+  test "nilai rusak: token tak dikenal ditolak, bukan default diam-diam":
+    check parseRawObject("""{"name":"x"junk}""").isNone
+    check parseRawObject("""{"name":truex}""").isNone
+    check parseRawObject("""{"name":@#$}""").isNone
+    check parseRawObject("""{"price":12.3.4}""").isNone
+    # nilai sah tetap lolos, termasuk angka dan literal boolean/null
+    check parseRawObject("""{"name":"x","n":1234.30,"b":true,"z":null}""").isSome
+
 suite "klien repository":
   test "create memberi default currency dan NULL untuk field kosong":
     resetSchema()

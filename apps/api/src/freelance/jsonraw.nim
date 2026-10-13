@@ -41,6 +41,37 @@ proc readString(s: string, i: var int): Option[string] =
     inc j
   none(string)
 
+proc isNumberToken(s: string): bool =
+  ## Angka sesuai tata bahasa JSON (RFC 8259):
+  ## `-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?`.
+  if s.len == 0:
+    return false
+  var i = 0
+  if s[i] == '-':
+    inc i
+  if i >= s.len or s[i] notin {'0' .. '9'}:
+    return false
+  if s[i] == '0':
+    inc i
+  else:
+    while i < s.len and s[i] in {'0' .. '9'}:
+      inc i
+  if i < s.len and s[i] == '.':
+    inc i
+    if i >= s.len or s[i] notin {'0' .. '9'}:
+      return false
+    while i < s.len and s[i] in {'0' .. '9'}:
+      inc i
+  if i < s.len and s[i] in {'e', 'E'}:
+    inc i
+    if i < s.len and s[i] in {'+', '-'}:
+      inc i
+    if i >= s.len or s[i] notin {'0' .. '9'}:
+      return false
+    while i < s.len and s[i] in {'0' .. '9'}:
+      inc i
+  i == s.len
+
 proc skipValue(s: string, i: var int): bool =
   ## Maju melewati tepat satu nilai JSON; `i` berakhir di posisi setelah nilai.
   if i >= s.len:
@@ -85,7 +116,12 @@ proc skipValue(s: string, i: var int): bool =
     let start = i
     while i < s.len and s[i] notin {',', '}', ']', ' ', '\t', '\n', '\r'}:
       inc i
-    i > start
+    if i == start:
+      return false
+    # Ketat: hanya literal JSON yang sah. Rentetan seperti `truex`/`@#$` dulu
+    # lolos dan field-nya jadi default diam-diam, padahal Jackson menjawab 400.
+    let token = s[start ..< i]
+    token in ["true", "false", "null"] or isNumberToken(token)
 
 proc parseRawObject*(body: string): Option[RawObject] =
   ## Urai objek JSON datar. `none` bila badan bukan objek JSON yang utuh.

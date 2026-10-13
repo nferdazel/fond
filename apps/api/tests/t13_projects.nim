@@ -10,7 +10,7 @@ import std/[json, options, os, strutils, unittest]
 
 import ../src/config
 import ../src/db as dbmod
-import ../src/freelance/[repository, service, wire]
+import ../src/freelance/[jsonraw, repository, service, wire]
 import ../src/migrate
 
 proc testCfg(): Config =
@@ -47,6 +47,15 @@ proc projInput(clientId: int64, name: string, price = none(string),
   ProjectInput(clientId: clientId, name: name, status: none(string),
     price: price, hours: hours, currency: none(string),
     startedAt: none(string), endedAt: none(string))
+
+suite "jsonraw menolak JSON rusak (A-33)":
+  test "token nilai tak dikenal ditolak":
+    check parseRawObject("""{"name":"x"junk}""").isNone
+    check parseRawObject("""{"name":truex}""").isNone
+    check parseRawObject("""{"name":@#$}""").isNone
+    check parseRawObject("""{"price":12.3.4}""").isNone
+    # nilai sah tetap lolos (angka numeric apa adanya)
+    check parseRawObject("""{"price":1234.56,"hours":10.5}""").isSome
 
 suite "project repository":
   test "create menyimpan price/hours sebagai numeric dan join clientName":
