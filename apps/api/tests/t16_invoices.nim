@@ -3,7 +3,7 @@
 ## Cara jalan (cwd harus `apps/api`):
 ##   nim c -r --hints:off tests/t16_invoices.nim
 ##
-## DB dev (NIM_PLAN.local.md §9): host=/tmp port=15433 dbname=fond_billing
+## DB dev (NIM_PLAN.local.md §9): host=/tmp port=15433 dbname=fond_invoices
 ## user=fond_app password=fond_app.
 ##
 ## Skema direset lalu dibangun dari 11 migrasi **asli** repo Java, jadi SQL
@@ -19,32 +19,9 @@ import ../src/config
 import ../src/db as dbmod
 import ../src/migrate
 import ../src/money
+import ./helpers
 
-proc testCfg(): Config =
-  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_billing", dbUser: "fond_app", dbPassword: "fond_app",
-    cookieSecure: false)
-
-proc findMigrationsDir(): string =
-  var d = getCurrentDir()
-  for _ in 0 ..< 8:
-    let cand = d / "apps" / "api" / "db" / "migration"
-    if dirExists(cand):
-      return cand
-    let parent = parentDir(d)
-    if parent == d:
-      break
-    d = parent
-  raise newException(ValueError,
-    "direktori migrasi tidak ditemukan dari " & getCurrentDir())
-
-let db = openDb(testCfg())
-
-proc resetSchema() =
-  discard db.execRaw("DROP SCHEMA IF EXISTS public CASCADE")
-  discard db.execRaw("CREATE SCHEMA public")
-  let res = runMigrations(db, findMigrationsDir())
-  doAssert res.applied.len == 11, "migrasi tidak lengkap: " & $res.applied.len
+let db = openDb(testCfg("fond_invoices"))
 
 proc seedClient(name = "PT Uji"): int =
   db.queryOne("INSERT INTO client (name, default_currency) VALUES (?, 'IDR') " &
@@ -64,19 +41,9 @@ proc baseInput(clientId, projectId: int): InvoiceInput =
     issuedAt: some("2026-10-03"), dueDays: 10, taxRate: some(parseMoney("0.05")),
     notes: some("harness"), items: @[])
 
-proc expectApi(status: HttpCode, msg: string, body: proc ()) =
-  var caught = false
-  try:
-    body()
-  except ApiError as e:
-    caught = true
-    check e.status == status
-    check e.msg == msg
-  check caught
-
 suite "nomor invoice":
   test "urut per tahun, format INV-<tahun>-<seq 4 digit>":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     let pid = seedProject(cid)
     var inp = baseInput(cid, pid)
@@ -90,7 +57,7 @@ suite "nomor invoice":
 
 suite "hitungan (vektor InvoiceMathTest lewat service + DB)":
   test "subtotal/tax/total disimpan & dihitung ulang":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -107,7 +74,7 @@ suite "hitungan (vektor InvoiceMathTest lewat service + DB)":
     check $again.taxRate == "0.1100"
 
   test "agregasi garis desimal":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -120,7 +87,7 @@ suite "hitungan (vektor InvoiceMathTest lewat service + DB)":
     check $inv.total == "178333.30"
 
   test "amount baris dibulatkan HALF_UP (3 x 3.335 = 10.01)":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -131,7 +98,7 @@ suite "hitungan (vektor InvoiceMathTest lewat service + DB)":
 
 suite "serialisasi JSON (uang token angka mentah)":
   test "skala numeric dipertahankan, bukan float":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     let pid = seedProject(cid)
     var inp = baseInput(cid, pid)
@@ -146,7 +113,7 @@ suite "serialisasi JSON (uang token angka mentah)":
     check js.contains("\"quantity\":1.00")
 
   test "field null tetap ada (projectName/notes)":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -159,7 +126,7 @@ suite "serialisasi JSON (uang token angka mentah)":
 
 suite "status":
   test "status tersimpan dan divalidasi":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -174,7 +141,7 @@ suite "status":
       discard updateStatus(db, 999999, some("sent"))
 
   test "void final: tak bisa diubah/dihidupkan":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -188,7 +155,7 @@ suite "status":
 
 suite "validasi ukuran NUMERIC (400, bukan 500)":
   test "tanpa item, kuantitas 0, harga/kuantitas/total terlalu besar":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -213,7 +180,7 @@ suite "validasi ukuran NUMERIC (400, bukan 500)":
       discard create(db, inp)
 
   test "batas @NotBlank/@Size/positif seperti bean validation Java":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -246,7 +213,7 @@ suite "validasi ukuran NUMERIC (400, bukan 500)":
       discard create(db, inp)
 
   test "description absen di JSON = string kosong (bukan 'data tidak valid')":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     let inp = parseInvoiceInput("{\"clientId\":" & $cid &
       ",\"items\":[{\"quantity\":1,\"unitPrice\":100}]}")
@@ -255,7 +222,7 @@ suite "validasi ukuran NUMERIC (400, bukan 500)":
       discard create(db, inp)
 
   test "batas yang DITERIMA: description 500, notes 1000, unitPrice 0":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -264,7 +231,7 @@ suite "validasi ukuran NUMERIC (400, bukan 500)":
     check create(db, inp).number.len > 0
 
   test "dueDays ekstrem ditolak (bukan meracuni GET /api/invoices)":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -286,7 +253,7 @@ suite "validasi ukuran NUMERIC (400, bukan 500)":
     check create(db, inp).number.len > 0
 
   test "quantity negatif memakai pesan bean, nol memakai pesan service":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -302,7 +269,7 @@ suite "validasi ukuran NUMERIC (400, bukan 500)":
       discard create(db, inp)
 
   test "batas muat NUMERIC(14,2) diterima":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -311,7 +278,7 @@ suite "validasi ukuran NUMERIC (400, bukan 500)":
 
 suite "klien/project":
   test "klien wajib ada; project opsional tapi bila ada harus ada":
-    resetSchema()
+    resetSchema(db)
     var inp = baseInput(999999, 0)
     inp.items = @[item("x", "1", "1")]
     expectApi(Http400, "klien tidak ditemukan"):
@@ -325,7 +292,7 @@ suite "klien/project":
 
 suite "hapus":
   test "invoice dengan pembayaran tidak boleh dihapus (FK -> 409)":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -339,7 +306,7 @@ suite "hapus":
       delete(db, inv.id)
 
   test "invoice tanpa pembayaran dihapus; yang hilang 404":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -351,7 +318,7 @@ suite "hapus":
 
 suite "daftar":
   test "list urut issued_at DESC, id DESC":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -366,7 +333,7 @@ suite "daftar":
     check rows[1].issuedAt == "2026-10-01"
 
   test "overdue hanya bila sent dan lewat jatuh tempo":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -379,7 +346,7 @@ suite "daftar":
 
 suite "pemetaan nilai ala Java (A-15, A-16)":
   test "koersi skalar: angka dikutip diterima, angka → String":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
 
     # Jackson default: `"5"` untuk field angka = 5, dan `12345` untuk field
@@ -400,7 +367,7 @@ suite "pemetaan nilai ala Java (A-15, A-16)":
         "\"quantity\":\"1\",\"unitPrice\":\"1\"}]}")
 
   test "@Size dihitung karakter ala Java, bukan byte UTF-8":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -422,7 +389,7 @@ suite "pemetaan nilai ala Java (A-15, A-16)":
 
 suite "cabang validasi invoice (A-45)":
   test "pesan 400 untuk issuedAt/dueDays/currency/exchangeRate/taxRate":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
@@ -468,7 +435,7 @@ suite "cabang validasi invoice (A-45)":
     check create(db, inp).number.len > 0
 
   test "duplikat nomor invoice: pesan DB cocok dengan pemetaan 409":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient()
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)

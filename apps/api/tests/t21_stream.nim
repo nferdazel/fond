@@ -15,18 +15,10 @@ import std/[asyncdispatch, asyncnet, json, net, strutils, unittest]
 import ../src/config
 import ../src/http
 import ../src/server/[status, stream]
+import ./helpers
 
 const TestPort = 18769
 const batasTerima = 5000
-
-proc testCfg(): Config =
-  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_server", dbUser: "fond_app", dbPassword: "fond_app",
-    cookieSecure: false, procDir: "/tidak-ada", hostRoot: "/tidak-ada",
-    streamSeconds: 1,
-    # Ditujukan ke server test ini sendiri: cukup untuk menguji BENTUK, tanpa
-    # jaringan luar (path itu tidak terdaftar -> 404, dan itu tidak masalah).
-    serverServices: "stub=http://127.0.0.1:" & $TestPort & "/api/ping")
 
 proc terima(sock: AsyncSocket, ms: int): Future[string] {.async.} =
   ## Baca satu bingkai dengan batas waktu, supaya kegagalan muncul sebagai
@@ -49,6 +41,17 @@ proc bukaKlien(): Future[AsyncSocket] {.async.} =
   await sock.send("GET /api/server/stream HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
     "Accept: text/event-stream\r\n\r\n")
   sock
+
+proc testCfg(): Config =
+  ## Khusus berkas ini: `streamSeconds: 1` + layanan uji menunjuk server sendiri —
+  ## sengaja TIDAK memakai `helpers.testCfg` yang polos (audit A-44).
+  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
+    dbName: "fond_server21", dbUser: "fond_app", dbPassword: "fond_app",
+    cookieSecure: false, procDir: "/tidak-ada", hostRoot: "/tidak-ada",
+    streamSeconds: 1,
+    # Ditujukan ke server test ini sendiri: cukup untuk menguji BENTUK, tanpa
+    # jaringan luar (path itu tidak terdaftar -> 404, dan itu tidak masalah).
+    serverServices: "stub=http://127.0.0.1:" & $TestPort & "/api/ping")
 
 suite "stream SSE":
   test "dua klien menerima event 'metrics' berisi host/services/at":

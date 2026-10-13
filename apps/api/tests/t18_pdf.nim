@@ -3,7 +3,7 @@
 ## Cara jalan (cwd harus `apps/api`):
 ##   nim c -r --hints:off tests/t18_pdf.nim
 ##
-## DB dev (NIM_PLAN.local.md §9): host=/tmp port=15433 dbname=fond_billing
+## DB dev (NIM_PLAN.local.md §9): host=/tmp port=15433 dbname=fond_pdf
 ## user=fond_app password=fond_app.
 ##
 ## Dua lapis uji:
@@ -22,6 +22,7 @@ import ../src/config
 import ../src/db as dbmod
 import ../src/migrate
 import ../src/money
+import ./helpers
 
 proc checkPdfStructure(pdf: string) =
   check pdf.startsWith("%PDF-1.4\n")
@@ -115,31 +116,7 @@ proc parseTextOps(pdf: string):
       parseFloat(head[^1]), head[^2] == "/F2",
       unescapePdf(op[openParen + 1 ..< closeParen]))
 
-proc testCfg(): Config =
-  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_billing", dbUser: "fond_app", dbPassword: "fond_app",
-    cookieSecure: false)
-
-proc findMigrationsDir(): string =
-  var d = getCurrentDir()
-  for _ in 0 ..< 8:
-    let cand = d / "apps" / "api" / "db" / "migration"
-    if dirExists(cand):
-      return cand
-    let parent = parentDir(d)
-    if parent == d:
-      break
-    d = parent
-  raise newException(ValueError,
-    "direktori migrasi tidak ditemukan dari " & getCurrentDir())
-
-let db = openDb(testCfg())
-
-proc resetSchema() =
-  discard db.execRaw("DROP SCHEMA IF EXISTS public CASCADE")
-  discard db.execRaw("CREATE SCHEMA public")
-  let res = runMigrations(db, findMigrationsDir())
-  doAssert res.applied.len == 11, "migrasi tidak lengkap: " & $res.applied.len
+let db = openDb(testCfg("fond_pdf"))
 
 proc seedClient(name = "PT Uji"): int =
   db.queryOne("INSERT INTO client (name, default_currency) VALUES (?, 'IDR') " &
@@ -244,7 +221,7 @@ suite "penulis PDF (murni, tanpa DB)":
 
 suite "tata letak dari invoice nyata (DB)":
   test "lang=id: label, uang id-ID, tanggal, jumlah item":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient("PT Harness Alpha")
     var inp = baseInput(cid, "0.11")
     inp.items = @[item("Design", "2.00", "500.00"), item("Dev", "1.00",
@@ -280,7 +257,7 @@ suite "tata letak dari invoice nyata (DB)":
     check pdf.contains("(2) Tj")
 
   test "lang=en: label Inggris, tanpa label Indonesia":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient("Harness Beta LLC")
     var inp = baseInput(cid, "0.11")
     inp.items = @[item("Consulting", "5.00", "100.00")]
@@ -307,7 +284,7 @@ suite "tata letak dari invoice nyata (DB)":
     check not pdf.contains("Jatuh tempo")
 
   test "taxRate 0 (non-PKP): baris pajak tidak tampil":
-    resetSchema()
+    resetSchema(db)
     let cid = seedClient("PT Non PKP")
     var inp = baseInput(cid, "0.00")
     inp.items = @[item("Jasa", "1.00", "100.00")]

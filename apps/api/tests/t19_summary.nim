@@ -18,32 +18,9 @@ import ../src/config
 import ../src/db as dbmod
 import ../src/migrate
 import ../src/summary/[repository, service, wire]
+import ./helpers
 
-proc testCfg(): Config =
-  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_summary", dbUser: "fond_app", dbPassword: "fond_app",
-    cookieSecure: false)
-
-proc findMigrationsDir(): string =
-  var d = getCurrentDir()
-  for _ in 0 ..< 8:
-    let cand = d / "apps" / "api" / "db" / "migration"
-    if dirExists(cand):
-      return cand
-    let parent = parentDir(d)
-    if parent == d:
-      break
-    d = parent
-  raise newException(ValueError,
-    "direktori migrasi tidak ditemukan dari " & getCurrentDir())
-
-let db = openDb(testCfg())
-
-proc resetSchema() =
-  discard db.execRaw("DROP SCHEMA IF EXISTS public CASCADE")
-  discard db.execRaw("CREATE SCHEMA public")
-  let res = runMigrations(db, findMigrationsDir())
-  doAssert res.applied.len == 11, "migrasi tidak lengkap: " & $res.applied.len
+let db = openDb(testCfg("fond_summary"))
 
 # ── pembantu data uji ───────────────────────────────────────────────────────
 # Nilai uang selalu teks desimal (tanpa float), dan `issued_at` selalu eksplisit
@@ -82,7 +59,7 @@ proc buatPembayaran(invoiceId: int64, amountIdr: string) =
 
 suite "ringkasan (summary)":
   setup:
-    resetSchema()
+    resetSchema(db)
 
   test "hitung klien, project, status invoice, dan pendapatan IDR":
     let c1 = buatKlien("PT Alpha")

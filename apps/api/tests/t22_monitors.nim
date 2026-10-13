@@ -24,6 +24,7 @@ import ../src/monitor/service as msvc
 import ../src/monitor/wire
 import ../src/routes/heartbeat as heartbeatRoutes
 import ../src/routes/monitors as monitorRoutes
+import ./helpers
 
 const TestPort = 18771
 
@@ -32,30 +33,11 @@ proc testCfg(): Config =
     dbName: "fond_monitor22", dbUser: "fond_app", dbPassword: "fond_app",
     cookieSecure: false, monitorFailThreshold: 2)
 
-proc findMigrationsDir(): string =
-  var d = getCurrentDir()
-  for _ in 0 ..< 8:
-    let cand = d / "apps" / "api" / "db" / "migration"
-    if dirExists(cand):
-      return cand
-    let parent = parentDir(d)
-    if parent == d:
-      break
-    d = parent
-  raise newException(ValueError,
-    "direktori migrasi tidak ditemukan dari " & getCurrentDir())
-
 let db = openDb(testCfg())
-
-proc resetSchema() =
-  discard db.execRaw("DROP SCHEMA IF EXISTS public CASCADE")
-  discard db.execRaw("CREATE SCHEMA public")
-  let res = runMigrations(db, findMigrationsDir())
-  doAssert res.applied.len >= 11, "migrasi tidak lengkap: " & $res.applied.len
 
 suite "monitor repository":
   test "migrasi menyemai 11 monitor, findAll urut nama":
-    resetSchema()
+    resetSchema(db)
     let all = mrepo.findAll(db)
     check all.len == 11
     check all[0].name == "CBS API Health" # urut Alfabet
@@ -68,7 +50,7 @@ suite "monitor repository":
     check all[0].createdAt.endsWith("Z")
 
   test "create + findById bulat-balik":
-    resetSchema()
+    resetSchema(db)
     let id = mrepo.create(db, "Probe Uji", "https://example.test/health", "http", 300)
     let m = mrepo.findById(db, id).get
     check m.name == "Probe Uji"
@@ -78,7 +60,7 @@ suite "monitor repository":
     check mrepo.findById(db, 999999).isNone
 
   test "create push membuat token; monitorIdByToken menemukannya":
-    resetSchema()
+    resetSchema(db)
     let id = mrepo.create(db, "Push Uji", "push-label", "push", 300)
     let token = mrepo.createPushToken(db, id)
     check token.len == 32
@@ -87,7 +69,7 @@ suite "monitor repository":
     check mrepo.monitorIdByToken(db, "tidak-ada").isNone
 
   test "setActive & delete mengembalikan false untuk id hilang":
-    resetSchema()
+    resetSchema(db)
     let id = mrepo.create(db, "Toggle", "x", "http", 60)
     check mrepo.setActive(db, id, false)
     check not mrepo.findById(db, id).get.active
@@ -99,7 +81,7 @@ suite "monitor repository":
     check not mrepo.delete(db, id)
 
   test "latestStatuses: hasil cek kosong -> semua null":
-    resetSchema()
+    resetSchema(db)
     let latest = mrepo.latestStatuses(db)
     check latest.len == 11
     check latest[0].up.isNone
@@ -108,7 +90,7 @@ suite "monitor repository":
     check latest[0].checkedAt.isNone
 
   test "uptimePercent: -1.0 tanpa data, 100.0 bila semua up":
-    resetSchema()
+    resetSchema(db)
     let id = mrepo.create(db, "Uptime", "x", "http", 60)
     check mrepo.uptimePercent(db, id, 24) == -1.0
     discard db.exec("INSERT INTO check_result (monitor_id, up) VALUES (?, ?)",
@@ -116,7 +98,7 @@ suite "monitor repository":
     check mrepo.uptimePercent(db, id, 24) == 100.0
 
   test "touchHeartbeat mengisi last_seen_at":
-    resetSchema()
+    resetSchema(db)
     let id = mrepo.create(db, "Push", "x", "push", 300)
     let token = mrepo.createPushToken(db, id)
     check db.queryOne("SELECT last_seen_at FROM push_heartbeat WHERE token = ?",
@@ -127,7 +109,7 @@ suite "monitor repository":
 
 suite "monitor service":
   test "statuses: token hanya untuk push, uptime -1.0 tanpa data":
-    resetSchema()
+    resetSchema(db)
     let pushId = msvc.create(db, msvc.MonitorInput(name: "Push", url: "push-label",
       kind: some("push"), intervalSec: 300)).id
     let all = msvc.statuses(db)
@@ -147,7 +129,7 @@ suite "monitor service":
     check found
 
   test "create: validasi wajib & kind, intervalSec <= 0 -> 60":
-    resetSchema()
+    resetSchema(db)
     try:
       discard msvc.create(db, msvc.MonitorInput(name: "  ", url: "u"))
       check false
@@ -174,7 +156,7 @@ suite "monitor service":
     check m.intervalSec == 60     # <= 0 -> 60
 
   test "delete & setActive id hilang -> 404":
-    resetSchema()
+    resetSchema(db)
     try:
       msvc.setActive(db, 999999, false)
       check false
@@ -188,7 +170,7 @@ suite "monitor service":
       check e.status == 404
 
   test "heartbeat: token sah mengisi, token asing -> 404":
-    resetSchema()
+    resetSchema(db)
     let token = msvc.create(db, msvc.MonitorInput(name: "Push", url: "x",
       kind: some("push"))).id
     let tok = mrepo.findPushToken(db, token).get
@@ -203,7 +185,7 @@ suite "monitor service":
       check e.msg == "token tidak dikenal"
 
   test "incidents: limit dijepit ke 1..100":
-    resetSchema()
+    resetSchema(db)
     let id = msvc.create(db, msvc.MonitorInput(name: "Inc", url: "x")).id
     for i in 1 .. 3:
       discard db.exec("INSERT INTO incident (monitor_id, cause) VALUES (?, ?)",
@@ -246,32 +228,9 @@ proc ensureServer() =
   registerAuthFilter(db)
   asyncCheck start(TestPort)
 
-proc ctOf(r: AsyncResponse): string =
-  if r.headers.hasKey("content-type"):
-    result = r.headers["content-type"]
-  else:
-    result = ""
-
-type ReqResult = tuple[code: HttpCode, ct: string, body: string]
-
-proc oneRequest(meth: HttpMethod, url, body: string,
-    headers: HttpHeaders): Future[ReqResult] {.async.} =
-  ## Satu request = satu koneksi, ditutup sesudahnya. Server memang memakai
-  ## `Connection: close` dan harness juga curl per-request; ini menghindari
-  ## ketergantungan pada reuse koneksi antar-request.
-  let client = newAsyncHttpClient()
-  client.timeout = 3000 # jangan menggantung bila server tidak menjawab
-  try:
-    let r = await client.request(url, meth, body = body, headers = headers)
-    result.code = r.code
-    result.ct = ctOf(r)
-    result.body = await r.body
-  finally:
-    client.close()
-
 suite "irisan HTTP monitor":
   test "401 / 200 / 201 / 204 / heartbeat 200+404":
-    resetSchema()
+    resetSchema(db)
     discard bootstrapOwner(db, "harness", "Harness Owner",
       "harness@example.test", "harness-secret")
     let session = login(db, "harness", "harness-secret").get.token
@@ -392,7 +351,7 @@ suite "irisan HTTP monitor":
     check hbBadBody == """{"error":"token tidak dikenal"}"""
 
   test "createdAt/checkedAt monitor dipangkas ala Java (A-09)":
-    resetSchema()
+    resetSchema(db)
     let m = msvc.create(db, msvc.MonitorInput(name: "TsMonitor",
       url: "https://example.test/ts", kind: some("http"), intervalSec: 60))
     discard db.execRaw("UPDATE monitor SET created_at = " &
@@ -407,7 +366,7 @@ suite "irisan HTTP monitor":
         check s.checkedAt == some("2026-10-03T12:00:00Z")
 
   test "intervalSec & active di-coerce seperti Jackson (string angka / bool)":
-    resetSchema()
+    resetSchema(db)
     discard bootstrapOwner(db, "harness", "Harness Owner",
       "harness@example.test", "harness-secret")
     let session = login(db, "harness", "harness-secret").get.token
@@ -486,7 +445,7 @@ suite "irisan HTTP monitor":
     check wrongBoolCode == 400
 
   test "A-57: nama spasi >120 memunculkan DUA pesan, bukan satu":
-    resetSchema()
+    resetSchema(db)
     discard bootstrapOwner(db, "harness", "Harness Owner",
       "harness@example.test", "harness-secret")
     let session = login(db, "harness", "harness-secret").get.token
@@ -535,7 +494,7 @@ suite "irisan HTTP monitor":
     check longBody == """{"error":"name: size must be between 0 and 120"}"""
 
   test "A-58: skalar non-string di-coerce ke String (int/bool), kind juga":
-    resetSchema()
+    resetSchema(db)
     discard bootstrapOwner(db, "harness", "Harness Owner",
       "harness@example.test", "harness-secret")
     let session = login(db, "harness", "harness-secret").get.token

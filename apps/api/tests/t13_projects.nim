@@ -12,32 +12,9 @@ import ../src/config
 import ../src/db as dbmod
 import ../src/freelance/[jsonraw, repository, service, wire]
 import ../src/migrate
+import ./helpers
 
-proc testCfg(): Config =
-  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_work", dbUser: "fond_app", dbPassword: "fond_app",
-    cookieSecure: false)
-
-proc findMigrationsDir(): string =
-  var d = getCurrentDir()
-  for _ in 0 ..< 8:
-    let cand = d / "apps" / "api" / "db" / "migration"
-    if dirExists(cand):
-      return cand
-    let parent = parentDir(d)
-    if parent == d:
-      break
-    d = parent
-  raise newException(ValueError,
-    "direktori migrasi tidak ditemukan dari " & getCurrentDir())
-
-let db = openDb(testCfg())
-
-proc resetSchema() =
-  discard db.execRaw("DROP SCHEMA IF EXISTS public CASCADE")
-  discard db.execRaw("CREATE SCHEMA public")
-  let res = runMigrations(db, findMigrationsDir())
-  doAssert res.applied.len >= 11, "migrasi tidak lengkap: " & $res.applied.len
+let db = openDb(testCfg("fond_projects"))
 
 proc newClient(name = "Klien Uji", currency = "IDR"): int64 =
   createClient(db, ClientInput(name: name, defaultCurrency: some(currency))).id
@@ -73,7 +50,7 @@ suite "jsonraw menolak JSON rusak (A-33)":
 
 suite "project repository":
   test "create menyimpan price/hours sebagai numeric dan join clientName":
-    resetSchema()
+    resetSchema(db)
     let cid = newClient("PT Alpha")
     let id = db.createProject(cid, "Proyek Satu", some("active"),
       some("1234.56"), some("10.5"), "IDR", some("2026-10-03"),
@@ -91,7 +68,7 @@ suite "project repository":
     check p.createdAt.endsWith("Z")
 
   test "price/hours null tetap NULL":
-    resetSchema()
+    resetSchema(db)
     let cid = newClient()
     let id = db.createProject(cid, "Tanpa Harga", some("active"),
       none(string), none(string), "IDR", none(string), none(string))
@@ -102,7 +79,7 @@ suite "project repository":
     check p.endedAt.isNone
 
   test "findAll urut nama, filter client, missing -> none":
-    resetSchema()
+    resetSchema(db)
     let a = newClient("A")
     let b = newClient("B")
     discard db.createProject(a, "Zeta", some("active"), none(string),
@@ -121,7 +98,7 @@ suite "project repository":
     check db.findProjectById(999999).isNone
 
   test "update mengubah field; id hilang -> false":
-    resetSchema()
+    resetSchema(db)
     let cid = newClient("Klien Ganti")
     let id = db.createProject(cid, "Lama", some("active"), some("100"), some("2"),
       "IDR", some("2026-01-01"), some("2026-02-01"))
@@ -138,7 +115,7 @@ suite "project repository":
       none(string), "IDR", none(string), none(string))
 
   test "delete menghapus; id hilang -> false":
-    resetSchema()
+    resetSchema(db)
     let cid = newClient()
     let id = db.createProject(cid, "Hapus", some("active"), none(string),
       none(string), "IDR", none(string), none(string))
@@ -148,7 +125,7 @@ suite "project repository":
 
 suite "project service":
   test "create default status active & currency IDR":
-    resetSchema()
+    resetSchema(db)
     let cid = newClient()
     let p = createProject(db, projInput(cid, "Default"))
     check p.status == "active"
@@ -157,14 +134,14 @@ suite "project service":
 
   test "A-58: name dari angka diterima dan tersimpan sebagai teks":
     # Sama seperti jalur rute: `strValue("name").get("")`.
-    resetSchema()
+    resetSchema(db)
     let cid = newClient()
     let o = parseRawObject("""{"name":123}""").get
     let p = createProject(db, projInput(cid, o.strValue("name").get("")))
     check p.name == "123"
 
   test "create dengan klien tak ada -> 400":
-    resetSchema()
+    resetSchema(db)
     try:
       discard createProject(db, projInput(999999, "X"))
       check false
@@ -173,7 +150,7 @@ suite "project service":
       check e.msg == "klien tidak ditemukan"
 
   test "get hilang -> 404":
-    resetSchema()
+    resetSchema(db)
     try:
       discard getProject(db, 999999)
       check false
@@ -182,7 +159,7 @@ suite "project service":
       check e.msg == "project tidak ditemukan"
 
   test "update hilang -> 404, delete hilang -> 404":
-    resetSchema()
+    resetSchema(db)
     let cid = newClient()
     try:
       discard updateProject(db, 999999, projInput(cid, "X"))
@@ -196,7 +173,7 @@ suite "project service":
       check e.status == 404
 
   test "update status null ditolak kolom NOT NULL (parity Java -> gagal keras)":
-    resetSchema()
+    resetSchema(db)
     let cid = newClient()
     let id = createProject(db, projInput(cid, "P")).id
     var pesan = ""
@@ -215,7 +192,7 @@ suite "project service":
     # ke `ApiError`: rute hanya menangkap `ApiError`, jadi kegagalan ini lolos ke
     # pembungkus HTTP sebagai 500 polos (dikunci sungguhan di t25). Bila kelak
     # berubah jadi `ApiError`, kontrak HTTP-nya ikut berubah dan t25 harus ubah.
-    resetSchema()
+    resetSchema(db)
     let cid = newClient()
     let id = createProject(db, projInput(cid, "Q")).id
     var dapats: ref CatchableError = nil

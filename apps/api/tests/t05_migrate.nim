@@ -12,6 +12,7 @@ import std/[options, os, strutils, tables, unittest]
 import ../src/config
 import ../src/db as dbmod
 import ../src/migrate
+import ./helpers
 
 const
   expectedChecksums = {
@@ -26,34 +27,14 @@ const
 const expectedVersions = @[
   "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"]
 
-proc testCfg(): Config =
-  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_mig", dbUser: "fond_app", dbPassword: "fond_app",
-    cookieSecure: false)
+let db = openDb(testCfg("fond_mig"))
 
-proc findMigrationsDir(): string =
-  ## Cari `apps/api/db/migration` dari cwd ke atas, supaya
-  ## test jalan baik dari `apps/api` maupun dari akar repo.
-  var d = getCurrentDir()
-  for _ in 0 ..< 8:
-    let cand = d / "apps" / "api" / "db" / "migration"
-    if dirExists(cand):
-      return cand
-    let parent = parentDir(d)
-    if parent == d:
-      break
-    d = parent
-  raise newException(ValueError,
-    "direktori migrasi tidak ditemukan dari " & getCurrentDir())
-
-let db = openDb(testCfg())
-
-proc resetSchema() =
+proc resetSkemaKosong() =
   discard db.execRaw("DROP SCHEMA IF EXISTS public CASCADE")
   discard db.execRaw("CREATE SCHEMA public")
 
 # --- setup: DB bersih, lalu jalankan migrasi sekali ------------------------
-resetSchema()
+resetSkemaKosong()
 let migrationsDir = findMigrationsDir()
 let first = runMigrations(db, migrationsDir)
 
@@ -167,5 +148,5 @@ suite "migrate.nim (N05)":
       discard runMigrations(db, kosong)
 
 # --- teardown: kembalikan ke DB kosong -------------------------------------
-resetSchema()
+resetSkemaKosong()
 db.close()

@@ -3,7 +3,7 @@
 ## Cara jalan (cwd `apps/api`):
 ##   nim c -r --hints:off tests/t12_clients.nim
 ##
-## DB dev (NIM_PLAN.local.md §9): host=/tmp port=15433 dbname=fond_work
+## DB dev (NIM_PLAN.local.md §9): host=/tmp port=15433 dbname=fond_clients
 ## user=fond_app password=fond_app. Skema direset lalu dibangun dari 11 migrasi
 ## **asli** repo Java (pola t09_auth), jadi SQL-nya diuji terhadap skema nyata.
 
@@ -14,32 +14,9 @@ import ../src/db as dbmod
 import ../src/freelance/[jsonraw, repository, service, wire]
 import ../src/migrate
 import ../src/timestamp
+import ./helpers
 
-proc testCfg(): Config =
-  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_work", dbUser: "fond_app", dbPassword: "fond_app",
-    cookieSecure: false)
-
-proc findMigrationsDir(): string =
-  var d = getCurrentDir()
-  for _ in 0 ..< 8:
-    let cand = d / "apps" / "api" / "db" / "migration"
-    if dirExists(cand):
-      return cand
-    let parent = parentDir(d)
-    if parent == d:
-      break
-    d = parent
-  raise newException(ValueError,
-    "direktori migrasi tidak ditemukan dari " & getCurrentDir())
-
-let db = openDb(testCfg())
-
-proc resetSchema() =
-  discard db.execRaw("DROP SCHEMA IF EXISTS public CASCADE")
-  discard db.execRaw("CREATE SCHEMA public")
-  let res = runMigrations(db, findMigrationsDir())
-  doAssert res.applied.len >= 11, "migrasi tidak lengkap: " & $res.applied.len
+let db = openDb(testCfg("fond_clients"))
 
 proc baseInput(name: string): ClientInput =
   ClientInput(name: name, defaultCurrency: none(string))
@@ -91,7 +68,7 @@ suite "jsonRaw (leksem angka dipertahankan)":
 
 suite "klien repository":
   test "create memberi default currency dan NULL untuk field kosong":
-    resetSchema()
+    resetSchema(db)
     let id = db.createClient("PT Alpha", none(string), none(string), none(string),
       none(string), none(string), "IDR")
     let c = db.findClientById(id).get
@@ -103,7 +80,7 @@ suite "klien repository":
     check c.createdAt.endsWith("Z")
 
   test "bulat-balik semua field":
-    resetSchema()
+    resetSchema(db)
     let id = db.createClient("PT Beta", some("b@example.test"), some("+62"),
       some("Jl. B"), some("NPWP-B"), some("catatan"), "USD")
     let c = db.findClientById(id).get
@@ -115,7 +92,7 @@ suite "klien repository":
     check c.defaultCurrency == "USD"
 
   test "findAll urut nama, findById hilang -> none":
-    resetSchema()
+    resetSchema(db)
     discard db.createClient("Zeta", none(string), none(string), none(string),
       none(string), none(string), "IDR")
     discard db.createClient("Alpha", none(string), none(string), none(string),
@@ -127,7 +104,7 @@ suite "klien repository":
     check db.findClientById(999999).isNone
 
   test "update mengubah field; id hilang -> false":
-    resetSchema()
+    resetSchema(db)
     let id = db.createClient("Lama", none(string), none(string), none(string),
       none(string), none(string), "IDR")
     check db.updateClient(id, "Baru", some("n@example.test"), none(string),
@@ -140,7 +117,7 @@ suite "klien repository":
       none(string), none(string), none(string), "IDR")
 
   test "delete menghapus; id hilang -> false":
-    resetSchema()
+    resetSchema(db)
     let id = db.createClient("Hapus", none(string), none(string), none(string),
       none(string), none(string), "IDR")
     check repository.deleteClient(db, id)
@@ -149,7 +126,7 @@ suite "klien repository":
 
 suite "klien service":
   test "create + get + default defaultCurrency":
-    resetSchema()
+    resetSchema(db)
     let c = createClient(db, baseInput("PT Service"))
     check c.id > 0
     check c.defaultCurrency == "IDR"
@@ -157,7 +134,7 @@ suite "klien service":
 
   test "A-58: name dari angka diterima dan tersimpan sebagai teks":
     # Sama seperti jalur rute (`toInput`): `strValue("name").get("")`.
-    resetSchema()
+    resetSchema(db)
     let o = parseRawObject("""{"name":123}""").get
     let c = createClient(db, ClientInput(name: o.strValue("name").get(""),
       defaultCurrency: none(string)))
@@ -165,7 +142,7 @@ suite "klien service":
     check getClient(db, c.id).name == "123"
 
   test "get hilang -> 404":
-    resetSchema()
+    resetSchema(db)
     try:
       discard getClient(db, 999999)
       check false
@@ -174,7 +151,7 @@ suite "klien service":
       check e.msg == "klien tidak ditemukan"
 
   test "update hilang -> 404, delete hilang -> 404":
-    resetSchema()
+    resetSchema(db)
     try:
       discard updateClient(db, 999999, baseInput("X"))
       check false
@@ -187,7 +164,7 @@ suite "klien service":
       check e.status == 404
 
   test "delete klien yang masih dipakai project -> 409":
-    resetSchema()
+    resetSchema(db)
     let cid = createClient(db, baseInput("Punya Project")).id
     discard createProject(db, ProjectInput(clientId: cid, name: "P",
       status: none(string), price: none(string), hours: none(string),
@@ -213,7 +190,7 @@ suite "wire klien":
     check node["defaultCurrency"].getStr == "IDR"
 
   test "list dirender sebagai array":
-    resetSchema()
+    resetSchema(db)
     discard createClient(db, baseInput("Beta"))
     discard createClient(db, baseInput("Alpha"))
     let node = parseJson(renderClients(listClients(db)))
@@ -229,7 +206,7 @@ suite "format timestamp (A-09)":
       "2026-10-03T12:34:56.123456Z"
 
   test "createdAt klien dipangkas lewat tsSql":
-    resetSchema()
+    resetSchema(db)
     let id = db.createClient("Ts", none(string), none(string), none(string),
       none(string), none(string), "IDR")
     # Pecahan berakhiran nol: dulu (`.US"Z"` di SQL) ditulis 6 digit, menyimpang

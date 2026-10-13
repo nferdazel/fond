@@ -10,16 +10,12 @@ import std/[options, unittest]
 
 import ../src/config
 import ../src/db as dbmod
+import ./helpers
 
 const
   testSchema = "nm_test"
 
-proc testCfg(): Config =
-  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_dev", dbUser: "fond_app", dbPassword: "fond_app",
-    cookieSecure: false)
-
-let db = openDb(testCfg())
+let db = openDb(testCfg("fond_dev"))
 
 # --- setup -----------------------------------------------------------------
 discard db.exec("DROP SCHEMA IF EXISTS " & testSchema & " CASCADE")
@@ -135,7 +131,7 @@ suite "statement_timeout":
     check db.queryOne("SELECT current_setting('statement_timeout') AS t")
       .get.str("t") == "30s"
     # Koneksi baru (pool membuka sendiri) juga harus mendapat batas yang sama.
-    let lain = openDb(testCfg())
+    let lain = openDb(testCfg("fond_dev"))
     check lain.queryOne("SELECT current_setting('statement_timeout') AS t")
       .get.str("t") == "30s"
     lain.close()

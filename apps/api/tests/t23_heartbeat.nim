@@ -22,6 +22,7 @@ import ../src/migrate
 import ../src/monitor/repository as mrepo
 import ../src/monitor/service as msvc
 import ../src/routes/heartbeat as heartbeatRoutes
+import ./helpers
 
 const TestPort = 18772
 
@@ -30,26 +31,7 @@ proc testCfg(): Config =
     dbName: "fond_monitor23", dbUser: "fond_app", dbPassword: "fond_app",
     cookieSecure: false, monitorFailThreshold: 2)
 
-proc findMigrationsDir(): string =
-  var d = getCurrentDir()
-  for _ in 0 ..< 8:
-    let cand = d / "apps" / "api" / "db" / "migration"
-    if dirExists(cand):
-      return cand
-    let parent = parentDir(d)
-    if parent == d:
-      break
-    d = parent
-  raise newException(ValueError,
-    "direktori migrasi tidak ditemukan dari " & getCurrentDir())
-
 let db = openDb(testCfg())
-
-proc resetSchema() =
-  discard db.execRaw("DROP SCHEMA IF EXISTS public CASCADE")
-  discard db.execRaw("CREATE SCHEMA public")
-  let res = runMigrations(db, findMigrationsDir())
-  doAssert res.applied.len >= 11, "migrasi tidak lengkap: " & $res.applied.len
 
 proc makePush(name = "Push"): int64 =
   ## `monitor` + `push_heartbeat` — dua langkah seperti `MonitorService.create`.
@@ -63,30 +45,9 @@ proc lastSeen(token: string): string =
     arg(token))
   if row.isSome: row.get.str("ls") else: ""
 
-proc ctOf(r: AsyncResponse): string =
-  if r.headers.hasKey("content-type"):
-    result = r.headers["content-type"]
-  else:
-    result = ""
-
-type ReqResult = tuple[code: HttpCode, ct: string, body: string]
-
-proc oneRequest(meth: HttpMethod, url, body: string,
-    headers: HttpHeaders): Future[ReqResult] {.async.} =
-  ## Satu request = satu koneksi (server memakai `Connection: close`).
-  let client = newAsyncHttpClient()
-  client.timeout = 3000
-  try:
-    let r = await client.request(url, meth, body = body, headers = headers)
-    result.code = r.code
-    result.ct = ctOf(r)
-    result.body = await r.body
-  finally:
-    client.close()
-
 suite "heartbeat repository":
   test "token 32 heksadesimal unik per monitor":
-    resetSchema()
+    resetSchema(db)
     let a = makePush("Push A")
     let b = makePush("Push B")
     let ta = mrepo.findPushToken(db, a).get
@@ -97,14 +58,14 @@ suite "heartbeat repository":
     check ta.toLowerAscii() == ta  # heksadesimal huruf kecil
 
   test "monitorIdByToken: token sah vs asing":
-    resetSchema()
+    resetSchema(db)
     let id = makePush()
     let tok = mrepo.findPushToken(db, id).get
     check mrepo.monitorIdByToken(db, tok).get == id
     check mrepo.monitorIdByToken(db, "token-tidak-dikenal-xyz").isNone
 
   test "touchHeartbeat mengisi last_seen_at":
-    resetSchema()
+    resetSchema(db)
     let id = makePush()
     let tok = mrepo.findPushToken(db, id).get
     check lastSeen(tok) == ""
@@ -113,7 +74,7 @@ suite "heartbeat repository":
 
 suite "heartbeat service":
   test "token tak dikenal -> 404, tidak menyentuh baris":
-    resetSchema()
+    resetSchema(db)
     let id = makePush()
     let tok = mrepo.findPushToken(db, id).get
     try:
@@ -125,7 +86,7 @@ suite "heartbeat service":
     check lastSeen(tok) == ""
 
   test "token sah memperbarui last_seen_at":
-    resetSchema()
+    resetSchema(db)
     let id = makePush()
     let tok = mrepo.findPushToken(db, id).get
     msvc.heartbeat(db, tok)
@@ -145,7 +106,7 @@ proc ensureServer() =
 
 suite "irisan HTTP heartbeat":
   test "publik (tanpa sesi) 200, token asing 404, last_seen terisi":
-    resetSchema()
+    resetSchema(db)
     let id = makePush("Push HTTP")
     let tok = mrepo.findPushToken(db, id).get
     ensureServer()

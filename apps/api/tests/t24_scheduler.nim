@@ -27,6 +27,7 @@ import ../src/db as dbmod
 import ../src/http
 import ../src/migrate
 import ../src/monitor/[httpx, notifier, repository, scheduler]
+import ./helpers
 
 const
   stubPort = 18770
@@ -41,26 +42,7 @@ proc testCfg(telegram = false): Config =
     telegramBotToken: (if telegram: "TEST" else: ""),
     telegramChatId: (if telegram: "12345" else: ""))
 
-proc findMigrationsDir(): string =
-  var d = getCurrentDir()
-  for _ in 0 ..< 8:
-    let cand = d / "apps" / "api" / "db" / "migration"
-    if dirExists(cand):
-      return cand
-    let parent = parentDir(d)
-    if parent == d:
-      break
-    d = parent
-  raise newException(ValueError,
-    "direktori migrasi tidak ditemukan dari " & getCurrentDir())
-
 let db = openDb(testCfg())
-
-proc resetSchema() =
-  discard db.execRaw("DROP SCHEMA IF EXISTS public CASCADE")
-  discard db.execRaw("CREATE SCHEMA public")
-  let res = runMigrations(db, findMigrationsDir())
-  doAssert res.applied.len == 11, "migrasi tidak lengkap: " & $res.applied.len
 
 # ── server stub ─────────────────────────────────────────────────────────────
 
@@ -189,7 +171,7 @@ proc hasilDown(kode = 500): HasilProbe =
 
 suite "scheduler monitor (N24)":
   setup:
-    resetSchema()
+    resetSchema(db)
 
   test "histeresis: insiden baru dibuka setelah N kegagalan beruntun":
     let id = monitorContoh("mon-1", "https://contoh.test")
@@ -423,7 +405,7 @@ suite "scheduler monitor (N24)":
 
 suite "scheduler: inti (A-47)":
   setup:
-    resetSchema()
+    resetSchema(db)
 
   test "jedaKeJam: target beberapa jam, dan yang sudah lewat -> besok":
     # Target 2 jam dari sekarang (dibulatkan ke menit) -> jarak ~2 jam. Konstruksi
@@ -573,7 +555,7 @@ suite "probe: port, Host, IPv6 (A-23/A-24/A-25)":
 # jadi proses keluar normal — tidak ada test yang menggantung.
 suite "scheduler aktif (A-47)":
   test "startMonitorScheduler aktif: putaran pertama langsung, efek terlihat":
-    resetSchema()
+    resetSchema(db)
     ensureStub()
     # Monitor seed ber-URL publik dimatikan supaya putaran hanya menyentuh stub
     # lokal — deterministik dan tanpa jaringan luar.

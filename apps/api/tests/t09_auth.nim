@@ -15,37 +15,11 @@ import ../src/auth/[bcrypt, repository, service, tokens]
 import ../src/config
 import ../src/db as dbmod
 import ../src/migrate
+import ./helpers
 
 const harnessPassword = "harness-secret"
 
-proc testCfg(): Config =
-  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_auth", dbUser: "fond_app", dbPassword: "fond_app",
-    cookieSecure: false)
-
-proc findMigrationsDir(): string =
-  ## Cari direktori migrasi dari cwd ke atas, supaya test jalan baik dari
-  ## `apps/api` maupun dari akar repo.
-  var d = getCurrentDir()
-  for _ in 0 ..< 8:
-    let cand = d / "apps" / "api" / "db" / "migration"
-    if dirExists(cand):
-      return cand
-    let parent = parentDir(d)
-    if parent == d:
-      break
-    d = parent
-  raise newException(ValueError,
-    "direktori migrasi tidak ditemukan dari " & getCurrentDir())
-
-let db = openDb(testCfg())
-
-proc resetSchema() =
-  ## Idempoten: buang skema lalu bangun ulang dari migrasi asli.
-  discard db.execRaw("DROP SCHEMA IF EXISTS public CASCADE")
-  discard db.execRaw("CREATE SCHEMA public")
-  let res = runMigrations(db, findMigrationsDir())
-  doAssert res.applied.len == 11, "migrasi tidak lengkap: " & $res.applied.len
+let db = openDb(testCfg("fond_auth"))
 
 proc addOwner(username = "harness"): int64 =
   let created = db.bootstrapOwner(username, "Harness Owner",
@@ -78,7 +52,7 @@ suite "token sesi":
 
 suite "bootstrap":
   test "skema hasil migrasi asli siap dipakai":
-    resetSchema()
+    resetSchema(db)
     check db.needsBootstrap()
     check db.countUsers() == 0
     for tabel in ["app_user", "user_session"]:
@@ -88,7 +62,7 @@ suite "bootstrap":
       check row.get.intv("n") == 1
 
   test "owner pertama dibuat, yang kedua ditolak":
-    resetSchema()
+    resetSchema(db)
     let id = addOwner()
     check id > 0
     check not db.needsBootstrap()
@@ -99,7 +73,7 @@ suite "bootstrap":
     check db.countUsers() == 1
 
   test "hash tersimpan bcrypt $2a$ cost 10 (diterima Elytron Java)":
-    resetSchema()
+    resetSchema(db)
     discard addOwner()
     let row = db.queryOne("SELECT password_hash FROM app_user WHERE username = ?",
       arg("harness"))
@@ -111,7 +85,7 @@ suite "bootstrap":
 
 suite "login":
   test "kredensial benar, salah, dan user tidak dikenal":
-    resetSchema()
+    resetSchema(db)
     discard addOwner()
 
     let ok = db.login("harness", harnessPassword)
@@ -125,14 +99,14 @@ suite "login":
     check db.login("tidak-ada", harnessPassword).isNone
 
   test "user non-aktif tidak bisa login":
-    resetSchema()
+    resetSchema(db)
     discard addOwner()
     discard db.exec("UPDATE app_user SET active = false WHERE username = ?",
       arg("harness"))
     check db.login("harness", harnessPassword).isNone
 
   test "sesi disimpan sebagai hash, bukan token mentah":
-    resetSchema()
+    resetSchema(db)
     let id = addOwner()
     let token = db.login("harness", harnessPassword).get.token
 
@@ -146,14 +120,14 @@ suite "login":
       arg($id)).isSome
 
   test "password salah tidak membuat sesi":
-    resetSchema()
+    resetSchema(db)
     discard addOwner()
     check db.login("harness", "salah").isNone
     check db.queryOne("SELECT 1 AS x FROM user_session").isNone
 
 suite "verifikasi sesi":
   test "token sah diterima, token kosong/sampah ditolak":
-    resetSchema()
+    resetSchema(db)
     discard addOwner()
     let token = db.login("harness", harnessPassword).get.token
 
@@ -166,7 +140,7 @@ suite "verifikasi sesi":
     check db.authenticate("token-palsu").isNone
 
   test "authenticate meng-update last_seen_at":
-    resetSchema()
+    resetSchema(db)
     discard addOwner()
     let token = db.login("harness", harnessPassword).get.token
     let hash = tokenHash(token)
@@ -175,7 +149,7 @@ suite "verifikasi sesi":
     check not sessionRow(hash).get.isNull("last_seen_at")
 
   test "sesi kedaluwarsa ditolak":
-    resetSchema()
+    resetSchema(db)
     let id = addOwner()
     let hash = tokenHash("token-kedaluwarsa")
     discard db.exec("INSERT INTO user_session (user_id, token_hash, expires_at) " &
@@ -183,7 +157,7 @@ suite "verifikasi sesi":
     check db.authenticate("token-kedaluwarsa").isNone
 
   test "logout menghapus sesi":
-    resetSchema()
+    resetSchema(db)
     discard addOwner()
     let token = db.login("harness", harnessPassword).get.token
     check db.authenticate(token).isSome
@@ -192,7 +166,7 @@ suite "verifikasi sesi":
     check db.queryOne("SELECT 1 AS x FROM user_session").isNone
 
   test "sesi kedaluwarsa dibersihkan":
-    resetSchema()
+    resetSchema(db)
     let id = addOwner()
     discard db.exec("INSERT INTO user_session (user_id, token_hash, expires_at) " &
       "VALUES (?, ?, now() - interval '1 hour')", arg($id),
@@ -202,7 +176,7 @@ suite "verifikasi sesi":
     check db.authenticate(hidup).isSome
 
   test "sesi user non-aktif tidak lagi berlaku (A-36)":
-    resetSchema()
+    resetSchema(db)
     discard db.bootstrapOwner("owner", "Owner", "o@example.test",
       "rahasia-owner")
     let sesi = db.login("owner", "rahasia-owner").get

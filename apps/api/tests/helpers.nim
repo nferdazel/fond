@@ -1,0 +1,88 @@
+## Helper test bersama (audit A-44).
+##
+## Hanya berisi salinan yang **benar-benar identik** antar berkas test. Helper
+## yang punya kekhususan berkas (mis. `testCfg` dengan field tambahan, atau
+## `ensureServer`/`jsonHdr` yang memakai port+sesi berkas itu sendiri) tetap
+## tinggal di berkasnya masing-masing.
+##
+## `resetSchema` sengaja menghitung jumlah migrasi yang berlaku dari direktori
+## migrasi, bukan angka ajaib `11` — menambah `V12__*.sql` tidak boleh
+## memerahkan berkas test mana pun.
+
+import std/[asyncdispatch, httpclient, httpcore, os, strutils, unittest]
+
+import ../src/config
+import ../src/db
+import ../src/migrate
+from ../src/billing/errors import ApiError
+
+proc testCfg*(dbName: string): Config =
+  ## Config test standar; tiap berkas test memakai DB-nya sendiri.
+  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
+    dbName: dbName, dbUser: "fond_app", dbPassword: "fond_app",
+    cookieSecure: false)
+
+proc findMigrationsDir*(): string =
+  ## Cari `apps/api/db/migration` dari cwd ke atas, supaya test jalan baik dari
+  ## `apps/api` maupun dari akar repo.
+  var d = getCurrentDir()
+  for _ in 0 ..< 8:
+    let cand = d / "apps" / "api" / "db" / "migration"
+    if dirExists(cand):
+      return cand
+    let parent = parentDir(d)
+    if parent == d:
+      break
+    d = parent
+  raise newException(ValueError,
+    "direktori migrasi tidak ditemukan dari " & getCurrentDir())
+
+proc jumlahMigrasi(dir: string): int =
+  ## Cacah `V*.sql` yang berlaku di direktori migrasi. Angka inilah yang harus
+  ## sama dengan `applied.len` setelah skema dibuat ulang — bukan konstanta.
+  for kind, path in walkDir(dir):
+    if kind == pcFile and extractFilename(path).startsWith("V") and
+        path.endsWith(".sql"):
+      inc result
+
+proc resetSchema*(db: Db) =
+  ## Idempoten: buang skema `public`, lalu bangun ulang dari migrasi asli.
+  ## Jumlah migrasi yang diharapkan dihitung dari direktori, bukan angka tetap.
+  discard db.execRaw("DROP SCHEMA IF EXISTS public CASCADE")
+  discard db.execRaw("CREATE SCHEMA public")
+  let dir = findMigrationsDir()
+  let res = runMigrations(db, dir)
+  let expected = jumlahMigrasi(dir)
+  doAssert res.applied.len == expected,
+    "migrasi tidak lengkap: " & $res.applied.len & " dari " & $expected
+
+proc expectApi*(status: HttpCode, msg: string, body: proc ()) =
+  var caught = false
+  try:
+    body()
+  except ApiError as e:
+    caught = true
+    check e.status == status
+    check e.msg == msg
+  check caught
+
+proc ctOf*(r: AsyncResponse): string =
+  if r.headers.hasKey("content-type"):
+    result = r.headers["content-type"]
+  else:
+    result = ""
+
+type ReqResult* = tuple[code: HttpCode, ct: string, body: string]
+
+proc oneRequest*(meth: HttpMethod, url, body: string,
+    headers: HttpHeaders): Future[ReqResult] {.async.} =
+  ## Satu request = satu koneksi (server memakai `Connection: close`).
+  let client = newAsyncHttpClient()
+  client.timeout = 3000 # jangan menggantung bila server tidak menjawab
+  try:
+    let r = await client.request(url, meth, body = body, headers = headers)
+    result.code = r.code
+    result.ct = ctOf(r)
+    result.body = await r.body
+  finally:
+    client.close()

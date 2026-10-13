@@ -12,6 +12,7 @@ import ../src/server/metrics
 import ../src/server/probe
 import ../src/server/status
 import ../src/tls
+import ./helpers
 
 const
   stubPort = 8095
@@ -121,8 +122,11 @@ proc procFixture(): string =
       "MemAvailable:    8192000 kB\n")
 
 proc testCfg(): Config =
+  ## Khusus berkas ini: fixture `/proc` + daftar layanan uji — sengaja TIDAK
+  ## memakai `helpers.testCfg` yang polos (audit A-44: hanya salinan identik yang
+  ## dipindah).
   Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_server", dbUser: "fond_app", dbPassword: "fond_app",
+    dbName: "fond_server20", dbUser: "fond_app", dbPassword: "fond_app",
     cookieSecure: false, procDir: procFixture(), hostRoot: "/tidak-ada",
     # Entri "tanpa-tanda-sama" harus dilewati (parity Java).
     serverServices: "stub=http://127.0.0.1:" & $stubPort & "/ok," &

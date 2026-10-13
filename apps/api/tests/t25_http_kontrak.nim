@@ -23,34 +23,11 @@ import ../src/http
 import ../src/migrate
 import ../src/routes/[auth, clients, health, heartbeat, invoices, monitors,
   payments, ping, projects, server, summary]
+import ./helpers
 
 const TestPort = 18773
 
-proc testCfg(): Config =
-  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_server", dbUser: "fond_app", dbPassword: "fond_app",
-    cookieSecure: false, monitorFailThreshold: 2)
-
-proc findMigrationsDir(): string =
-  var d = getCurrentDir()
-  for _ in 0 ..< 8:
-    let cand = d / "apps" / "api" / "db" / "migration"
-    if dirExists(cand):
-      return cand
-    let parent = parentDir(d)
-    if parent == d:
-      break
-    d = parent
-  raise newException(ValueError,
-    "direktori migrasi tidak ditemukan dari " & getCurrentDir())
-
-let db = openDb(testCfg())
-
-proc resetSchema() =
-  discard db.execRaw("DROP SCHEMA IF EXISTS public CASCADE")
-  discard db.execRaw("CREATE SCHEMA public")
-  let res = runMigrations(db, findMigrationsDir())
-  doAssert res.applied.len >= 11, "migrasi tidak lengkap: " & $res.applied.len
+let db = openDb(testCfg("fond_server25"))
 
 var serverStarted = false
 
@@ -61,14 +38,14 @@ proc ensureServer() =
   serverStarted = true
   ping.registerRoutes()
   health.registerRoutes(db)
-  auth.registerRoutes(db, testCfg())
+  auth.registerRoutes(db, testCfg("fond_server25"))
   clients.registerRoutes(db)
   projects.registerRoutes(db)
-  invoices.registerRoutes(db, testCfg())
+  invoices.registerRoutes(db, testCfg("fond_server25"))
   payments.registerRoutes(db)
-  server.registerRoutes(db, testCfg())
+  server.registerRoutes(db, testCfg("fond_server25"))
   summary.registerRoutes(db)
-  monitors.registerRoutes(db, testCfg())
+  monitors.registerRoutes(db, testCfg("fond_server25"))
   heartbeat.registerRoutes(db)
   registerAuthFilter(db)
   asyncCheck start(TestPort)
@@ -96,7 +73,7 @@ proc oneRequest(meth: HttpMethod, url, body: string,
 
 suite "kontrak HTTP lintas modul":
   test "404 polos untuk {id} non-numerik, seragam di kelima modul":
-    resetSchema()
+    resetSchema(db)
     discard bootstrapOwner(db, "harness", "Harness Owner",
       "harness@example.test", "harness-secret")
     let session = login(db, "harness", "harness-secret").get.token
@@ -137,7 +114,7 @@ suite "kontrak HTTP lintas modul":
       check h.len == 0        # …dan tanpa badan
 
   test "id/query numerik tetap seperti semula (404 berbadan, filter 200)":
-    resetSchema()
+    resetSchema(db)
     discard bootstrapOwner(db, "harness", "Harness Owner",
       "harness@example.test", "harness-secret")
     let session = login(db, "harness", "harness-secret").get.token
@@ -231,7 +208,7 @@ suite "kontrak HTTP lintas modul":
     check upBody.contains("Database connections health check")
 
   test "@Size dihitung karakter ala Java (A-16) di klien/project/monitor":
-    resetSchema()
+    resetSchema(db)
     discard bootstrapOwner(db, "harness", "Harness Owner",
       "harness@example.test", "harness-secret")
     let session = login(db, "harness", "harness-secret").get.token
@@ -329,7 +306,7 @@ suite "kontrak HTTP lintas modul":
     check body.contains("\"status\": \"UP\"")
 
   test "A-51: kegagalan DB project -> 500 polos lewat HTTP":
-    resetSchema()
+    resetSchema(db)
     discard bootstrapOwner(db, "harness", "Harness Owner",
       "harness@example.test", "harness-secret")
     let session = login(db, "harness", "harness-secret").get.token

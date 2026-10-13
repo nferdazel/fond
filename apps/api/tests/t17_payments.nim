@@ -3,7 +3,7 @@
 ## Cara jalan (cwd harus `apps/api`):
 ##   nim c -r --hints:off tests/t17_payments.nim
 ##
-## DB dev: host=/tmp port=15433 dbname=fond_billing user/pass fond_app/fond_app.
+## DB dev: host=/tmp port=15433 dbname=fond_payments user/pass fond_app/fond_app.
 ## Vektor dari `PaymentResourceTest.java`: sinkronisasi status invoice pada basis
 ## IDR (termasuk pembayaran lintas mata uang), draft yang dibayar penuh, dan
 ## pembatalan pembayaran yang mengembalikan status ke `sent`.
@@ -17,32 +17,9 @@ import ../src/config
 import ../src/db as dbmod
 import ../src/migrate
 import ../src/money
+import ./helpers
 
-proc testCfg(): Config =
-  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_billing", dbUser: "fond_app", dbPassword: "fond_app",
-    cookieSecure: false)
-
-proc findMigrationsDir(): string =
-  var d = getCurrentDir()
-  for _ in 0 ..< 8:
-    let cand = d / "apps" / "api" / "db" / "migration"
-    if dirExists(cand):
-      return cand
-    let parent = parentDir(d)
-    if parent == d:
-      break
-    d = parent
-  raise newException(ValueError,
-    "direktori migrasi tidak ditemukan dari " & getCurrentDir())
-
-let db = openDb(testCfg())
-
-proc resetSchema() =
-  discard db.execRaw("DROP SCHEMA IF EXISTS public CASCADE")
-  discard db.execRaw("CREATE SCHEMA public")
-  let res = runMigrations(db, findMigrationsDir())
-  doAssert res.applied.len == 11, "migrasi tidak lengkap: " & $res.applied.len
+let db = openDb(testCfg("fond_payments"))
 
 proc seedClient(): int =
   db.queryOne("INSERT INTO client (name, default_currency) VALUES ('Klien Uji', 'IDR') " &
@@ -66,22 +43,12 @@ proc payInput(invoiceId: int, amount: string, currency = "IDR",
     exchangeRate: some(parseMoney(rate)), payMethod: some("transfer"),
     note: some("uji"))
 
-proc expectApi(status: HttpCode, msg: string, body: proc ()) =
-  var caught = false
-  try:
-    body()
-  except ApiError as e:
-    caught = true
-    check e.status == status
-    check e.msg == msg
-  check caught
-
 proc invoiceStatus(id: int): string =
   invSvc.get(db, id).status
 
 suite "sinkronisasi status (IDR)":
   test "bayar sebagian tetap sent, pelunasan jadi paid, batal jadi sent":
-    resetSchema()
+    resetSchema(db)
     let inv = makeInvoice("200000")
     check inv.total == parseMoney("200000.00")
     discard invSvc.updateStatus(db, inv.id, some("sent"))
@@ -99,7 +66,7 @@ suite "sinkronisasi status (IDR)":
 
 suite "lintas mata uang (basis IDR)":
   test "invoice USD dibayar IDR":
-    resetSchema()
+    resetSchema(db)
     # total 10 USD @ 15500 = 155.000 IDR
     let inv = makeInvoice("10", "USD", "15500")
     discard invSvc.updateStatus(db, inv.id, some("sent"))
@@ -109,7 +76,7 @@ suite "lintas mata uang (basis IDR)":
     check invoiceStatus(inv.id) == "paid"
 
   test "invoice IDR dibayar valas":
-    resetSchema()
+    resetSchema(db)
     let inv = makeInvoice("100000")
     discard invSvc.updateStatus(db, inv.id, some("sent"))
     let p = paySvc.create(db, payInput(inv.id, "10", "USD", "15500"))
@@ -118,7 +85,7 @@ suite "lintas mata uang (basis IDR)":
 
 suite "draft":
   test "draft lunas jadi paid; batal bayar kembali ke sent (bukan draft)":
-    resetSchema()
+    resetSchema(db)
     let inv = makeInvoice("50000")
     check inv.status == "draft"
     let p = paySvc.create(db, payInput(inv.id, "50000"))
@@ -128,7 +95,7 @@ suite "draft":
 
 suite "validasi":
   test "kurs wajib untuk pembayaran non-IDR":
-    resetSchema()
+    resetSchema(db)
     let inv = makeInvoice("100000")
     var inp = payInput(inv.id, "10", "USD")
     inp.exchangeRate = none(Money)
@@ -136,7 +103,7 @@ suite "validasi":
       discard paySvc.create(db, inp)
 
   test "amount harus > 0, paidAt wajib":
-    resetSchema()
+    resetSchema(db)
     let inv = makeInvoice("100000")
     var inp = payInput(inv.id, "0")
     expectApi(Http400, "amount: must be greater than 0"):
@@ -147,7 +114,7 @@ suite "validasi":
       discard paySvc.create(db, inp)
 
   test "batas @Size/positif seperti bean validation Java":
-    resetSchema()
+    resetSchema(db)
     let inv = makeInvoice("100000")
 
     # Java `@PositiveOrZero`: negatif ditolak (sebelumnya ditelan jadi kurs 1).
@@ -166,7 +133,7 @@ suite "validasi":
       discard paySvc.create(db, inp)
 
   test "batas yang DITERIMA & tanggal rusak bukan 'must not be null'":
-    resetSchema()
+    resetSchema(db)
     let inv = makeInvoice("100000")
 
     # Tepat di batas: `method` 100, `note` 500, `exchangeRate` 0
@@ -191,7 +158,7 @@ suite "validasi":
       discard paySvc.create(db, inp)
 
   test "invoice tak ditemukan -> 400, pembayaran tak ditemukan -> 404":
-    resetSchema()
+    resetSchema(db)
     expectApi(Http400, "invoice tidak ditemukan"):
       discard paySvc.create(db, payInput(999999, "100"))
     expectApi(Http404, "pembayaran tidak ditemukan"):
@@ -199,7 +166,7 @@ suite "validasi":
 
 suite "serialisasi JSON":
   test "amountIdr token angka mentah":
-    resetSchema()
+    resetSchema(db)
     let inv = makeInvoice("100000")
     discard invSvc.updateStatus(db, inv.id, some("sent"))
     let p = paySvc.create(db, payInput(inv.id, "10", "USD", "15500"))
@@ -210,7 +177,7 @@ suite "serialisasi JSON":
 
 suite "daftar":
   test "list urut paid_at DESC, id DESC; byInvoice filter":
-    resetSchema()
+    resetSchema(db)
     let inv = makeInvoice("1000000")
     discard invSvc.updateStatus(db, inv.id, some("sent"))
     var p1 = payInput(inv.id, "100")
@@ -225,7 +192,7 @@ suite "daftar":
     check paySvc.byInvoice(db, 999999).len == 0
 
   test "update memindahkan pembayaran ke invoice lain menyinkronkan keduanya":
-    resetSchema()
+    resetSchema(db)
     let a = makeInvoice("100000")
     let b = makeInvoice("100000")
     discard invSvc.updateStatus(db, a.id, some("sent"))
@@ -255,7 +222,7 @@ suite "daftar":
       discard paySvc.create(db, inp)
 
   test "edit invoice `paid` menyelaraskan ulang status (A-38)":
-    resetSchema()
+    resetSchema(db)
     let inv = makeInvoice("100000")
     discard invSvc.updateStatus(db, inv.id, some("sent"))
     discard paySvc.create(db, payInput(inv.id, "100000"))
