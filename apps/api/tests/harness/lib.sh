@@ -81,13 +81,30 @@ record() {
 }
 
 # normalize_file IN OUT — normalisasi JSON: mask field volatile + urutkan kunci.
-# Prefer jq, fallback python3.
+# Prefer jq, fallback python3. Kegagalan normalisasi DILAPORKAN dan menghentikan
+# alur (exit non-nol): berkas mentah belum ternormalisasi, jadi membandingkannya
+# akan menghasilkan kesimpulan palsu alih-alih kegagalan yang terlihat.
 normalize_file() {
+    local in="$1" out="$2" err
+    err=$(mktemp)
     if command -v jq >/dev/null 2>&1; then
-        jq -S -f "$HERE/normalize.jq" "$1" > "$2" 2>/dev/null || cp "$1" "$2"
-    else
-        python3 "$HERE/normalize.py" "$1" > "$2" 2>/dev/null || cp "$1" "$2"
+        if jq -S -f "$HERE/normalize.jq" "$in" >"$out" 2>"$err"; then
+            rm -f "$err"
+            return 0
+        fi
+        echo "normalize_file: jq GAGAL menormalkan '$in' (berkas mentah tidak dipakai)" >&2
+        sed 's/^/  jq: /' "$err" >&2 || true
+        rm -f "$err"
+        return 1
     fi
+    if python3 "$HERE/normalize.py" "$in" >"$out" 2>"$err"; then
+        rm -f "$err"
+        return 0
+    fi
+    echo "normalize_file: python3 GAGAL menormalkan '$in' (berkas mentah tidak dipakai)" >&2
+    sed 's/^/  py: /' "$err" >&2 || true
+    rm -f "$err"
+    return 1
 }
 
 # meta_response_lines FILE — baris meta yang dibandingkan (respons, bukan request).

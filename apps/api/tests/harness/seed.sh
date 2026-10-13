@@ -27,48 +27,81 @@ seed_data() {
         return 1
     fi
 
-    # helper: POST/PUT/PATCH, tulis body ke $tmp/r.json, kembalikan status
+    # helper: POST/PUT/PATCH, tulis body ke $tmp/r.json, cetak status HTTP
     _post() { # method path body
         curl "${curl_common[@]}" -o "$tmp/r.json" -w '%{http_code}' \
             -X "$1" --data-raw "$3" "$base$2"
     }
-    _id() { jq -r '.id' "$tmp/r.json"; }
+    # _post_ok METHOD PATH BODY — seperti _post, tetapi GAGAL KERAS bila status
+    # bukan 2xx. Sebelumnya status tiap langkah dibuang (>/dev/null), sehingga
+    # langkah yang gagal hanya menghasilkan id `null` dan dataset yang berbeda
+    # tanpa satu pun pesan.
+    _post_ok() { # method path body
+        local status
+        status=$(_post "$1" "$2" "$3")
+        case "$status" in
+            2??) return 0 ;;
+            *)
+                echo "seed: $1 $2 gagal (status $status)" >&2
+                cat "$tmp/r.json" >&2 || true
+                echo "" >&2
+                return 1
+                ;;
+        esac
+    }
+    # _id — id dari $tmp/r.json; GAGAL KERAS bila body bukan JSON atau tanpa id.
+    _id() {
+        local v
+        if ! v=$(jq -r '.id' "$tmp/r.json" 2>/dev/null); then
+            echo "seed: respons bukan JSON — tidak bisa membaca id" >&2
+            cat "$tmp/r.json" >&2 || true
+            echo "" >&2
+            return 1
+        fi
+        if [ -z "$v" ] || [ "$v" = "null" ]; then
+            echo "seed: respons tidak memuat id" >&2
+            cat "$tmp/r.json" >&2 || true
+            echo "" >&2
+            return 1
+        fi
+        printf '%s\n' "$v"
+    }
 
     # ── clients: 1 IDR, 2 USD ──
-    _post POST /api/clients '{"name":"PT Harness Alpha","email":"alpha@example.test","phone":"+6281100001","address":"Jl. Alpha 1","taxId":"NPWP-A","defaultCurrency":"IDR","notes":"seed A"}' >/dev/null
+    _post_ok POST /api/clients '{"name":"PT Harness Alpha","email":"alpha@example.test","phone":"+6281100001","address":"Jl. Alpha 1","taxId":"NPWP-A","defaultCurrency":"IDR","notes":"seed A"}' >/dev/null
     local client1
     client1=$(_id)
-    _post POST /api/clients '{"name":"Harness Beta LLC","email":"beta@example.test","phone":"+6281100002","address":"1 Beta Street","taxId":"TAX-B","defaultCurrency":"USD","notes":"seed B"}' >/dev/null
+    _post_ok POST /api/clients '{"name":"Harness Beta LLC","email":"beta@example.test","phone":"+6281100002","address":"1 Beta Street","taxId":"TAX-B","defaultCurrency":"USD","notes":"seed B"}' >/dev/null
     local client2
     client2=$(_id)
 
     # ── projects: 1 (IDR), 2 (USD) ──
-    _post POST /api/projects "{\"clientId\":$client1,\"name\":\"Harness Project One\",\"status\":\"active\",\"price\":1000.00,\"hours\":10,\"currency\":\"IDR\",\"startedAt\":\"2026-09-01\",\"endedAt\":null}" >/dev/null
+    _post_ok POST /api/projects "{\"clientId\":$client1,\"name\":\"Harness Project One\",\"status\":\"active\",\"price\":1000.00,\"hours\":10,\"currency\":\"IDR\",\"startedAt\":\"2026-09-01\",\"endedAt\":null}" >/dev/null
     local project1
     project1=$(_id)
-    _post POST /api/projects "{\"clientId\":$client2,\"name\":\"Harness Project Two\",\"status\":\"active\",\"price\":500.00,\"hours\":5,\"currency\":\"USD\",\"startedAt\":\"2026-09-05\",\"endedAt\":null}" >/dev/null
+    _post_ok POST /api/projects "{\"clientId\":$client2,\"name\":\"Harness Project Two\",\"status\":\"active\",\"price\":500.00,\"hours\":5,\"currency\":\"USD\",\"startedAt\":\"2026-09-05\",\"endedAt\":null}" >/dev/null
     local project2
     project2=$(_id)
 
     # ── invoices: 1 IDR (2 item, tax 11%), 2 USD (tax 0, lalu status sent) ──
-    _post POST /api/invoices "{\"clientId\":$client1,\"projectId\":$project1,\"currency\":\"IDR\",\"exchangeRate\":1,\"issuedAt\":\"2026-10-01\",\"dueDays\":14,\"taxRate\":0.11,\"notes\":\"seed invoice 1\",\"items\":[{\"description\":\"Design\",\"quantity\":2,\"unitPrice\":500.00},{\"description\":\"Dev\",\"quantity\":1,\"unitPrice\":1000.00}]}" >/dev/null
+    _post_ok POST /api/invoices "{\"clientId\":$client1,\"projectId\":$project1,\"currency\":\"IDR\",\"exchangeRate\":1,\"issuedAt\":\"2026-10-01\",\"dueDays\":14,\"taxRate\":0.11,\"notes\":\"seed invoice 1\",\"items\":[{\"description\":\"Design\",\"quantity\":2,\"unitPrice\":500.00},{\"description\":\"Dev\",\"quantity\":1,\"unitPrice\":1000.00}]}" >/dev/null
     local invoice1
     invoice1=$(_id)
-    _post POST /api/invoices "{\"clientId\":$client2,\"projectId\":$project2,\"currency\":\"USD\",\"exchangeRate\":16000,\"issuedAt\":\"2026-10-02\",\"dueDays\":30,\"taxRate\":0.00,\"notes\":\"seed invoice 2\",\"items\":[{\"description\":\"Consulting\",\"quantity\":5,\"unitPrice\":100.00}]}" >/dev/null
+    _post_ok POST /api/invoices "{\"clientId\":$client2,\"projectId\":$project2,\"currency\":\"USD\",\"exchangeRate\":16000,\"issuedAt\":\"2026-10-02\",\"dueDays\":30,\"taxRate\":0.00,\"notes\":\"seed invoice 2\",\"items\":[{\"description\":\"Consulting\",\"quantity\":5,\"unitPrice\":100.00}]}" >/dev/null
     local invoice2
     invoice2=$(_id)
-    _post PATCH "/api/invoices/$invoice2/status" '{"status":"sent"}' >/dev/null
+    _post_ok PATCH "/api/invoices/$invoice2/status" '{"status":"sent"}' >/dev/null
 
     # ── payments: 1 IDR sebagian utk invoice 1, 2 USD sebagian utk invoice 2 ──
-    _post POST /api/payments "{\"invoiceId\":$invoice1,\"paidAt\":\"2026-10-05\",\"amount\":500.00,\"currency\":\"IDR\",\"exchangeRate\":1,\"method\":\"transfer\",\"note\":\"seed pay 1\"}" >/dev/null
+    _post_ok POST /api/payments "{\"invoiceId\":$invoice1,\"paidAt\":\"2026-10-05\",\"amount\":500.00,\"currency\":\"IDR\",\"exchangeRate\":1,\"method\":\"transfer\",\"note\":\"seed pay 1\"}" >/dev/null
     local payment1
     payment1=$(_id)
-    _post POST /api/payments "{\"invoiceId\":$invoice2,\"paidAt\":\"2026-10-06\",\"amount\":100.00,\"currency\":\"USD\",\"exchangeRate\":16000,\"method\":\"card\",\"note\":\"seed pay 2\"}" >/dev/null
+    _post_ok POST /api/payments "{\"invoiceId\":$invoice2,\"paidAt\":\"2026-10-06\",\"amount\":100.00,\"currency\":\"USD\",\"exchangeRate\":16000,\"method\":\"card\",\"note\":\"seed pay 2\"}" >/dev/null
     local payment2
     payment2=$(_id)
 
     # ── monitor push (untuk uji heartbeat) ──
-    _post POST /api/monitors '{"name":"Harness Heartbeat","url":"harness-heartbeat","kind":"push","intervalSec":300}' >/dev/null
+    _post_ok POST /api/monitors '{"name":"Harness Heartbeat","url":"harness-heartbeat","kind":"push","intervalSec":300}' >/dev/null
     local push_monitor
     push_monitor=$(_id)
 
