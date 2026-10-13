@@ -14,6 +14,7 @@
 import std/[httpcore, json, options, os, strutils, unittest]
 
 import ../src/billing/[errors, invoice_service, types]
+from ../src/billing/invoice_repo import createHeader
 import ../src/config
 import ../src/db as dbmod
 import ../src/migrate
@@ -417,3 +418,75 @@ suite "pemetaan nilai ala Java (A-15, A-16)":
     inp.items = @[item("ok", "1", "100")]
     expectApi(Http400, "notes: size must be between 0 and 1000"):
       discard create(db, inp)
+
+
+suite "cabang validasi invoice (A-45)":
+  test "pesan 400 untuk issuedAt/dueDays/currency/exchangeRate/taxRate":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    inp.taxRate = none(Money)
+    inp.notes = none(string)
+    inp.items = @[item("Kerja", "1", "100")]
+
+    inp.issuedAt = some("2026-13-01")
+    expectApi(Http400, "issuedAt: must be a valid ISO-8601 date"):
+      discard create(db, inp)
+    inp.issuedAt = some("2026-10-01")
+
+    inp.dueDays = -1
+    expectApi(Http400, "dueDays: must be greater than or equal to 0"):
+      discard create(db, inp)
+    inp.dueDays = 14
+
+    inp.currency = some("ID")
+    expectApi(Http400, "currency: size must be between 3 and 3"):
+      discard create(db, inp)
+    inp.currency = some("IDR")
+
+    inp.exchangeRate = some(parseMoney("0"))
+    expectApi(Http400, "exchangeRate: must be greater than 0"):
+      discard create(db, inp)
+    inp.exchangeRate = some(parseMoney("1"))
+
+    inp.taxRate = some(parseMoney("-0.01"))
+    expectApi(Http400, "tarif pajak tidak wajar"):
+      discard create(db, inp)
+
+    inp.taxRate = some(parseMoney("1.01"))
+    expectApi(Http400, "tarif pajak tidak wajar"):
+      discard create(db, inp)
+    inp.taxRate = none(Money)
+
+    # Di luar jangkauan NUMERIC(18,6) kolom kurs.
+    inp.exchangeRate = some(parseMoney("1000000000000"))
+    expectApi(Http400, "kurs terlalu besar"):
+      discard create(db, inp)
+    inp.exchangeRate = some(parseMoney("1"))
+
+    check create(db, inp).number.len > 0
+
+  test "duplikat nomor invoice: pesan DB cocok dengan pemetaan 409":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    inp.items = @[item("Kerja", "1", "100")]
+    let inv = create(db, inp)
+
+    # `create` menomori dari MAX+1, jadi duplikat hanya bisa datang dari luar
+    # (atau dari dua pembuatan bersamaan). Yang diuji di sini: pesan PostgreSQL-nya
+    # benar-benar memuat kata kunci yang diperiksa service ("duplicate key" /
+    # "unique") - kalau tidak, cabang 409 diam-diam menjadi 500.
+    var kena = false
+    var pesan = ""
+    try:
+      discard createHeader(db, cid, none(int), inv.number, "IDR",
+        parseMoney("1"), "2026-10-01", 14, zero(0), none(string))
+    except dbmod.DbError as e:
+      kena = true
+      pesan = e.msg
+    check kena
+    let p = pesan.toLowerAscii
+    check p.contains("duplicate key") or p.contains("unique")
