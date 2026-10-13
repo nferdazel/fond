@@ -17,6 +17,7 @@ import ../money
 import errors
 import types
 import invoice_repo
+import settle
 
 const
   validStatus = ["draft", "sent", "paid", "void"]
@@ -171,6 +172,9 @@ proc update*(db: Db, id: int, inp: InvoiceInput): Invoice =
       raiseApi(Http404, "invoice tidak ditemukan")
     deleteItems(db, id)
     insertItems(db, id, inp.items)
+    # A-38: total/kurs bisa berubah di sini, jadi status diselaraskan ulang —
+    # dulu invoice `paid` yang dinaikkan totalnya tetap `paid` (kurang bayar).
+    settleIfPaid(db, some(id))
     result = findById(db, id).get
 
 proc updateStatus*(db: Db, id: int, status: Option[string]): Invoice =

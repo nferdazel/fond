@@ -253,3 +253,31 @@ suite "daftar":
     inp.note = some(repeat("é", 501))
     expectApi(Http400, "note: size must be between 0 and 500"):
       discard paySvc.create(db, inp)
+
+  test "edit invoice `paid` menyelaraskan ulang status (A-38)":
+    resetSchema()
+    let inv = makeInvoice("100000")
+    discard invSvc.updateStatus(db, inv.id, some("sent"))
+    discard paySvc.create(db, payInput(inv.id, "100000"))
+    check invoiceStatus(inv.id) == "paid"
+
+    # Total dinaikkan setelah lunas: kurang bayar → kembali `sent`. Java sengaja
+    # tidak menyentuh status di update, jadi dulu invoice tetap `paid` padahal
+    # kurang bayar — dan UI tak punya jalan mengembalikannya.
+    var ubah = InvoiceInput(clientId: some(inv.clientId), projectId: none(int),
+      currency: some(inv.currency), exchangeRate: some(inv.exchangeRate),
+      issuedAt: some("2026-10-01"), dueDays: inv.dueDays, taxRate: none(Money),
+      notes: none(string), items: @[item("Kerja Tambahan", "1", "250000")])
+    discard invSvc.update(db, inv.id, ubah)
+    check invoiceStatus(inv.id) == "sent"
+
+    # Diturunkan lagi sampai lunas: status kembali `paid` tanpa aksi manual.
+    ubah.items = @[item("Kerja", "1", "100000")]
+    discard invSvc.update(db, inv.id, ubah)
+    check invoiceStatus(inv.id) == "paid"
+
+    # Invoice `void` tetap final (settle tidak menghidupkannya).
+    discard invSvc.updateStatus(db, inv.id, some("void"))
+    ubah.items = @[item("Kerja", "1", "10")]
+    expectApi(Http409, "invoice sudah dibatalkan (void)"):
+      discard invSvc.update(db, inv.id, ubah)

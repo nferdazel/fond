@@ -14,6 +14,7 @@ import errors
 import types
 import invoice_repo as invoiceRepo
 import payment_repo as pay
+import settle
 
 proc requireInvoice(db: Db, invoiceId: int) =
   if invoiceRepo.findById(db, invoiceId).isNone:
@@ -50,27 +51,6 @@ proc validate(inp: PaymentInput) =
     raiseApi(Http400, "method: size must be between 0 and 100")
   if inp.note.isSome and javaLen(inp.note.get) > 500:
     raiseApi(Http400, "note: size must be between 0 and 500")
-
-proc settleIfPaid(db: Db, invoiceId: Option[int]) =
-  if invoiceId.isNone:
-    return
-  let invOpt = invoiceRepo.findById(db, invoiceId.get)
-  if invOpt.isNone:
-    return
-  let inv = invOpt.get
-  if inv.status == "void":
-    return
-  let totalIdr = toIdr(inv.total, inv.exchangeRate)
-  let paidIdr = pay.totalPaidIdrForInvoice(db, invoiceId.get)
-  if paidIdr.cmp(totalIdr) >= 0:
-    if inv.status == "draft":
-      # Draft yang dibayar penuh dianggap terbit lebih dulu, agar bila pembayaran
-      # dibatalkan status kembalinya konsisten (`sent`), bukan `draft`.
-      discard invoiceRepo.updateStatus(db, invoiceId.get, "sent")
-    if inv.status != "paid":
-      discard invoiceRepo.updateStatus(db, invoiceId.get, "paid")
-  elif inv.status == "paid":
-    discard invoiceRepo.updateStatus(db, invoiceId.get, "sent")
 
 proc paymentValues(inp: PaymentInput): (string, Money, Money) =
   ## (currency, rate, amountIdr) dari input — dipakai create & update.
