@@ -5,7 +5,8 @@ import std/[unittest, os]
 import ../src/config
 
 const envKeys = ["FOND_PROFILE", "QUARKUS_PROFILE", "PORT", "DB_HOST", "DB_PORT",
-  "DB_NAME", "DB_USER", "DB_PASSWORD", "FOND_AUTH_COOKIE_SECURE"]
+  "DB_NAME", "DB_USER", "DB_PASSWORD", "FOND_AUTH_COOKIE_SECURE",
+  "FOND_SCHEDULER_ENABLED", "QUARKUS_SCHEDULER_ENABLED"]
 
 proc clearEnv() =
   for k in envKeys:
@@ -85,3 +86,41 @@ suite "config":
     putEnv("PORT", "bukan-angka")
     expect ConfigError:
       discard loadConfig()
+
+  test "envBool tak sah -> ConfigError":
+    putEnv("DB_PASSWORD", "p")
+    putEnv("FOND_AUTH_COOKIE_SECURE", "mungkin")
+    expect ConfigError:
+      discard loadConfig()
+
+  test "scheduler default hidup":
+    putEnv("DB_PASSWORD", "p")
+    check loadConfig().schedulerEnabled == true
+
+  test "QUARKUS_SCHEDULER_ENABLED dipakai sebagai fallback":
+    putEnv("DB_PASSWORD", "p")
+    putEnv("QUARKUS_SCHEDULER_ENABLED", "false")
+    check loadConfig().schedulerEnabled == false
+
+  test "FOND_SCHEDULER_ENABLED menang atas QUARKUS_SCHEDULER_ENABLED":
+    putEnv("DB_PASSWORD", "p")
+    putEnv("QUARKUS_SCHEDULER_ENABLED", "true")
+    putEnv("FOND_SCHEDULER_ENABLED", "false")
+    check loadConfig().schedulerEnabled == false
+    putEnv("QUARKUS_SCHEDULER_ENABLED", "false")
+    putEnv("FOND_SCHEDULER_ENABLED", "true")
+    check loadConfig().schedulerEnabled == true
+
+  test "FOND_SCHEDULER_ENABLED tak sah -> ConfigError":
+    putEnv("DB_PASSWORD", "p")
+    putEnv("FOND_SCHEDULER_ENABLED", "kadang")
+    expect ConfigError:
+      discard loadConfig()
+
+  test "FOND menang walau QUARKUS_SCHEDULER_ENABLED tak sah":
+    # Presedensi harus benar: nilai QUARKUS yang tak sah tidak boleh dipakai
+    # ketika FOND sudah menentukan sakelarnya.
+    putEnv("DB_PASSWORD", "p")
+    putEnv("QUARKUS_SCHEDULER_ENABLED", "kadang")
+    putEnv("FOND_SCHEDULER_ENABLED", "false")
+    check loadConfig().schedulerEnabled == false

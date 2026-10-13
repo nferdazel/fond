@@ -104,8 +104,15 @@ proc loadConfig*(): Config =
   result.watchdogUrl = getEnv("FOND_WATCHDOG_URL", "")
   # Nama env Java dihormati juga: saat cutover, unit quadlet yang sudah ada
   # (memakai QUARKUS_SCHEDULER_ENABLED) tidak perlu diubah.
-  result.schedulerEnabled = envBool("FOND_SCHEDULER_ENABLED",
-    envBool("QUARKUS_SCHEDULER_ENABLED", true))
+  #
+  # Presedensi harus benar-benar "FOND menang": fallback QUARKUS hanya dibaca
+  # saat FOND kosong. Versi sebelumnya menaruh `envBool("QUARKUS...")` sebagai
+  # argumen default, dan Nim mengevaluasi argumen itu lebih dulu — sehingga
+  # QUARKUS yang tak sah menggagalkan start walaupun FOND sudah menang.
+  if getEnv("FOND_SCHEDULER_ENABLED", "").len > 0:
+    result.schedulerEnabled = envBool("FOND_SCHEDULER_ENABLED", true)
+  else:
+    result.schedulerEnabled = envBool("QUARKUS_SCHEDULER_ENABLED", true)
 
   if profile == "prod" and
       (result.dbPassword.len == 0 or result.dbPassword == passwordSentinel):
