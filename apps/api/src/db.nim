@@ -261,6 +261,13 @@ proc queryRows*(db: Db, sql: string, args: varargs[Arg]): Rows =
     pqclear(res)
 
 proc queryOne*(db: Db, sql: string, args: varargs[Arg]): Option[Row] =
+  ## Baris pertama kueri, atau `none` bila hasilnya kosong.
+  ##
+  ## Aman HANYA bila kueri mengembalikan paling banyak SATU baris: `queryRows`
+  ## memuat seluruh hasil lebih dulu, baru `[0]` diambil. Semua pemanggil di repo
+  ## ini sudah disapu (audit A-39, 34 titik): kunci primer/`UNIQUE`,
+  ## `INSERT ... RETURNING`, agregat (`count`/`sum`/`max`), atau `LIMIT 1`.
+  ## Pemanggil baru wajib masuk salah satu kategori itu.
   let rows = queryRows(db, sql, args)
   if rows.len > 0:
     result = some(rows[0])
