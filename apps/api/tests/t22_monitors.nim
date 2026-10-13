@@ -391,6 +391,21 @@ suite "irisan HTTP monitor":
     check hbBadCt == "application/json"
     check hbBadBody == """{"error":"token tidak dikenal"}"""
 
+  test "createdAt/checkedAt monitor dipangkas ala Java (A-09)":
+    resetSchema()
+    let m = msvc.create(db, msvc.MonitorInput(name: "TsMonitor",
+      url: "https://example.test/ts", kind: some("http"), intervalSec: 60))
+    discard db.execRaw("UPDATE monitor SET created_at = " &
+      "'2026-10-03 12:34:56.120+00' WHERE id = " & $m.id)
+    check mrepo.findById(db, m.id).get.createdAt == "2026-10-03T12:34:56.120Z"
+
+    discard db.execRaw("INSERT INTO check_result (monitor_id, up, " &
+      "checked_at) VALUES (" & $m.id & ", true, '2026-10-03 12:00:00.000+00')")
+    let st = mrepo.latestStatuses(db)
+    for s in st:
+      if s.monitorId == m.id:
+        check s.checkedAt == some("2026-10-03T12:00:00Z")
+
   test "intervalSec & active di-coerce seperti Jackson (string angka / bool)":
     resetSchema()
     discard bootstrapOwner(db, "harness", "Harness Owner",

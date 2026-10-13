@@ -4,13 +4,14 @@
 ##
 ## `project.price`/`hours` adalah `numeric`; dibaca sebagai TEKS apa adanya
 ## (D-03) dan baru lewat `money` di lapisan wire — tidak pernah float.
-## `created_at` diformat ISO-8601 UTC langsung di SQL (`to_char ... AT TIME ZONE
-## 'UTC'`) supaya bentuknya tidak bergantung pada TimeZone sesi Postgres (dev
-## memakai Asia/Jakarta, produksi UTC).
+## `created_at` dibaca lewat `tsSql` + `formatTimestamp` (src/timestamp.nim):
+## UTC dan tidak bergantung TimeZone sesi Postgres (dev Asia/Jakarta, produksi
+## UTC), dengan pecahan detik dipangkas ala `OffsetDateTime.toString()` Java.
 
 import std/options
 
 import ../db
+import ../timestamp
 
 type
   Client* = object
@@ -33,15 +34,13 @@ type
     createdAt*: string
 
 const
-  # Bentuk instan ISO-8601 UTC (parity Jackson) tanpa bergantung TimeZone sesi.
-  tsFormat = "'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'"
   clientColumns =
     "id, name, email, phone, address, tax_id, default_currency, notes, " &
-      "to_char(created_at AT TIME ZONE 'UTC', " & tsFormat & ") AS created_at"
+      tsSql("created_at") & " AS created_at"
   projectSelect =
     "SELECT p.id, p.client_id, c.name AS client_name, p.name, p.status, " &
       "p.price, p.hours, p.currency, p.started_at, p.ended_at, " &
-      "to_char(p.created_at AT TIME ZONE 'UTC', " & tsFormat & ") AS created_at " &
+      tsSql("p.created_at") & " AS created_at " &
       "FROM project p JOIN client c ON c.id = p.client_id "
 
 proc optArg(o: Option[string]): Arg =
@@ -57,7 +56,7 @@ proc toClient(row: Row): Client =
     taxId: row.optStr("tax_id"),
     notes: row.optStr("notes"),
     defaultCurrency: row.str("default_currency"),
-    createdAt: row.str("created_at"))
+    createdAt: formatTimestamp(row.str("created_at")))
 
 proc toProject(row: Row): Project =
   Project(
@@ -71,7 +70,7 @@ proc toProject(row: Row): Project =
     currency: row.str("currency"),
     startedAt: row.optStr("started_at"),
     endedAt: row.optStr("ended_at"),
-    createdAt: row.str("created_at"))
+    createdAt: formatTimestamp(row.str("created_at")))
 
 # ── klien ────────────────────────────────────────────────────────────────────
 

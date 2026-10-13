@@ -11,6 +11,7 @@
 import std/[options, sequtils, tables]
 
 import ../db
+import ../timestamp
 import ../money
 import types
 
@@ -18,7 +19,7 @@ const
   headerColumns = "i.id, i.client_id, c.name AS client_name, i.project_id, " &
     "p.name AS project_name, i.number, i.status, i.currency, i.exchange_rate, " &
     "i.issued_at, i.due_days, i.tax_rate, i.notes, " &
-    "to_char(i.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') " &
+    tsSql("i.created_at") &
     "AS created_at, " &
     "(i.status = 'sent' AND i.issued_at + i.due_days < CURRENT_DATE) AS overdue"
 

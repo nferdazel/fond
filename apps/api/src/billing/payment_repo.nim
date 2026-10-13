@@ -6,13 +6,14 @@
 import std/[options]
 
 import ../db
+import ../timestamp
 import ../money
 import types
 
 const
   selectCols = "p.id, p.invoice_id, i.number AS invoice_number, p.paid_at, " &
     "p.amount, p.currency, p.exchange_rate, p.amount_idr, p.method, p.note, " &
-    "to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') " &
+    tsSql("p.created_at") &
     "AS created_at"
 
   fromClause = " FROM payment p LEFT JOIN invoice i ON i.id = p.invoice_id "

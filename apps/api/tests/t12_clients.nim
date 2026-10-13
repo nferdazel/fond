@@ -13,6 +13,7 @@ import ../src/config
 import ../src/db as dbmod
 import ../src/freelance/[jsonraw, repository, service, wire]
 import ../src/migrate
+import ../src/timestamp
 
 proc testCfg(): Config =
   Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
@@ -181,3 +182,21 @@ suite "wire klien":
     let node = parseJson(renderClients(listClients(db)))
     check node.len == 2
     check node[0]["name"].getStr == "Alpha"
+
+suite "format timestamp (A-09)":
+  test "formatTimestamp: pecahan 0/3/6 digit ala OffsetDateTime Java":
+    check formatTimestamp("2026-10-03T12:34:56.000000") == "2026-10-03T12:34:56Z"
+    check formatTimestamp("2026-10-03T12:34:56.123000") == "2026-10-03T12:34:56.123Z"
+    check formatTimestamp("2026-10-03T12:34:56.120000") == "2026-10-03T12:34:56.120Z"
+    check formatTimestamp("2026-10-03T12:34:56.123456") ==
+      "2026-10-03T12:34:56.123456Z"
+
+  test "createdAt klien dipangkas lewat tsSql":
+    resetSchema()
+    let id = db.createClient("Ts", none(string), none(string), none(string),
+      none(string), none(string), "IDR")
+    # Pecahan berakhiran nol: dulu (`.US"Z"` di SQL) ditulis 6 digit, menyimpang
+    # dari createdAt invoice di API yang sama.
+    discard db.execRaw("UPDATE client SET created_at = " &
+      "'2026-10-03 12:34:56.120+00' WHERE id = " & $id)
+    check db.findClientById(id).get.createdAt == "2026-10-03T12:34:56.120Z"

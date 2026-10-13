@@ -3,13 +3,14 @@
 ## (tabel `monitor`, `check_result`, `incident`, `push_heartbeat` —
 ## `V5__health_monitoring.sql`).
 ##
-## `created_at`/`checked_at` diformat ISO-8601 UTC langsung di SQL
-## (`to_char ... AT TIME ZONE 'UTC'`) supaya bentuknya tidak bergantung pada
-## TimeZone sesi Postgres — sama seperti modul freelance/billing.
+## `created_at`/`checked_at` diformat ISO-8601 UTC langsung di SQL lewat `tsSql`
+## (selalu `AT TIME ZONE 'UTC'`) supaya tidak bergantung pada TimeZone sesi
+## Postgres — sama seperti modul freelance/billing.
 
 import std/[options, strutils, sysrand]
 
 import ../db
+import ../timestamp
 
 type
   Monitor* = object
@@ -41,7 +42,7 @@ type
 const
   monitorColumns =
     "id, name, url, kind, interval_sec, active, " &
-      "to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS created_at"
+      tsSql("created_at") & " AS created_at"
 
 proc optInt(row: Row, col: string): Option[int] =
   if row.isNull(col): none(int) else: some(row.intv(col))
@@ -57,7 +58,7 @@ proc toMonitor(row: Row): Monitor =
     kind: row.str("kind"),
     intervalSec: row.intv("interval_sec"),
     active: row.boolv("active"),
-    createdAt: row.str("created_at"))
+    createdAt: formatTimestamp(row.str("created_at")))
 
 # ── monitor ─────────────────────────────────────────────────────────────────
 
@@ -91,7 +92,7 @@ proc latestStatuses*(db: Db): seq[LatestStatus] =
   ## Status + identitas tiap monitor untuk halaman, satu kueri (LATERAL).
   const sql = "SELECT m.id AS monitor_id, m.name, m.url, m.kind, m.active, " &
     "r.up, r.status_code, r.latency_ms, " &
-    "to_char(r.checked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS checked_at " &
+    tsSql("r.checked_at") & " AS checked_at " &
     "FROM monitor m " &
     "LEFT JOIN LATERAL (SELECT up, status_code, latency_ms, checked_at " &
     "  FROM check_result c WHERE c.monitor_id = m.id " &
@@ -107,7 +108,7 @@ proc latestStatuses*(db: Db): seq[LatestStatus] =
       up: optBool(row, "up"),
       statusCode: optInt(row, "status_code"),
       latencyMs: optInt(row, "latency_ms"),
-      checkedAt: row.optStr("checked_at"))
+      checkedAt: row.optStr("checked_at").map(formatTimestamp))
 
 proc uptimePercent*(db: Db, monitorId: int64, hours: int): float =
   ## Persen uptime N jam terakhir; -1.0 bila belum ada data (unknown) —
@@ -130,8 +131,8 @@ proc uptimePercent*(db: Db, monitorId: int64, hours: int): float =
 
 proc recentIncidents*(db: Db, limit: int): seq[Incident] =
   const sql = "SELECT i.id, i.monitor_id, m.name AS monitor_name, " &
-    "to_char(i.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS started_at, " &
-    "to_char(i.resolved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS resolved_at, " &
+    tsSql("i.started_at") & " AS started_at, " &
+    tsSql("i.resolved_at") & " AS resolved_at, " &
     "i.cause " &
     "FROM incident i JOIN monitor m ON m.id = i.monitor_id " &
     "ORDER BY i.started_at DESC LIMIT ?"
@@ -140,8 +141,8 @@ proc recentIncidents*(db: Db, limit: int): seq[Incident] =
       id: int64(row.intv("id")),
       monitorId: int64(row.intv("monitor_id")),
       monitorName: row.str("monitor_name"),
-      startedAt: row.str("started_at"),
-      resolvedAt: row.optStr("resolved_at"),
+      startedAt: formatTimestamp(row.str("started_at")),
+      resolvedAt: row.optStr("resolved_at").map(formatTimestamp),
       cause: row.optStr("cause"))
 
 # ── push heartbeat ──────────────────────────────────────────────────────────

@@ -146,25 +146,6 @@ proc toJson*(p: Payment): JsonNode =
 
 # ── timestamp ───────────────────────────────────────────────────────────────
 
-proc formatTimestamp*(ts: string): string =
-  ## Ubah keluaran `to_char(..., 'YYYY-MM-DD"T"HH24:MI:SS.US')` (UTC) ke bentuk
-  ## ISO-8601 ala `OffsetDateTime.toString()` Java: pecahan hanya 0/3/6 digit
-  ## (kelompok yang bermakna), sisanya dipangkas.
-  let dot = ts.find('.')
-  if dot < 0:
-    return ts & "Z"
-  var frac = ts[dot + 1 .. ^1]
-  var n = frac.len
-  while n > 0 and frac[n - 1] == '0':
-    dec n
-  frac.setLen(n)
-  if frac.len == 0:
-    return ts[0 ..< dot] & "Z"
-  let width = if frac.len <= 3: 3 else: 6
-  while frac.len < width:
-    frac.add '0'
-  ts[0 ..< dot] & "." & frac & "Z"
-
 # ── baca body JSON mentah ───────────────────────────────────────────────────
 
 proc parseRaw*(raw: string): JsonNode =

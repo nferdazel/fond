@@ -114,8 +114,9 @@ ditentukan sendiri.
 
 ## 7. Waktu
 
-- Kolom `TIMESTAMPTZ`. Format JSON dibuat **di SQL** dengan
-  `to_char(col AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.
+- Kolom `TIMESTAMPTZ`. Format JSON lewat `tsSql` + `formatTimestamp`
+  (`src/timestamp.nim`): selalu UTC, pecahan detik dipangkas ke 0/3/6 digit ala
+  `OffsetDateTime.toString()` Java — **satu bentuk untuk semua modul**.
 - Selisih waktu (umur heartbeat, usia cek terakhir) dihitung di SQL
   (`now() - ...`), bukan di proses — supaya selisih jam proses vs jam DB tidak
   mengubah keputusan.
