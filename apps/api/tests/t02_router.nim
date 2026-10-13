@@ -235,3 +235,41 @@ suite "router (integrasi)":
       "Connection: close\r\n\r\n")) == "500"
     check kodeStatus(kirimMentah("GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
       "Connection: close\r\n\r\n")) == "200"
+
+  test "klien diam diputus 408, bukan menahan koneksi selamanya (A-18)":
+    pastikanServer()
+    bacaRequestMs = 300 # percepat; produksi memakai 10 detik
+
+    # Kepala belum lengkap (tanpa CRLF CRLF) lalu klien diam.
+    let diam = kirimMentah("GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1")
+    # Badan yang tak pernah datang (Content-Length 10, dikirim 1 byte).
+    let setengah = kirimMentah("POST /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+      "Content-Length: 10\r\n\r\nA")
+
+    bacaRequestMs = 10_000
+    check kodeStatus(diam) == "408"
+    check kodeStatus(setengah) == "408"
+
+  test "koneksi di atas batas dijawab 503 (A-18)":
+    pastikanServer()
+    maxKoneksiAktif = 1
+    bacaRequestMs = 3000 # tahan koneksi pertama selama jendela uji
+
+    var tahan: AsyncSocket
+    proc bukaPenahan() {.async.} =
+      tahan = newAsyncSocket(buffered = false)
+      await tahan.connect("127.0.0.1", Port(TestPort))
+      await tahan.send("GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1")
+
+    waitFor bukaPenahan()  # koneksi ini masih dihitung aktif (kepalanya belum utuh)
+    let ditolak = kirimMentah("GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+      "Connection: close\r\n\r\n")
+    if not tahan.isClosed:
+      tahan.close()
+
+    maxKoneksiAktif = 512
+    bacaRequestMs = 10_000
+    check kodeStatus(ditolak) == "503"
+    # Setelah penahan ditutup, koneksi berikutnya dilayani normal lagi.
+    check kodeStatus(kirimMentah("GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+      "Connection: close\r\n\r\n")) == "200"

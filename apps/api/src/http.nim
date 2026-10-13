@@ -17,8 +17,8 @@
 ## `req.respond`, `req.body`, `req.url`, `req.headers`, `req.client`) sengaja
 ## dipertahankan supaya modul rute tidak perlu diubah.
 
-import std/[asyncdispatch, asyncnet, httpcore, json, net, options, strutils,
-  tables, uri]
+import std/[asyncdispatch, asyncnet, httpcore, json, monotimes, net, options,
+  strutils, tables, times, uri]
 
 import log
 
@@ -28,6 +28,19 @@ const
   maxBodyBytes* = 8 * 1024 * 1024
     ## Batas badan request (asynchttpserver memakai 8 MiB, dipertahankan).
   maxHeaderBytes = 64 * 1024
+var
+  bacaRequestMs* = 10_000
+    ## Batas TOTAL untuk membaca kepala + badan satu request (audit A-18). Klien
+    ## yang membuka koneksi lalu diam, atau mengirim byte pelan, dulu menahan
+    ## task + fd tanpa batas. Eksposur sudah diredam reverse proxy (Caddy), tetapi
+    ## ini murah dan menutup jalur lewat koneksi langsung. Bisa diturunkan test
+    ## supaya jalur 408 cepat diuji; produksi memakai bawaan.
+  maxKoneksiAktif* = 512
+    ## Batas koneksi yang dilayani bersamaan, supaya koneksi lambat tidak
+    ## menghabiskan fd proses (di prod `ulimit -n` 1024). Seperti di atas, hanya
+    ## test yang menurunkannya.
+  koneksiAktif = 0
+    ## Jumlah koneksi yang sedang dilayani (lihat `maxKoneksiAktif`).
 
 type
   Request* = object
@@ -205,9 +218,12 @@ proc alasan(code: HttpCode): string =
   of 404: "Not Found"
   of 405: "Method Not Allowed"
   of 409: "Conflict"
+  of 408: "Request Timeout"
   of 411: "Length Required"
   of 413: "Content Too Large"
+  of 429: "Too Many Requests"
   of 500: "Internal Server Error"
+  of 503: "Service Unavailable"
   else: ""
 
 proc respond*(req: Request, code: HttpCode, content: string,
@@ -363,6 +379,15 @@ proc kirimKode(client: AsyncSocket, code: HttpCode) {.async.} =
   await client.send("HTTP/1.1 " & $int(code) & " " & alasan(code) & "\r\n" &
     "Content-Length: 0\r\nConnection: close\r\n\r\n")
 
+proc batasWaktu[T](fut: Future[T], ms: int): Future[T] {.async.} =
+  ## `withTimeout` hanya melaporkan selesai/tidak, bukan nilainya (pola yang sama
+  ## dipakai `monitor/httpx.nim` dan `server/probe.nim`). Dipakai untuk membaca
+  ## request: satu batas TOTAL, bukan per potongan, supaya klien yang meneteskan
+  ## byte tidak memperpanjang batas tanpa henti.
+  if not (await withTimeout(fut, ms)):
+    raise newException(TimeoutError, "baca request melewati " & $ms & " ms")
+  fut.read()
+
 proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
   ## Satu koneksi = satu request, lalu ditutup. Pengecualian: SSE — handler-nya
   ## menahan koneksi (dan menulis langsung ke soket) sampai klien putus.
@@ -373,6 +398,7 @@ proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
   ## loop berbasis recvLine jadi menunggu baris yang tidak pernah datang).
   ## Byte yang terlanjur terbaca setelah kepala dipakai sebagai awal badan.
   var req = Request(client: client, headers: newHttpHeaders())
+  let mulai = getMonoTime() # batas TOTAL dihitung dari satu titik waktu
   try:
     var buf = ""
     var akhirKepala = -1
@@ -380,7 +406,11 @@ proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
       if buf.len > maxHeaderBytes:
         await kirimKode(client, Http400)
         return
-      let potongan = await client.recv(4096)
+      let sisaMs = bacaRequestMs - (getMonoTime() - mulai).inMilliseconds
+      if sisaMs <= 0:
+        await kirimKode(client, Http408)
+        return
+      let potongan = await batasWaktu(client.recv(4096), int(sisaMs))
       if potongan.len == 0:
         return
       buf.add potongan
@@ -445,7 +475,12 @@ proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
       req.body = badan
       var sisa = panjang - badan.len
       while sisa > 0:
-        let potongan = await client.recv(min(sisa, 65536))
+        let sisaMs = bacaRequestMs - (getMonoTime() - mulai).inMilliseconds
+        if sisaMs <= 0:
+          await kirimKode(client, Http408)
+          return
+        let potongan = await batasWaktu(client.recv(min(sisa, 65536)),
+          int(sisaMs))
         if potongan.len == 0:
           break
         req.body.add potongan
@@ -455,6 +490,13 @@ proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
         return
 
     await handleRequest(req)
+  except TimeoutError:
+    # Klien diam atau meneteskan byte. Ini bukan kerusakan server: jawab 408
+    # (bukan 500) lalu tutup lewat `finally`.
+    try:
+      await kirimKode(client, Http408)
+    except CatchableError:
+      discard
   except CatchableError as e:
     log.error("koneksi gagal: " & $e.name & ": " & e.msg)
     try:
@@ -462,6 +504,8 @@ proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
     except CatchableError:
       discard
   finally:
+    {.cast(gcsafe).}:
+      dec koneksiAktif
     if not client.isClosed:
       client.close()
 
@@ -484,6 +528,25 @@ proc start*(port: int, address = "0.0.0.0"): Future[void] {.async.} =
     try:
       client = await socket.accept()
     except CatchableError as e:
+      # Tanpa jeda, `accept` yang gagal terus-menerus (mis. EMFILE karena fd
+      # habis) menjadi busy loop yang membakar CPU dan menenggelamkan log
+      # (audit A-18).
       log.error("accept gagal: " & $e.name & ": " & e.msg)
+      await sleepAsync(100)
+      continue
+    var terlaluBanyak = false
+    {.cast(gcsafe).}:
+      if koneksiAktif >= maxKoneksiAktif:
+        terlaluBanyak = true
+      else:
+        inc koneksiAktif
+    if terlaluBanyak:
+      log.error("koneksi ditolak: sudah " & $maxKoneksiAktif & " aktif")
+      try:
+        await kirimKode(client, Http503)
+      except CatchableError:
+        discard
+      if not client.isClosed:
+        client.close()
       continue
     asyncCheck layaniKoneksi(client)
