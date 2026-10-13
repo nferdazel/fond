@@ -17,7 +17,7 @@
 
 import std/[options, os, strutils, tables, unittest]
 
-import ../src/billing/[invoice_pdf, invoice_service, types]
+import ../src/billing/[invoice_pdf, invoice_service, pdf_writer, types]
 import ../src/config
 import ../src/db as dbmod
 import ../src/migrate
@@ -76,6 +76,44 @@ proc checkPdfStructure(pdf: string) =
   check pdf.count("/Type /Page ") == pages
   check pdf.count("/Contents ") == pages
   check pdf.count("/Length ") == pages
+
+proc unescapePdf(s: string): string =
+  ## Kebalikan `escapePdf`: `\\`, `\(`, `\)` kembali jadi satu karakter.
+  var i = 0
+  while i < s.len:
+    if s[i] == '\\' and i + 1 < s.len:
+      result.add s[i + 1]
+      i += 2
+    else:
+      result.add s[i]
+      inc i
+
+proc parseTextOps(pdf: string):
+    seq[tuple[x, y, size: float, bold: bool, text: string]] =
+  ## Ambil tiap operasi teks dari content stream (tidak dikompres):
+  ## `BT /Fn <size> Tf <x> <y> Td (<teks>) Tj ET`. `x`/`y` di sini koordinat
+  ## ruang pengguna PDF (asal kiri-bawah), jadi `y < margin` = di luar halaman.
+  var i = 0
+  while true:
+    let bt = pdf.find("BT ", i)
+    if bt < 0:
+      break
+    let et = pdf.find(" ET", bt)
+    if et < 0:
+      break
+    i = et + 1
+    let op = pdf[bt ..< et]
+    let tfPos = op.find(" Tf ")
+    let tdPos = op.find(" Td ")
+    let openParen = op.find('(')
+    let closeParen = op.find(") Tj")
+    if tfPos < 0 or tdPos < 0 or openParen < 0 or closeParen < 0:
+      continue
+    let head = op[0 ..< tfPos].splitWhitespace()
+    let coords = op[tfPos + 4 ..< tdPos].splitWhitespace()
+    result.add (parseFloat(coords[0]), parseFloat(coords[1]),
+      parseFloat(head[^1]), head[^2] == "/F2",
+      unescapePdf(op[openParen + 1 ..< closeParen]))
 
 proc testCfg(): Config =
   Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
@@ -159,6 +197,50 @@ suite "penulis PDF (murni, tanpa DB)":
     checkPdfStructure(pdf)
     let pagesIdx = pdf.find("/Count ")
     check parseInt(pdf[pagesIdx + 7 .. ^1].splitWhitespace()[0]) > 1
+
+  test "A-32: 42 item + catatan panjang tetap di dalam margin":
+    var items: seq[InvoiceItem]
+    for i in 0 ..< 42:
+      items.add InvoiceItem(id: i, description: "Baris item " & $i,
+        quantity: parseMoney("1.00"), unitPrice: parseMoney("1000.00"),
+        amount: parseMoney("1000.00"), sortOrder: i)
+    let notes = "Catatan sangat panjang yang harus dibungkus rapi. ".repeat(40)
+    let inv = Invoice(id: 9, clientId: 1, clientName: "PT Uji",
+      number: "INV-2026-0009", status: "draft", currency: "IDR",
+      exchangeRate: parseMoney("1"), issuedAt: "2026-10-03", dueDays: 10,
+      taxRate: parseMoney("0.11"), subtotal: parseMoney("45000.00"),
+      taxAmount: parseMoney("4950.00"), total: parseMoney("49950.00"),
+      notes: some(notes), items: items)
+    let pdf = renderInvoicePdf(inv, @["PT Penerbit"], "id")
+    checkPdfStructure(pdf)
+
+    const m = 48.0
+    let right = 595.28 - m
+    let ops = parseTextOps(pdf)
+    check ops.len > 0
+    var minY = 1.0e9
+    var maxX = 0.0
+    for o in ops:
+      let w = textWidth(o.size, o.bold, o.text)
+      minY = min(minY, o.y)
+      maxX = max(maxX, o.x + w)
+      # tidak jatuh di bawah margin bawah (koordinat PDF harus positif)
+      check o.y >= m - 0.01
+      check o.y <= 841.89
+      # mulai dan berakhir di dalam batas kiri/kanan
+      check o.x >= m - 0.01
+      check o.x + w <= right + 0.5
+
+    let pagesIdx = pdf.find("/Count ")
+    let pages = parseInt(pdf[pagesIdx + 7 .. ^1].splitWhitespace()[0])
+    echo "A-32: halaman=", pages, " item=", inv.items.len,
+      " minY=", formatFloat(minY, ffDecimal, 2),
+      " maxX=", formatFloat(maxX, ffDecimal, 2),
+      " (margin bawah=", formatFloat(m, ffDecimal, 2),
+      ", batas kanan=", formatFloat(right, ffDecimal, 2), ")"
+    check pages >= 2
+    check minY >= m - 0.01
+    check maxX <= right + 0.5
 
 suite "tata letak dari invoice nyata (DB)":
   test "lang=id: label, uang id-ID, tanggal, jumlah item":

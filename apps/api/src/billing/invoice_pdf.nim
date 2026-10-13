@@ -146,6 +146,36 @@ proc ellipsize(s: string, size: float, bold: bool, maxW: float): string =
     t.setLen(t.len - 1)
   t & "..."
 
+proc wrapText(s: string, size: float, bold: bool, maxW: float): seq[string] =
+  ## Bungkus teks menjadi baris-baris tak lebih lebar dari `maxW`. Baris baru
+  ## (`\n`) dipertahankan; kata yang lebih lebar dari `maxW` dipotong paksa
+  ## supaya tidak ada baris yang menembus batas kanan.
+  for para in s.split('\n'):
+    var baris = ""
+    for kata in para.splitWhitespace():
+      var sisa = kata
+      while sisa.len > 0:
+        let gabung = if baris.len == 0: sisa else: baris & " " & sisa
+        if textWidth(size, bold, gabung) <= maxW:
+          baris = gabung
+          break
+        if baris.len > 0:
+          result.add baris
+          baris = ""
+          continue
+        # satu kata lebih lebar dari satu baris: potong pada titik terpanjang
+        # yang masih muat (minimal satu karakter agar pasti maju).
+        var potong = sisa.len - 1
+        while potong > 1 and textWidth(size, bold, sisa[0 ..< potong]) > maxW:
+          dec potong
+        if potong < 1:
+          potong = 1
+        result.add sisa[0 ..< potong]
+        sisa = sisa[potong .. ^1]
+    result.add baris
+  if result.len == 0:
+    result.add ""
+
 proc renderInvoicePdf*(inv: Invoice, issuer: seq[string],
     lang: string): string =
   ## Hasilkan byte PDF untuk satu invoice. `lang` "en" → Inggris, selain itu ID.
@@ -155,6 +185,8 @@ proc renderInvoicePdf*(inv: Invoice, issuer: seq[string],
   let left = margin
   let right = pageW - margin
   let width = right - left
+  let bottom = pageH - margin
+    ## Batas bawah area isi: garis dasar `y` tak boleh melewatinya.
 
   # ── judul + meta ──
   var y = margin + 20.0
@@ -202,7 +234,7 @@ proc renderInvoicePdf*(inv: Invoice, issuer: seq[string],
 
   tableHeader()
   for it in inv.items:
-    if y + rowHeight > pageH - margin:
+    if y + rowHeight > bottom:
       c.newPage()
       y = margin + 12.0
       tableHeader()
@@ -218,7 +250,13 @@ proc renderInvoicePdf*(inv: Invoice, issuer: seq[string],
     y += rowHeight
 
   # ── ringkasan (rata kanan) ──
-  y += 8.0
+  proc ensureRoom(tinggi: float) =
+    ## Mulai halaman baru bila blok setinggi `tinggi` tak muat lagi — supaya
+    ## baris berikutnya tidak tercetak di luar area halaman (koordinat negatif).
+    if y + tinggi > bottom:
+      c.newPage()
+      y = margin + 12.0
+
   let sumRight = right
   let sumValueW = 100.0
   let labelRight = sumRight - sumValueW - 8.0
@@ -228,6 +266,10 @@ proc renderInvoicePdf*(inv: Invoice, issuer: seq[string],
     c.text(sumRight - textWidth(bodySize, bold, value), y, bodySize, bold, value)
     y += 14.0
 
+  # Ringkasan jangan terpotong di batas bawah: sisakan ruang untuk seluruh blok.
+  let barisRingkas = if inv.taxRate.signum > 0: 3 else: 2
+  ensureRoom(8.0 + float(barisRingkas) * 14.0)
+  y += 8.0
   sumRow(L.subtotal, fmtMoney(inv.subtotal, inv.currency), false)
   if inv.taxRate.signum > 0:
     sumRow(L.tax, fmtMoney(inv.taxAmount, inv.currency), false)
@@ -235,11 +277,18 @@ proc renderInvoicePdf*(inv: Invoice, issuer: seq[string],
 
   # ── catatan (hanya bila tidak kosong) + footer ──
   if inv.notes.isSome and inv.notes.get.strip.len > 0:
+    # Catatan bisa panjang (>1000 karakter): bungkus agar tidak melewati batas
+    # kanan, dan pecah antar halaman agar tidak jatuh di bawah margin.
+    let catatan = wrapText(L.notes & ": " & inv.notes.get, bodySize, false,
+      width)
     y += 10.0
-    c.text(left, y, bodySize, false, L.notes & ": " & inv.notes.get)
-    y += lineHeight
+    for ln in catatan:
+      ensureRoom(lineHeight)
+      c.text(left, y, bodySize, false, ln)
+      y += lineHeight
 
   y += 16.0
+  ensureRoom(lineHeight)
   c.text(left, y, bodySize, false, L.terms)
 
   result = buildPdf(c)
