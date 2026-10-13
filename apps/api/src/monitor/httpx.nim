@@ -14,13 +14,22 @@
 ## Soket klien `buffered = false`: pada soket buffered, data yang dikirim bisa
 ## mengendap di buffer ruang-pengguna (lihat catatan di `src/http.nim`).
 
-import std/[asyncdispatch, asyncnet, net, strutils, uri]
+import std/[asyncdispatch, asyncnet, monotimes, net, strutils, times, uri]
+
+import ../tls
 
 type
   HasilHttp* = object
     code*: int      ## 0 = tidak sampai balasan (koneksi/TLS/waktu habis)
     body*: string   ## badan respons apa adanya (tanpa kepala)
     error*: string  ## pesan kegagalan transport; "" bila tidak ada
+
+const
+  maxBadanRespons* = 256 * 1024
+    ## Batas badan respons. Badan tidak pernah diurai (Java juga membuangnya:
+    ## `BodyHandlers.discarding()`), hanya dipakai untuk pesan kegagalan seperti
+    ## balasan Telegram. Tanpa batas ini, target yang mengalirkan data besar
+    ## menahan memori tanpa perlu.
 
 proc batasWaktu[T](fut: Future[T], ms: int, tahap: string): Future[T] {.async.} =
   ## `withTimeout` hanya melaporkan selesai/tidak, bukan nilainya (pola sama
@@ -63,7 +72,7 @@ proc mintaAsync*(metode, url: string, body = "", connectMs = 5000,
       raise newException(ValueError, "url tanpa host")
     await batasWaktu(sock.connect(host, Port(port)), connectMs, "connect")
     if scheme == "https":
-      let ctx = newContext()
+      let ctx = tlsContext()
       ctx.wrapConnectedSocket(sock, handshakeAsClient, hostname = host)
 
     var kepala = metode & " " & path & " HTTP/1.1\r\nHost: " & host & "\r\n" &
@@ -77,14 +86,26 @@ proc mintaAsync*(metode, url: string, body = "", connectMs = 5000,
     let status = await batasWaktu(sock.recvLine(), requestMs, "recv")
     result.code = parseStatusLine(status)
 
-    # Badan dibaca sampai EOF (kita meminta Connection: close), lalu bagian
-    # setelah kepala dipakai apa adanya.
+    # Badan dibaca sampai EOF (kita meminta Connection: close), dengan dua
+    # pengaman: deadline **total** dan batas ukuran. `batasWaktu` di bawah hanya
+    # timeout per potongan, jadi tanpa deadline total sebuah target yang
+    # mengalirkan data pelan terus-menerus menahan loop ini — dan seluruh putaran
+    # scheduler — tanpa batas. Java setara: timeout request 8 dtk (gagal) +
+    # badan dibuang (tidak pernah gagal karena ukuran).
+    let selesai = getMonoTime() + initDuration(milliseconds = requestMs)
     var mentah = ""
     while true:
-      let potongan = await batasWaktu(sock.recv(4096), requestMs, "recv")
+      let sisa = int((selesai - getMonoTime()).inMilliseconds)
+      if sisa <= 0:
+        raise newException(TimeoutError,
+          "badan respons melewati " & $requestMs & " ms")
+      let potongan = await batasWaktu(sock.recv(4096), sisa, "recv")
       if potongan.len == 0:
         break
       mentah.add potongan
+      if mentah.len > maxBadanRespons:
+        # Status sudah didapat; berhenti membaca (Java juga membuang badan).
+        break
     let akhir = mentah.find("\r\n\r\n")
     if akhir >= 0:
       result.body = mentah[akhir + 4 .. ^1]

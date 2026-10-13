@@ -10,8 +10,19 @@ import ../src/http
 import ../src/server/metrics
 import ../src/server/probe
 import ../src/server/status
+import ../src/tls
 
 const stubPort = 8095
+
+proc jumlahFd(): int =
+  ## Cacah fd proses ini (macOS `/dev/fd`, Linux `/proc/self/fd`). Dipakai
+  ## membuktikan probe yang gagal tidak membocorkan fd: `AsyncSocket` tidak punya
+  ## finalizer, jadi jalur gagal wajib menutup sendiri (AUDIT_API.local.md A-02).
+  let dir =
+    when defined(macosx): "/dev/fd"
+    else: "/proc/self/fd"
+  for _ in walkDir(dir):
+    inc result
 
 # ── server stub untuk probe ──────────────────────────────────────────────────
 
@@ -124,6 +135,24 @@ suite "probe layanan":
     check boomStatus == 500
     check not matiUp               # koneksi ditolak
     check matiStatus == 0
+
+  test "probe yang gagal tidak membocorkan fd (regresi A-02)":
+    proc coba(n: int) {.async.} =
+      for _ in 0 ..< n:
+        discard await probe("mati", "http://127.0.0.1:1/tidak-ada")
+
+    waitFor coba(1)                 # pemanasan: selector/loop sudah siap
+    let sebelum = jumlahFd()
+    waitFor coba(30)
+    let sesudah = jumlahFd()
+    # 30 probe gagal; kebocoran fd (30 berkas) pasti jauh melebihi toleransi ini.
+    check sesudah <= sebelum + 2
+
+suite "context TLS":
+  test "satu SslContext dipakai ulang lintas permintaan (regresi A-01)":
+    let pertama = tlsContext()
+    check not pertama.isNil
+    check cast[pointer](pertama) == cast[pointer](tlsContext())
 
 suite "respons /api/server/status":
   test "bentuk JSON + urutan layanan mengikuti konfigurasi":

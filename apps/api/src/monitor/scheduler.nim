@@ -84,16 +84,21 @@ proc probeTcp*(target: string): Future[HasilProbe] {.async.} =
     result.error = some("port tidak valid")
     result.latencyMs = some(int((epochTime() - mulai) * 1000))
     return
+  var sock: AsyncSocket = nil
   try:
-    let sock = newAsyncSocket(buffered = false)
+    sock = newAsyncSocket(buffered = false)
     let fut = sock.connect(host, Port(port))
     if not (await withTimeout(fut, connectTimeoutMs)):
       raise newException(TimeoutError, "connect melewati " & $connectTimeoutMs & " ms")
     fut.read()
-    sock.close()
     result.up = true
   except CatchableError as e:
     result.error = some(e.msg)
+  finally:
+    # Lihat `server/probe.nim`: klien tanpa finalizer, jalur gagal wajib menutup
+    # fd (AUDIT_API.local.md A-02). Probe jenis tcp dijalankan tiap putaran.
+    if not sock.isNil and not sock.isClosed:
+      sock.close()
   result.latencyMs = some(int((epochTime() - mulai) * 1000))
 
 proc catatHasil*(db: Db, m: Monitor, r: HasilProbe,

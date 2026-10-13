@@ -14,6 +14,8 @@
 
 import std/[asyncdispatch, asyncnet, net, strutils, times, uri]
 
+import ../tls
+
 type
   ServiceHealth* = object
     name*, url*: string
@@ -66,13 +68,14 @@ proc probe*(name, url: string): Future[ServiceHealth] {.async.} =
     except ValueError:
       discard
 
+  var sock: AsyncSocket = nil
   try:
     if host.len == 0:
       raise newException(ValueError, "url tanpa host")
-    let sock = newAsyncSocket()
+    sock = newAsyncSocket()
     await batasWaktu(sock.connect(host, Port(port)), connectTimeoutMs, "connect")
     if scheme == "https":
-      let ctx = newContext()
+      let ctx = tlsContext()
       ctx.wrapConnectedSocket(sock, handshakeAsClient, hostname = host)
     await batasWaktu(sock.send("GET " & path & " HTTP/1.1\r\nHost: " & host &
       "\r\nUser-Agent: fond-api\r\nAccept: */*\r\nConnection: close\r\n\r\n"),
@@ -80,10 +83,16 @@ proc probe*(name, url: string): Future[ServiceHealth] {.async.} =
     let line = await batasWaktu(sock.recvLine(), requestTimeoutMs, "recv")
     result.status = parseStatusLine(line)
     result.up = result.status >= 200 and result.status < 400
-    sock.close()
   except CatchableError:
     result.up = false
     result.status = 0
+  finally:
+    # fd wajib ditutup di SEMUA jalur: `AsyncSocket` tidak punya finalizer, jadi
+    # jalur gagal (ditolak/timeout/TLS) akan membocorkan fd — satu layanan mati
+    # yang diprobe tiap 3 detik sudah cukup untuk menghabiskan fd → `accept`
+    # gagal EMFILE → API berhenti melayani (lihat AUDIT_API.local.md A-02).
+    if not sock.isNil and not sock.isClosed:
+      sock.close()
 
   result.millis = int64((epochTime() - started) * 1000)
 

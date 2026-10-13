@@ -14,7 +14,7 @@
 ## literal, karena router kita mencocokkan path per segmen (param = satu segmen
 ## penuh) — jadi token uji bernilai "TEST".
 
-import std/[asyncdispatch, json, options, os, strutils, unittest]
+import std/[asyncdispatch, asyncnet, json, options, os, strutils, times, unittest]
 
 import ../src/config
 import ../src/db as dbmod
@@ -62,6 +62,21 @@ proc daftarkanStub() =
     await ctx.req.respond(Http200, "ok", newHttpHeaders({"Content-Type": "text/plain"})))
   get("/gagal", proc (ctx: Ctx) {.async, gcsafe.} =
     await ctx.req.respond(Http500, "gagal", newHttpHeaders({"Content-Type": "text/plain"})))
+  get("/drip", proc (ctx: Ctx) {.async, gcsafe.} =
+    # Kepala langsung, lalu 1 byte tiap 200 ms: meniru target yang mengalirkan
+    # data pelan (regresi A-03 di `httpx`).
+    await ctx.req.client.send(
+      "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n")
+    for _ in 0 ..< 20:
+      await ctx.req.client.send("x")
+      await sleepAsync(200))
+  get("/besar", proc (ctx: Ctx) {.async, gcsafe.} =
+    # 2 MB dalam 4 potongan: klien harus berhenti di `maxBadanRespons`.
+    await ctx.req.client.send(
+      "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n\r\n")
+    let potongan = repeat('a', 512 * 1024)
+    for _ in 0 ..< 4:
+      await ctx.req.client.send(potongan))
   post("/botTEST/sendMessage", proc (ctx: Ctx) {.async, gcsafe.} =
     # Global test (hanya diubah test ini, di proses single-thread): klaim eksplisit.
     var kode = Http200
@@ -279,3 +294,42 @@ suite "scheduler monitor (N24)":
     let sebelum = lastRunEpoch
     startMonitorScheduler(db, cfg)
     check lastRunEpoch == sebelum
+
+# Server stub tersendiri (port berbeda dari `stubPort`) supaya test ini tidak
+# bergantung pada urutan test sebelumnya — kebiasaan yang sengaja dihindari.
+const stubDuaPort = 18773
+
+suite "klien HTTP (httpx) — ketahanan baca badan":
+  test "badan mengalir pelan / raksasa tidak menahan loop (regresi A-03)":
+    daftarkanStub()
+    asyncCheck start(stubDuaPort)
+    let base = "http://127.0.0.1:" & $stubDuaPort
+
+    # Kesiapan: bind selesai begitu ada balasan pertama.
+    var siap = false
+    for _ in 0 ..< 40:
+      let hangat = waitFor mintaAsync("GET", base & "/ok", connectMs = 500,
+        requestMs = 500)
+      if hangat.code != 0:
+        siap = true
+        break
+      waitFor sleepAsync(50)
+    check siap
+
+    # (a) 1 byte tiap 200 ms selama 4 detik: deadline TOTAL harus memutus di
+    # sekitar `requestMs`, bukan menunggu seluruh aliran selesai.
+    let mulai = epochTime()
+    let pelan = waitFor mintaAsync("GET", base & "/drip", connectMs = 2000,
+      requestMs = 1000)
+    let durasi = epochTime() - mulai
+    check pelan.code == 0            # deadline total dilewati = gagal (parity Java)
+    check pelan.error.len > 0
+    check durasi < 3.0               # 20 × 200 ms = 4 dtk bila loop tak dibatasi
+
+    # (b) 2 MB: status tetap terpakai (Java membuang badan, bukan menolak),
+    # tapi badan berhenti di batas — bukan diserap semuanya.
+    let besar = waitFor mintaAsync("GET", base & "/besar", connectMs = 2000,
+      requestMs = 5000)
+    check besar.code == 200
+    check besar.body.len > 0
+    check besar.body.len <= maxBadanRespons + 8192

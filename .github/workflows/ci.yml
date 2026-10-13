@@ -30,14 +30,16 @@ jobs:
       # dalam image (checkout jalan di dalam container). Di sini runner yang
       # checkout, container hanya mengompilasi/menjalankan.
       # libpq-dev: `db_connector` memakai passL -lpq.
+      # ca-certificates: `-d:ssl` aktif (config.nims) dan test TLS membuat
+      # `SslContext` sungguhan — tanpa CA store, pembuatannya gagal.
       - name: Build + test (nim:2.2.12)
         run: |
           docker run --rm -v "$PWD:/w" -w /w docker.io/library/nim:2.2.12 bash -ec '
             apt-get update
-            apt-get install -y --no-install-recommends libpq-dev
+            apt-get install -y --no-install-recommends libpq-dev ca-certificates
             nimble install -d -y
             nim c -d:release --hints:off src/fond.nim
-            for t in t02_router t03_config t03_health t08_bcrypt t14_money; do
+            for t in t02_router t03_config t03_health t08_bcrypt t14_money t20_server t21_stream; do
               echo "== $t =="
               nim c -r --hints:off "tests/$t.nim"
             done
