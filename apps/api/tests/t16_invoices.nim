@@ -211,6 +211,48 @@ suite "validasi ukuran NUMERIC (400, bukan 500)":
     expectApi(Http400, "kuantitas item terlalu besar"):
       discard create(db, inp)
 
+  test "batas @NotBlank/@Size/positif seperti bean validation Java":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+
+    inp.items = @[item("", "1", "100")]
+    expectApi(Http400, "description: must not be blank"):
+      discard create(db, inp)
+
+    inp.items = @[item("   ", "1", "100")]
+    expectApi(Http400, "description: must not be blank"):
+      discard create(db, inp)
+
+    inp.items = @[item(repeat('a', 501), "1", "100")]
+    expectApi(Http400, "description: size must be between 0 and 500"):
+      discard create(db, inp)
+
+    inp.items = @[item("negatif", "1", "-100")]
+    expectApi(Http400, "unitPrice: must be greater than or equal to 0"):
+      discard create(db, inp)
+
+    inp.items = @[item("ok", "1", "100")]
+    inp.notes = some(repeat('n', 1001))
+    expectApi(Http400, "notes: size must be between 0 and 1000"):
+      discard create(db, inp)
+
+    # `int dueDays` di Java: di luar int32 = gagal deserialisasi (400), bukan 500.
+    inp.notes = none(string)
+    inp.dueDays = int(high(int32)) + 1
+    expectApi(Http400, "data tidak valid"):
+      discard create(db, inp)
+
+  test "description absen di JSON = string kosong (bukan 'data tidak valid')":
+    resetSchema()
+    let cid = seedClient()
+    let inp = parseInvoiceInput("{\"clientId\":" & $cid &
+      ",\"items\":[{\"quantity\":1,\"unitPrice\":100}]}")
+    check inp.items[0].description == ""
+    expectApi(Http400, "description: must not be blank"):
+      discard create(db, inp)
+
   test "batas muat NUMERIC(14,2) diterima":
     resetSchema()
     let cid = seedClient()

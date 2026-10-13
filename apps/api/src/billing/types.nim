@@ -257,7 +257,7 @@ proc parseInvoiceInput*(raw: string): InvoiceInput =
     if el.kind != JObject:
       raiseApi(Http400, "data tidak valid")
     result.items.add InvoiceItemInput(
-      description: reqStrField(el, "description"),
+      description: optStrField(el, "description").get(""),
       quantity: reqMoneyField(el, "quantity"),
       unitPrice: reqMoneyField(el, "unitPrice"))
 

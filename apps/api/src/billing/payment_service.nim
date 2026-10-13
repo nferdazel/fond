@@ -28,12 +28,22 @@ proc resolveRate(currency: string, exchangeRate: Option[Money]): Money =
   raiseApi(Http400, "kurs wajib diisi untuk pembayaran selain IDR")
 
 proc validate(inp: PaymentInput) =
+  ## Pesan mengikuti bawaan Hibernate Validator; urutan mengikuti
+  ## `PaymentInput.java` supaya 400 yang keluar sama saat beberapa field salah.
   if inp.amount.isNone or inp.amount.get.signum <= 0:
     raiseApi(Http400, "amount: must be greater than 0")
   if inp.paidAt.isNone or not validPaidAt(inp.paidAt.get):
     raiseApi(Http400, "paidAt: must not be null")
   if inp.currency.isSome and inp.currency.get.len != 3:
     raiseApi(Http400, "currency: size must be between 3 and 3")
+  if inp.exchangeRate.isSome and inp.exchangeRate.get.signum < 0:
+    # Java `@PositiveOrZero`: negatif ditolak. Tanpa cek ini, kurs negatif untuk
+    # IDR ditelan `resolveRate` jadi 1 — klien tidak tahu isinya diabaikan.
+    raiseApi(Http400, "exchangeRate: must be greater than or equal to 0")
+  if inp.payMethod.isSome and inp.payMethod.get.len > 100:
+    raiseApi(Http400, "method: size must be between 0 and 100")
+  if inp.note.isSome and inp.note.get.len > 500:
+    raiseApi(Http400, "note: size must be between 0 and 500")
 
 proc settleIfPaid(db: Db, invoiceId: Option[int]) =
   if invoiceId.isNone:

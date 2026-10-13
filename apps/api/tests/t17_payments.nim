@@ -146,6 +146,25 @@ suite "validasi":
     expectApi(Http400, "paidAt: must not be null"):
       discard paySvc.create(db, inp)
 
+  test "batas @Size/positif seperti bean validation Java":
+    resetSchema()
+    let inv = makeInvoice("100000")
+
+    # Java `@PositiveOrZero`: negatif ditolak (sebelumnya ditelan jadi kurs 1).
+    var inp = payInput(inv.id, "10", "IDR", "-1")
+    expectApi(Http400, "exchangeRate: must be greater than or equal to 0"):
+      discard paySvc.create(db, inp)
+
+    inp = payInput(inv.id, "10")
+    inp.payMethod = some(repeat('m', 101))
+    expectApi(Http400, "method: size must be between 0 and 100"):
+      discard paySvc.create(db, inp)
+
+    inp = payInput(inv.id, "10")
+    inp.note = some(repeat('n', 501))
+    expectApi(Http400, "note: size must be between 0 and 500"):
+      discard paySvc.create(db, inp)
+
   test "invoice tak ditemukan -> 400, pembayaran tak ditemukan -> 404":
     resetSchema()
     expectApi(Http400, "invoice tidak ditemukan"):

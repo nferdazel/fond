@@ -42,12 +42,21 @@ proc fitsNumeric(value: Money, precision, scale: int): bool =
   rounded.precision - scaleOf(rounded) <= precision - scale
 
 proc validate(inp: InvoiceInput) =
+  ## Urutannya mengikuti urutan field di `InvoiceInput.java` supaya pesan 400 yang
+  ## keluar sama saat beberapa field sekaligus tidak valid. Pesan mengikuti
+  ## pesan bawaan Hibernate Validator (`@NotBlank`, `@Size`, `@Positive*`).
   if inp.items.len == 0:
     raiseApi(Http400, "invoice harus punya minimal satu item")
   if not validIssuedAt(inp.issuedAt):
     raiseApi(Http400, "issuedAt: must be a valid ISO-8601 date")
   if inp.dueDays < 0:
     raiseApi(Http400, "dueDays: must be greater than or equal to 0")
+  if inp.dueDays > high(int32):
+    # Java: `int dueDays` — nilai di luar int32 gagal deserialisasi (400).
+    # Di sini int64, jadi tanpa cek ini nilai besar lolos ke kolom INTEGER dan
+    # berakhir 500 (atau, untuk nilai yang masih muat, `issued_at + due_days`
+    # melewati rentang tanggal dan merusak SEMUA pembacaan invoice).
+    raiseApi(Http400, "data tidak valid")
   if inp.currency.isSome and inp.currency.get.len != 3:
     raiseApi(Http400, "currency: size must be between 3 and 3")
   if inp.exchangeRate.isSome and inp.exchangeRate.get.signum <= 0:
@@ -57,9 +66,17 @@ proc validate(inp: InvoiceInput) =
     raiseApi(Http400, "tarif pajak tidak wajar")
   if inp.exchangeRate.isSome and not fitsNumeric(inp.exchangeRate.get, 18, 6):
     raiseApi(Http400, "kurs terlalu besar")
+  if inp.notes.isSome and inp.notes.get.len > 1000:
+    raiseApi(Http400, "notes: size must be between 0 and 1000")
   for it in inp.items:
+    if it.description.strip.len == 0:
+      raiseApi(Http400, "description: must not be blank")
+    if it.description.len > 500:
+      raiseApi(Http400, "description: size must be between 0 and 500")
     if it.quantity.signum <= 0:
       raiseApi(Http400, "kuantitas item harus lebih dari 0")
+    if it.unitPrice.signum < 0:
+      raiseApi(Http400, "unitPrice: must be greater than or equal to 0")
     if not fitsNumeric(it.quantity, 12, 2):
       raiseApi(Http400, "kuantitas item terlalu besar")
     if not fitsNumeric(it.unitPrice, 14, 2):
