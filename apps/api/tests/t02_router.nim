@@ -40,9 +40,10 @@ var serverDimulai = false
 
 proc pastikanServer() =
   ## Daftarkan rute lalu nyalakan server test — sekali per proses. Dulu test
-  ## kedua bergantung pada test pertama yang menyalakan server; sekarang tidak.
-  registerTestRoutes()
+  ## kedua bergantung pada test pertama yang menyalakan server; sekarang tidak,
+  ## dan pendaftaran rute pun tidak berulang (dulu ikut berulang tiap test).
   if not serverDimulai:
+    registerTestRoutes()
     asyncCheck start(TestPort)
     serverDimulai = true
 
@@ -156,7 +157,7 @@ suite "router (integrasi)":
     check notFoundBodyLen == 0
     check trailingCode == 404
     check methodCode == 405
-    check allowHeader == "GET"
+    check allowHeader == "GET, HEAD" # JAX-RS menyertakan HEAD bila ada GET
     check paramCode == 200
     check paramBody == """{"id":42}"""
 
@@ -203,6 +204,28 @@ suite "router (integrasi)":
     let balasan = kirimMentah("DELETE /api/hapus HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
     check kodeStatus(balasan) == "204"
     check not balasan.toLowerAscii.contains("content-length")
+
+  test "HEAD dijalankan sebagai GET tanpa badan; OPTIONS 200 + Allow (A-41)":
+    pastikanServer()
+
+    # HEAD: JAX-RS menjalankan handler `@GET` dan membuang badannya.
+    let headBalasan = kirimMentah("HEAD /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+    let pisah = headBalasan.find("\r\n\r\n")
+    check pisah > 0
+    check kodeStatus(headBalasan) == "200"
+    # `Content-Length` tetap ada (ukuran yang akan diterima GET)…
+    check headBalasan.toLowerAscii.contains("content-length: ")
+    # …tetapi badannya kosong.
+    check headBalasan[pisah + 4 .. ^1].len == 0
+
+    # OPTIONS: dibangkitkan dari metadata rute → 200 + Allow (termasuk HEAD).
+    let optBalasan = kirimMentah("OPTIONS /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+    check kodeStatus(optBalasan) == "200"
+    check optBalasan.toLowerAscii.contains("allow: get, head")
+
+    # OPTIONS pada path yang tidak ada tetap 404.
+    check kodeStatus(kirimMentah(
+      "OPTIONS /api/tidak-ada HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")) == "404"
 
   test "handler yang melempar → 500, proses tetap melayani permintaan berikutnya":
     pastikanServer()

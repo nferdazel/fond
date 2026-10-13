@@ -36,6 +36,9 @@ type
     url*: Uri
     headers*: HttpHeaders
     body*: string
+    headOnly*: bool
+      ## Dipakai jalur HEAD: handler `GET` tetap dijalankan, tetapi `respond`
+      ## hanya menulis kepala (RFC 7231 §4.3.2).
 
   Ctx* = object
     req*: Request
@@ -230,6 +233,11 @@ proc respond*(req: Request, code: HttpCode, content: string,
   if not adaPanjang and not tanpaBadan:
     kepala.add "Content-Length: " & $content.len & "\r\n"
   kepala.add "Connection: close\r\n\r\n"
+  if req.headOnly:
+    # HEAD: kepala saja, tanpa badan. `Content-Length` sengaja tetap dikirim
+    # (ukuran yang AKAN diterima GET), seperti JAX-RS/RFC 7231 §4.3.2.
+    await req.client.send(kepala)
+    return
   await req.client.send(kepala & content)
 
 proc json*(ctx: Ctx, code: HttpCode, body: JsonNode) {.async, gcsafe.} =
@@ -260,12 +268,27 @@ proc allRoutes(): seq[Route] {.gcsafe.} =
   {.cast(gcsafe).}:
     result = routes
 
+proc daftarAllow(meth: seq[string]): string =
+  ## Daftar metode untuk header `Allow`, tiap metode sekali (bisa berulang bila
+  ## rute terdaftar lebih dari sekali). JAX-RS menambahkan `HEAD` begitu ada
+  ## `GET` (HEAD dilayani handler GET), jadi klien tahu HEAD tersedia.
+  var unik: seq[string]
+  for m in meth:
+    if m notin unik:
+      unik.add m
+  if "GET" in unik and "HEAD" notin unik:
+    unik.add "HEAD"
+  unik.join(", ")
+
 proc dispatch(req: Request) {.async, gcsafe.} =
   let pathParts = splitPath(req.url.path)
   for filter in allBefore():
     if not (await filter(Ctx(req: req, params: initTable[string, string]()))):
       return
-  var allowed: seq[string]
+  var
+    allowed: seq[string]
+    ruteGet = none(Route)
+    ruteHead = none(Route)
   for route in allRoutes():
     var params = initTable[string, string]()
     if matchRoute(route.parts, pathParts, params):
@@ -273,9 +296,33 @@ proc dispatch(req: Request) {.async, gcsafe.} =
         await route.handler(Ctx(req: req, params: params))
         return
       allowed.add $route.meth
+      if route.meth == HttpGet:
+        ruteGet = some(route)
+      elif route.meth == HttpHead:
+        ruteHead = some(route)
+
+  # HEAD tanpa rute HEAD sendiri: jalankan handler GET-nya (JAX-RS §3.3.5) dan
+  # buang badannya di `respond`.
+  if req.reqMethod == HttpHead and ruteHead.isNone and ruteGet.isSome:
+    var params = initTable[string, string]()
+    discard matchRoute(ruteGet.get.parts, pathParts, params)
+    # `dispatch` menerima `req` sebagai nilai, jadi tandanya dipasang di salinan
+    # yang ikut ke `Ctx` (handler membalas lewat `ctx.req`).
+    var salinan = req
+    salinan.headOnly = true
+    await ruteGet.get.handler(Ctx(req: salinan, params: params))
+    return
+
+  # OPTIONS: JAX-RS membangkitkan respons dari metadata rute → 200 + `Allow`.
+  if req.reqMethod == HttpOptions and (allowed.len > 0 or ruteHead.isSome):
+    var headers = newHttpHeaders()
+    headers["Allow"] = daftarAllow(allowed)
+    await req.respond(Http200, "", headers)
+    return
+
   if allowed.len > 0:
     var headers = newHttpHeaders()
-    headers["Allow"] = allowed.join(", ")
+    headers["Allow"] = daftarAllow(allowed)
     await req.respond(Http405, "", headers)
   else:
     # Body kosong tanpa content-type, seperti RESTEasy.
