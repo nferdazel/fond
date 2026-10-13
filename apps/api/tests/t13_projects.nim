@@ -1,6 +1,6 @@
 ## Test N13: repository + service + wire project terhadap Postgres lokal.
 ##
-## Cara jalan (cwd `apps/api-nim`):
+## Cara jalan (cwd `apps/api`):
 ##   nim c -r --hints:off tests/t13_projects.nim
 ##
 ## Menekankan `price`/`hours` (numeric) dibaca sebagai TEKS apa adanya (D-03)
@@ -21,7 +21,7 @@ proc testCfg(): Config =
 proc findMigrationsDir(): string =
   var d = getCurrentDir()
   for _ in 0 ..< 8:
-    let cand = d / "apps" / "api" / "src" / "main" / "resources" / "db" / "migration"
+    let cand = d / "apps" / "api" / "db" / "migration"
     if dirExists(cand):
       return cand
     let parent = parentDir(d)

@@ -1,6 +1,6 @@
 ## Test N09: repository + service auth terhadap Postgres lokal.
 ##
-## Cara jalan (cwd harus `apps/api-nim`, sama seperti test lain):
+## Cara jalan (cwd harus `apps/api`, sama seperti test lain):
 ##   nim c -r --hints:off tests/t09_auth.nim
 ##
 ## DB dev (NIM_PLAN.local.md §9): host=/tmp port=15433 dbname=fond_auth
@@ -25,10 +25,10 @@ proc testCfg(): Config =
 
 proc findMigrationsDir(): string =
   ## Cari direktori migrasi dari cwd ke atas, supaya test jalan baik dari
-  ## `apps/api-nim` maupun dari akar repo.
+  ## `apps/api` maupun dari akar repo.
   var d = getCurrentDir()
   for _ in 0 ..< 8:
-    let cand = d / "apps" / "api" / "src" / "main" / "resources" / "db" / "migration"
+    let cand = d / "apps" / "api" / "db" / "migration"
     if dirExists(cand):
       return cand
     let parent = parentDir(d)

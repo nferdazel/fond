@@ -1,7 +1,8 @@
 # AGENTS.md — pola fond-api (Nim)
 
-Kontrak pola untuk **`apps/api-nim`** saja. Aplikasi Java (`apps/api`) dan frontend
-(`apps/web`) masih diatur `AGENTS.md` di akar repo — jangan ganggu keduanya.
+Kontrak pola untuk **`apps/api`** saja. Aplikasi Java yang sudah dipensiun
+(`apps/api-java`, tinggal sampai cutover terbukti) dan frontend (`apps/web`)
+diatur berkas lain — jangan ganggu keduanya.
 
 Yang mengikat kedua app selama masa cutover: **kontrak REST**. Bentuk badan,
 status, content-type, nama field, dan format JSON harus sama. Kalau ragu, sumber
@@ -92,8 +93,10 @@ ditentukan sendiri.
 
 - SQL hanya di repository.
 - Skema beku per perilisan: perubahan **hanya** lewat berkas migrasi baru
-  `V<n>__<nama>.sql` di `apps/api/src/main/resources/db/migration/` (milik versi
-  Java, dipakai bersama). **Jangan pernah menyunting migrasi lama.**
+  `V<n>__<nama>.sql` di `apps/api/db/migration/`. **Jangan pernah menyunting
+  migrasi lama.** Selama cutover belum tuntas ada salinan di
+  `apps/api-java/src/main/resources/db/migration/` untuk jalur rollback: kalau
+  menambah migrasi, tambahkan di KEDUA tempat sampai app Java dihapus.
 - App menjalankan migrasi yang belum tercatat saat start bila
   `FOND_MIGRATIONS_DIR` diisi; riwayatnya di tabel `flyway_schema_history` yang
   sama dengan Java, jadi kedua app tidak saling menimpa.
@@ -140,7 +143,7 @@ ditentukan sendiri.
 ## 9. Test dan verifikasi
 
 Setiap modul punya berkas sendiri di `tests/`, dengan **DB sendiri**, yang
-skemanya direset lalu dibangun dari 11 migrasi asli repo Java (bukan salinan).
+skemanya direset lalu dibangun dari 11 migrasi asli app ini (`db/migration/`).
 
 | Berkas | DB | Port uji |
 |---|---|---|
@@ -157,7 +160,7 @@ skemanya direset lalu dibangun dari 11 migrasi asli repo Java (bukan salinan).
 | `t23_heartbeat` | `fond_monitor` | 18772 |
 | `t24_scheduler` | `fond_monitor` | 18770 (stub) |
 
-Cara jalan (cwd `apps/api-nim`): `nimble test` (semua) atau
+Cara jalan (cwd `apps/api`): `nimble test` (semua) atau
 `nim c -r --hints:off tests/tXX_nama.nim`. Butuh Postgres lokal — cara menyiapkan
 dan daftar DB/port-nya ada di `README.md` + rencana lokal `NIM_PLAN.local.md` §9
 di akar worktree (tidak di-commit).
@@ -180,7 +183,8 @@ tidak deterministik (bukan perbedaan kontrak).
 
 - Satu item satu commit kecil (micro commit); pesan commit menyebut bukti
   verifikasi yang benar-benar dijalankan.
-- **Jangan push** tanpa persetujuan. **Jangan sentuh** `apps/api` dan `apps/web`.
+- **Jangan push** tanpa persetujuan (push ke `main` memicu deploy di VPS).
+  **Jangan sentuh** `apps/api-java` (legacy, jalur rollback) dan `apps/web`.
 - Jalankan hanya test yang terdampak, tapi jaga suite tetap hijau.
 - Jangan menambah dependency tanpa alasan yang jelas.
 - Verifikasi harus nyata: kalau perubahan menyentuh endpoint, jalankan

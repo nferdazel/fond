@@ -57,5 +57,6 @@ _PERSONAL/
 *.local.md
 
 # ── Nim ──
-apps/api-nim/fond
+apps/api/fond
+apps/api/build/
 nimcache/

@@ -1,8 +1,9 @@
 ## Runner migrasi SQL (item N05).
 ##
-## Sumber migrasi **tunggal**: `apps/api/src/main/resources/db/migration/V*.sql`
-## (repo Java) — direktori dilewatkan sebagai parameter `dir`, tidak disalin dan
-## tidak diduplikasi ke app Nim.
+## Sumber migrasi app ini: `apps/api/db/migration/V*.sql` — direktori dilewatkan
+## sebagai parameter `dir` (dipakai `fond.nim` dan test), tidak disalin ke dalam
+## biner. Selama cutover belum tuntas ada salinan untuk app Java di
+## `apps/api-java/src/main/resources/db/migration/`; yang canonical yang di app ini.
 ##
 ## Tabel riwayat: **`flyway_schema_history` milik Flyway** (keputusan D-05).
 ## Keputusan ini diambil setelah uji banding empiris terhadap DB `fond_nim`

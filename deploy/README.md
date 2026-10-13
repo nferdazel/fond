@@ -10,7 +10,7 @@ Satu jalur, mengikuti pola cbs/sds/majadu (build **di VPS**, tanpa registry):
 ```
 push main → GitHub webhook → deploy/deploy-vps.sh (di VPS)
    ├─ git fetch + reset
-   ├─ podman build API (JVM) → localhost/fond-api:local → restart fond-api
+   ├─ podman build API (image) → localhost/fond-api:local → restart fond-api
    └─ npm run build web → swap folder statis
 ```
 
@@ -30,15 +30,15 @@ push main → GitHub webhook → deploy/deploy-vps.sh (di VPS)
   `systemctl --user daemon-reload`. Penggantian script server WAJIB lewat `mv`
   (inode baru), bukan `cp` ke file yang sedang dieksekusi (`cp` pernah menghentikan
   deploy, 2026-10-12).
-- **Build image API** memakai `-PskipSpotless` (konteks build Docker tak punya git
-  repo; format dicek di CI). Web: `npm ci` + `npm run build`.
+- **Build image API**: `podman build` di `apps/api` (multi-stage: Nim → Debian
+  slim; detail di `apps/api/Dockerfile`). Web: `npm ci` + `npm run build`.
 - **Publish hanya loopback**: `127.0.0.1:8099`.
 
 ## Berkas
 
 | Berkas | Fungsi |
 |---|---|
-| `deploy-vps.sh` | Deploy API (build JVM) + web (build static). Dipanggil webhook. Ref-guard `main`. |
+| `deploy-vps.sh` | Deploy API (build image) + web (build static). Dipanggil webhook. Ref-guard `main`. |
 | `webhook.json` | Manifest webhook (placeholder secret; nilai asli hanya di server). |
 | `fond-api.container` | Unit quadlet API. Salin ke `~/.config/containers/systemd/`. |
 | `env/fond-api.env.example` | Contoh env. Salin ke server, isi nilai, mode 600. |
@@ -57,7 +57,8 @@ push main → GitHub webhook → deploy/deploy-vps.sh (di VPS)
    CREATE DATABASE fond OWNER fond_app;
    ```
    (Bukan schema baru di DB lain — mengikuti pola `bm`/`cbs`/`sds`/`skyward`.)
-   Tabel dibuat otomatis oleh Flyway saat aplikasi start.
+   Tabel dibuat otomatis oleh runner migrasi app saat start (menulis ke tabel
+   `flyway_schema_history`, sama seperti Flyway versi Java dulu).
    Lalu isi `DB_USER=fond_app` di `fond-api.env`.
 5. **Unit**: salin `fond-api.container` ke `~/.config/containers/systemd/`,
    `systemctl --user daemon-reload`.
@@ -77,6 +78,7 @@ push main → GitHub webhook → deploy/deploy-vps.sh (di VPS)
 
 - Jalankan image dengan env produksi dan pastikan API hidup + migrasi jalan:
   `podman run --rm --env-file env/fond-api.env localhost/fond-api:local`, lalu cek
-  log `started in` dan Flyway (`Schema "public" is up to date`).
-- **Tidak boleh ada warning JVM `[cds]`.** AppCDS tidak dipakai; kalau muncul,
-  ada yang salah pasang (lihat catatan di `apps/api/Dockerfile`).
+  log `migrasi: N diterapkan` (runner menulis ke `flyway_schema_history`) dan
+  `fond-api (nim) listening`.
+- Health: `/q/health/live` harus 200. Kalau proses mati diam-diam, cek log — app
+  Nim mencatat exception tak tertangkap, tidak keluar tanpa jejak.

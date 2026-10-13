@@ -22,12 +22,12 @@ di akar worktree (gitignored — berkas lokal, tidak ikut di-commit).
 ## Bangun dan jalankan
 
 ```sh
-cd apps/api-nim
+cd apps/api
 nim c -d:release src/fond.nim      # keluaran build/fond (config.nims: outdir=build)
 
 DB_HOST=/tmp DB_PORT=15433 DB_NAME=fond_dev DB_USER=fond_app DB_PASSWORD=fond_app \
 FOND_PROFILE=dev FOND_AUTH_COOKIE_SECURE=false \
-FOND_MIGRATIONS_DIR="$PWD/../api/src/main/resources/db/migration" \
+FOND_MIGRATIONS_DIR="$PWD/db/migration" \
 PORT=8099 ./build/fond
 ```
 
@@ -51,7 +51,7 @@ Setiap berkas test punya DB sendiri, mereset skemanya, lalu membangun ulang dari
 # DB baru (harness mem-bootstrap + seed sendiri), scheduler MATI
 DB_HOST=/tmp DB_PORT=15433 DB_NAME=fond_baru DB_USER=fond_app DB_PASSWORD=fond_app \
 FOND_PROFILE=prod FOND_AUTH_COOKIE_SECURE=false FOND_SCHEDULER_ENABLED=false \
-FOND_MIGRATIONS_DIR="$PWD/../api/src/main/resources/db/migration" \
+FOND_MIGRATIONS_DIR="$PWD/db/migration" \
 PORT=8098 ./build/fond &
 
 cd tests/harness && ./diff.sh http://127.0.0.1:8098
@@ -87,10 +87,10 @@ disentuh.
 ## Image
 
 Konteks build adalah **akar repo** (bukan folder ini), karena image harus ikut
-membawa `apps/api/src/main/resources/db/migration`:
+membawa `apps/api/db/migration`:
 
 ```sh
-docker build -f apps/api-nim/Dockerfile -t localhost/fond-api-nim:local .
+docker build -f apps/api/Dockerfile -t localhost/fond-api:local .
 ```
 
 Image multi-stage: `nim:2.2.12` untuk membangun, `debian:bookworm-slim` untuk

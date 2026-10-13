@@ -18,7 +18,7 @@ bergantung pada repo pihak ketiga yang bisa hilang atau bergerak.
 (sha256 `7aae6777a350584b7572e973013ad0f5f4d7a87a062ddfdef91ac583d97bed24`),
 sedangkan repo ini ber-kebijakan `* text=auto eol=lf` — jadi yang **tersimpan di
 git adalah bentuk LF**, dan itulah sha256 pada tabel di atas. Dibuktikan:
-`git show HEAD:apps/api-nim/vendor/crypt_blowfish/crypt_blowfish.c | shasum -a 256`
+`git show HEAD:apps/api/vendor/crypt_blowfish/crypt_blowfish.c | shasum -a 256`
 menghasilkan nilai yang sama dengan berkas di disk. Isi kode identik; yang
 berbeda hanya akhir baris.
 

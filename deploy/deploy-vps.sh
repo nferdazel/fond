@@ -2,7 +2,7 @@
 # Deploy fond — pola SAMA dengan cbs/sds/majadu: build DI VPS.
 # Tanpa registry, tanpa GHCR, tanpa secrets GitHub.
 #
-#   - API : podman build (JVM mode) -> localhost/fond-api:local
+#   - API : podman build (image Nim) -> localhost/fond-api:local
 #   - Web : npm run build -> folder statis (Caddy serve)
 #
 # Kontrak tetap: ref-guard fail-closed, fetch+reset, health gate.
@@ -103,9 +103,9 @@ if [ -f "$REPO_UNIT" ]; then
   fi
 fi
 
-# ── 1. API (build JVM di VPS) ──
+# ── 1. API (build image di VPS) ──
 if echo "$CHANGED_FILES" | grep -q "^apps/api/" || [ "$IS_FIRST" -eq 1 ]; then
-  log "==> Build API (JVM)..."
+  log "==> Build API (image)..."
   cd "$MONO_DIR/apps/api"
   podman build -t localhost/fond-api:local . 2>&1 | tail -15 | tee -a "$LOG"
   systemctl --user restart fond-api 2>&1 | tee -a "$LOG"

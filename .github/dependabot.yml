@@ -1,15 +1,5 @@
 version: 2
 updates:
-  - package-ecosystem: gradle
-    directory: /apps/api
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    groups:
-      quarkus:
-        patterns:
-          - "io.quarkus*"
-
   - package-ecosystem: npm
     directory: /apps/web
     schedule:

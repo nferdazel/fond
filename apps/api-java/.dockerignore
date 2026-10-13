@@ -1,0 +1,5 @@
+# Konteks build API. Output build tidak perlu dikirim (dibangun ulang di image).
+build/
+.gradle/
+*.md
+._*

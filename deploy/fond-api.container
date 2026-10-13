@@ -1,9 +1,9 @@
-# Quadlet unit — fond API (Quarkus JVM)
+# Quadlet unit — fond API (Nim)
 # Salin ke VPS: ~/.config/containers/systemd/fond-api.container
 # Reload: systemctl --user daemon-reload && systemctl --user enable --now fond-api
 
 [Unit]
-Description=fond API (Quarkus JVM)
+Description=fond API (Nim)
 After=network-online.target
 Wants=network-online.target
 
@@ -13,7 +13,7 @@ ContainerName=fond-api
 Network=qouver
 PublishPort=127.0.0.1:8099:8099
 EnvironmentFile=/srv/qouver/apps/fond/env/fond-api.env
-# JVM tuning ada di Dockerfile (ENV JAVA_OPTS). Bisa dioverride di sini bila perlu.
+# Tidak ada tuning JVM lagi: yang jalan biner Nim.
 #
 # Metrik & log server dashboard. Root host di-mount read-only di /host agar
 # metrik disk (/host) dan /proc host (/host/proc) terbaca. Log juga `:ro`.
@@ -21,7 +21,7 @@ Volume=/:/host:ro
 Pull=never
 
 # Hardening. ReadOnly/Tmpfs belum diterapkan — perlu verifikasi jalur tulis
-# runtime dulu (AppCDS/Quarkus) sebelum diaktifkan.
+# runtime dulu sebelum diaktifkan.
 NoNewPrivileges=true
 DropCapability=ALL
 User=1001

@@ -32,11 +32,11 @@ proc testCfg(): Config =
     cookieSecure: false)
 
 proc findMigrationsDir(): string =
-  ## Cari `apps/api/src/main/resources/db/migration` dari cwd ke atas, supaya
-  ## test jalan baik dari `apps/api-nim` maupun dari akar repo.
+  ## Cari `apps/api/db/migration` dari cwd ke atas, supaya
+  ## test jalan baik dari `apps/api` maupun dari akar repo.
   var d = getCurrentDir()
   for _ in 0 ..< 8:
-    let cand = d / "apps" / "api" / "src" / "main" / "resources" / "db" / "migration"
+    let cand = d / "apps" / "api" / "db" / "migration"
     if dirExists(cand):
       return cand
     let parent = parentDir(d)

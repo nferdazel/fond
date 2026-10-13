@@ -17,54 +17,39 @@ concurrency:
 
 jobs:
   api:
-    name: API (test)
+    name: API (Nim: build + test tanpa DB)
     runs-on: ubuntu-latest
+    # Image sama dengan yang dipakai `apps/api/Dockerfile` (versi terkunci).
+    container: docker.io/library/nim:2.2.12
     defaults:
       run:
         working-directory: apps/api
-
-    # PostgreSQL untuk test. Tidak pakai Dev Services karena lebih andal.
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: fond_app
-          POSTGRES_PASSWORD: fond_app
-          POSTGRES_DB: fond_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
-    env:
-      DB_HOST: localhost
-      DB_PORT: "5432"
-      DB_USER: fond_app
-      DB_PASSWORD: fond_app
-      DB_NAME: fond_test
-
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0   # ratchet Spotless membandingkan dengan origin/main
 
-      - name: Setup JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
+      # `db_connector` memakai passL -lpq, jadi linker butuh libpq.
+      - name: Install libpq
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends libpq-dev
+          rm -rf /var/lib/apt/lists/*
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+      - name: Install dependencies
+        run: nimble install -d -y
 
-      - name: Format (spotless)
-        run: ./gradlew spotlessCheck --no-daemon
+      # Dibangun mode release: menangkap masalah yang hanya muncul di mode itu.
+      - name: Build
+        run: nim c -d:release --hints:off src/fond.nim
 
-      - name: Test
-        run: ./gradlew test --no-daemon
+      # Test yang tidak butuh PostgreSQL. Test ber-DB (t04, t05, t09, t12, t13,
+      # t16-t19, t20-t24) dijalankan lokal + di gerbang cutover; menjalankannya di
+      # CI butuh DB per modul (lihat catatan di NIM_BACKLOG: "CI Nim").
+      - name: Test (tanpa DB)
+        run: |
+          for t in t02_router t03_config t03_health t08_bcrypt t14_money; do
+            echo "== $t =="
+            nim c -r --hints:off "tests/$t.nim"
+          done
 
   web:
     name: Web (check + build)

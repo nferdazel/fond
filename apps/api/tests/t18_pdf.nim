@@ -1,6 +1,6 @@
 ## Test N18: penulis PDF + tata letak invoice.
 ##
-## Cara jalan (cwd harus `apps/api-nim`):
+## Cara jalan (cwd harus `apps/api`):
 ##   nim c -r --hints:off tests/t18_pdf.nim
 ##
 ## DB dev (NIM_PLAN.local.md §9): host=/tmp port=15433 dbname=fond_billing
@@ -85,7 +85,7 @@ proc testCfg(): Config =
 proc findMigrationsDir(): string =
   var d = getCurrentDir()
   for _ in 0 ..< 8:
-    let cand = d / "apps" / "api" / "src" / "main" / "resources" / "db" / "migration"
+    let cand = d / "apps" / "api" / "db" / "migration"
     if dirExists(cand):
       return cand
     let parent = parentDir(d)

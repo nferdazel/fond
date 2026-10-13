@@ -1,5 +1,8 @@
-# Konteks build API. Output build tidak perlu dikirim (dibangun ulang di image).
+# Konteks build = apps/api (lihat Dockerfile). Yang tidak dipakai image tidak
+# perlu dikirim ke builder.
+.git
 build/
-.gradle/
+fond
+nimcache/
+tests/
 *.md
-._*

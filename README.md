@@ -43,8 +43,10 @@ Architecture details (deploy paths, isolation, security) are in
 
 ## Stack
 
-- **API:** Java 21, Quarkus (JVM mode with AppCDS and JVM tuning), jOOQ,
-  PostgreSQL, Flyway. Real-time endpoints use SSE.
+- **API:** Nim 2.2 — server HTTP async dari stdlib, PostgreSQL lewat libpq,
+  SSE untuk endpoint real-time. Berlapis routes → service → repository, tanpa
+  ORM. (Versi Java 21 + Quarkus masih ada di `apps/api-java/` sebagai jalur
+  rollback; dihapus setelah app Nim terbukti di produksi.)
 - **Web:** Svelte 5 (runes) + TypeScript, SvelteKit with `adapter-static`
   (no SSR, no Node runtime). Lightweight self-built i18n (English default,
   Indonesian available). Archivo typeface, self-hosted.
@@ -58,8 +60,9 @@ Three.js scene for the operations map, sized for a small VPS.
 ## Repository layout
 
 ```
-apps/api/   Quarkus backend (Java)
-apps/web/   Svelte static frontend
+apps/api/       API (Nim) + migrasi SQL (db/migration)
+apps/api-java/  Backend versi Java (legacy; dihapus setelah cutover terbukti)
+apps/web/       Svelte static frontend
 deploy/     Deploy contract (quadlet unit, webhook, script, env example)
 DESIGN.md   Design direction
 AGENTS.md   Engineering patterns
@@ -69,11 +72,11 @@ AGENTS.md   Engineering patterns
 
 ## Local development
 
-Requires JDK 21+ and Node 22+.
+Requires Nim 2.2+, libpq, OpenSSL, and Node 22+.
 
 ```bash
-# API (dev mode, auto-reload)
-cd apps/api && ./gradlew quarkusDev
+# API (lihat apps/api/README.md untuk Postgres lokal & test)
+cd apps/api && nim c src/fond.nim && ./build/fond
 
 # Web
 cd apps/web && npm install && npm run dev
@@ -86,18 +89,20 @@ The web dev server proxies `/api` to `http://127.0.0.1:8099`
 
 ## Build and deploy
 
-- **CI** (`.github/workflows/ci.yml`): tests and static checks (Spotless,
-  svelte-check, Prettier, vitest, gitleaks) on every push and pull request. It
-  does not build or deploy.
+- **CI** (`.github/workflows/ci.yml`): build + test tanpa DB (Nim), svelte-check,
+  Prettier, vitest, gitleaks — pada setiap push dan pull request. Tidak
+  membangun/mendeploy.
 - **Deploy:** a GitHub webhook calls `deploy/deploy-vps.sh` on the VPS (the same
-  pattern as the other Qouver projects). The API is built **on the VPS** (JVM);
+  pattern as the other Qouver projects). The API is built **on the VPS**
+  (container image, dari `apps/api/`);
   the web is built on the VPS (`npm ci` + `npm run build`). **No container
   registry, no GitHub secrets.**
 - **Manual deploy:** `deploy/deploy-vps.sh fond refs/heads/main`. The ref argument
   is required — without it the fail-closed guard skips the deploy.
 
-JVM optimizations (AppCDS plus tuning) are in `apps/api/Dockerfile` and
-`apps/api/src/main/resources/application.properties`.
+The API image is multi-stage (`apps/api/Dockerfile`): stage build `nim:2.2.12`,
+stage runtime Debian slim dengan libpq + libssl + CA store. Migrasi SQL dibakar
+ke `/migrations` dan dijalankan saat start.
 
 ---
 
