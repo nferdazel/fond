@@ -20,9 +20,54 @@ proc pingHandler(ctx: Ctx): Future[void] {.async, gcsafe.} =
 proc clientHandler(ctx: Ctx): Future[void] {.async, gcsafe.} =
   await ctx.json(Http200, %*{"id": parseInt(ctx.params["id"])})
 
+proc boomHandler(ctx: Ctx): Future[void] {.async, gcsafe.} =
+  ## Handler yang MELEMPAR. Pelindung di `handleRequest` harus menjawab 500 dan
+  ## proses tetap hidup (AGENTS §8 #4: exception tak tertangkap mematikan proses,
+  ## bukan hanya satu permintaan).
+  raise newException(ValueError, "boom internal")
+
+proc hapusHandler(ctx: Ctx): Future[void] {.async, gcsafe.} =
+  ## 204 tanpa badan: dipakai mengunci aturan "tanpa Content-Length" (RFC 7230).
+  await ctx.req.respond(Http204, "", newHttpHeaders())
+
 proc registerTestRoutes() =
   get("/api/ping", pingHandler)
   get("/api/clients/{id}", clientHandler)
+  get("/api/boom", boomHandler)
+  delete("/api/hapus", hapusHandler)
+
+var serverDimulai = false
+
+proc pastikanServer() =
+  ## Daftarkan rute lalu nyalakan server test — sekali per proses. Dulu test
+  ## kedua bergantung pada test pertama yang menyalakan server; sekarang tidak.
+  registerTestRoutes()
+  if not serverDimulai:
+    asyncCheck start(TestPort)
+    serverDimulai = true
+
+proc kirimMentah(permintaan: string, ms = 3000): string =
+  ## Kirim byte mentah ke server test, kembalikan balasan apa adanya ("TIMEOUT"
+  ## bila tak ada balasan dalam `ms`). `httpclient` selalu mengirim header yang
+  ## benar, jadi jalur galat parser hanya bisa dijangkau lewat soket mentah.
+  var hasil = "TIMEOUT"
+  proc skenario() {.async.} =
+    let sock = newAsyncSocket(buffered = false)
+    await sock.connect("127.0.0.1", Port(TestPort))
+    await sock.send(permintaan)
+    let fut = sock.recv(8192)
+    if await withTimeout(fut, ms):
+      hasil = fut.read()
+    if not sock.isClosed:
+      sock.close()
+  waitFor skenario()
+  hasil
+
+proc kodeStatus(balasan: string): string =
+  ## "HTTP/1.1 413 Content Too Large\r\n..." -> "413". Frasa alasan sengaja tidak
+  ## dikunci di test jalur galat; yang penting kodenya.
+  let bagian = balasan.split("\r\n")[0].split(' ')
+  if bagian.len >= 2: bagian[1] else: balasan
 
 suite "matchRoute (unit)":
   test "path identik cocok":
@@ -58,8 +103,7 @@ suite "matchRoute (unit)":
 
 suite "router (integrasi)":
   test "200 / 404 / 405 / trailing slash / path param":
-    registerTestRoutes()
-    asyncCheck start(TestPort)
+    pastikanServer()
 
     var
       pingCode = 0
@@ -74,6 +118,7 @@ suite "router (integrasi)":
 
     proc skenario() {.async.} =
       let client = newAsyncHttpClient()
+      client.timeout = 3000          # jangan sampai suite menggantung
       let base = "http://127.0.0.1:" & $TestPort
 
       # Tunggu server siap (bind + accept), maksimal ~2 detik.
@@ -103,7 +148,7 @@ suite "router (integrasi)":
 
       client.close()
 
-    waitFor skenario()
+    check waitFor withTimeout(skenario(), 30000)
 
     check pingCode == 200
     check pingBody == """{"service":"fond-api","status":"ok"}"""
@@ -117,19 +162,53 @@ suite "router (integrasi)":
 
   test "POST tanpa Content-Length sampai ke router (bukan 411, patch D-15)":
     # `httpclient` selalu mengirim `Content-Length: 0`, jadi kasus ini hanya bisa
-    # diuji dengan soket mentah. Server sudah dijalankan test di atas (urutan
-    # test dalam satu berkas berurutan), jadi di sini cukup mengirim request.
-    var statusLine = ""
-
-    proc kirimMentah() {.async.} =
-      let sock = newAsyncSocket()
-      await sock.connect("127.0.0.1", Port(TestPort))
-      await sock.send("POST /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
-        "Connection: close\r\n\r\n")
-      statusLine = (await sock.recv(4096)).split("\r\n")[0]
-      sock.close()
-
-    waitFor kirimMentah()
+    # diuji lewat soket mentah.
+    pastikanServer()
+    let statusLine = kirimMentah("POST /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+      "Connection: close\r\n\r\n")
     # Yang penting: request sampai ke router (405 karena /api/ping hanya GET).
     # Versi stdlib menjawab 411 sebelum router sempat jalan.
-    check statusLine == "HTTP/1.1 405 Method Not Allowed"
+    check statusLine.split("\r\n")[0] == "HTTP/1.1 405 Method Not Allowed"
+
+  test "jalur galat parser: 411 chunked, 400 CL/baris rusak, 413 terlalu besar":
+    pastikanServer()
+
+    # `Transfer-Encoding: chunked` belum didukung → dilaporkan 411, bukan
+    # diam-diam dianggap badan kosong (kontrak di AGENTS §2).
+    check kodeStatus(kirimMentah("POST /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+      "Transfer-Encoding: chunked\r\n\r\n")) == "411"
+
+    # `Content-Length` bukan angka / negatif → 400, bukan 500.
+    check kodeStatus(kirimMentah("POST /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+      "Content-Length: abc\r\n\r\n")) == "400"
+    check kodeStatus(kirimMentah("POST /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+      "Content-Length: -1\r\n\r\n")) == "400"
+
+    # Di atas batas 8 MiB → 413 yang dijawab SEBELUM membaca badan, jadi klien
+    # yang menjanjikan badan raksasa tidak menahan koneksi ini.
+    check kodeStatus(kirimMentah("POST /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+      "Content-Length: 9000000\r\n\r\n")) == "413"
+
+    # Baris permintaan rusak / metode tak dikenal → 400.
+    check kodeStatus(kirimMentah("GARBAGE\r\n\r\n")) == "400"
+    check kodeStatus(kirimMentah("FOO /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")) == "400"
+
+    # Beberapa `Content-Length` dengan nilai BERBEDA → 400 (RFC 7230 §3.3.2:
+    # vektor request smuggling lewat front-proxy yang meneruskan keduanya).
+    check kodeStatus(kirimMentah("POST /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+      "Content-Length: 0\r\nContent-Length: 5\r\n\r\n")) == "400"
+
+  test "204 tidak membawa Content-Length (RFC 7230 §3.3.2)":
+    pastikanServer()
+    let balasan = kirimMentah("DELETE /api/hapus HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+    check kodeStatus(balasan) == "204"
+    check not balasan.toLowerAscii.contains("content-length")
+
+  test "handler yang melempar → 500, proses tetap melayani permintaan berikutnya":
+    pastikanServer()
+    # Pelindung proses (AGENTS §8 #4): handler melempar, jawabannya 500 — dan
+    # permintaan setelahnya tetap dilayani normal, bukan proses mati.
+    check kodeStatus(kirimMentah("GET /api/boom HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+      "Connection: close\r\n\r\n")) == "500"
+    check kodeStatus(kirimMentah("GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+      "Connection: close\r\n\r\n")) == "200"

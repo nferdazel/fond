@@ -139,11 +139,6 @@ proc cookieValue*(ctx: Ctx, name: string): string =
 proc body*(ctx: Ctx): string =
   ctx.req.body
 
-proc jsonBody*(ctx: Ctx): JsonNode =
-  if ctx.req.body.len == 0:
-    return newJNull()
-  parseJson(ctx.req.body)
-
 # ---------------------------------------------------------------------------
 # Menulis respons
 # ---------------------------------------------------------------------------
@@ -182,7 +177,10 @@ proc respond*(req: Request, code: HttpCode, content: string,
         if kunci == "connection":
           continue
         kepala.add kunci & ": " & nilai & "\r\n"
-  if not adaPanjang:
+  # RFC 7230 §3.3.2: respons tanpa badan (204/304/1xx) tidak boleh membawa
+  # `Content-Length`. Klien ketat dan sebagian proxy menolaknya.
+  let tanpaBadan = int(code) == 204 or int(code) == 304 or int(code) < 200
+  if not adaPanjang and not tanpaBadan:
     kepala.add "Content-Length: " & $content.len & "\r\n"
   kepala.add "Connection: close\r\n\r\n"
   await req.client.send(kepala & content)
@@ -297,9 +295,9 @@ proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
     let barisKepala = buf[0 ..< akhirKepala].split("\r\n")
     var badan = buf[akhirKepala + 4 .. ^1]
 
-    if barisKepala.len == 0:
-      await kirimKode(client, Http400)
-      return
+    # `"".split("\r\n")` selalu menghasilkan minimal satu elemen, jadi tidak ada
+    # kasus "tanpa baris permintaan" yang perlu dijaga; baris tak masuk akal
+    # ditolak oleh pemeriksaan di bawah.
     let bagian = barisKepala[0].split(' ')
     if bagian.len < 2:
       await kirimKode(client, Http400)
@@ -328,9 +326,17 @@ proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
       await kirimKode(client, Http411)
       return
     if tbl.hasKey("content-length"):
+      # Beberapa `Content-Length` dengan nilai BERBEDA wajib ditolak
+      # (RFC 7230 §3.3.2) — itu vektor request smuggling lewat front-proxy yang
+      # meneruskan keduanya. Nilai yang identik masih boleh lewat.
+      let nilaiPanjang = tbl["content-length"]
+      for i in 1 ..< nilaiPanjang.len:
+        if nilaiPanjang[i].strip() != nilaiPanjang[0].strip():
+          await kirimKode(client, Http400)
+          return
       var panjang = 0
       try:
-        panjang = parseInt(tbl["content-length"][0].strip())
+        panjang = parseInt(nilaiPanjang[0].strip())
       except ValueError:
         await kirimKode(client, Http400)
         return
