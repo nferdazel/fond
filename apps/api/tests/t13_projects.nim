@@ -57,6 +57,20 @@ suite "jsonraw menolak JSON rusak (A-33)":
     # nilai sah tetap lolos (angka numeric apa adanya)
     check parseRawObject("""{"price":1234.56,"hours":10.5}""").isSome
 
+  test "A-58: skalar non-string di-coerce ke String, null/objek absen":
+    let o = parseRawObject("{\"name\":123,\"status\":true,\"currency\":12.5," &
+      "\"startedAt\":null,\"x\":{\"a\":1}}").get
+    check o.strValue("name") == some("123")
+    check o.strValue("status") == some("true")
+    check o.strValue("currency") == some("12.5")
+    check o.strValue("startedAt").isNone
+    check o.strValue("x").isNone
+
+  test "A-58 tidak melonggarkan A-33: token JSON tak sah tetap ditolak":
+    check parseRawObject("""{"name":truex}""").isNone
+    check parseRawObject("""{"status":@#$}""").isNone
+    check parseRawObject("""{"name":1x}""").isNone
+
 suite "project repository":
   test "create menyimpan price/hours sebagai numeric dan join clientName":
     resetSchema()
@@ -140,6 +154,14 @@ suite "project service":
     check p.status == "active"
     check p.currency == "IDR"
     check p.clientName == "Klien Uji"
+
+  test "A-58: name dari angka diterima dan tersimpan sebagai teks":
+    # Sama seperti jalur rute: `strValue("name").get("")`.
+    resetSchema()
+    let cid = newClient()
+    let o = parseRawObject("""{"name":123}""").get
+    let p = createProject(db, projInput(cid, o.strValue("name").get("")))
+    check p.name == "123"
 
   test "create dengan klien tak ada -> 400":
     resetSchema()

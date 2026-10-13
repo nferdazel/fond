@@ -69,6 +69,26 @@ suite "jsonRaw (leksem angka dipertahankan)":
     # nilai sah tetap lolos, termasuk angka dan literal boolean/null
     check parseRawObject("""{"name":"x","n":1234.30,"b":true,"z":null}""").isSome
 
+  test "A-58: skalar non-string di-coerce ke String, null/objek tetap absen":
+    # Jackson memetakan NUMBER/BOOLEAN ke field String (`{"name":123}` → "123"),
+    # bukan menolak — pola yang sama sudah dipakai billing (A-15).
+    let o = parseRawObject("{\"name\":123,\"email\":true,\"notes\":12.5," &
+      "\"currency\":\"IDR\",\"nil\":null,\"obj\":{\"a\":1},\"arr\":[1]}").get
+    check o.strValue("name") == some("123")
+    check o.strValue("email") == some("true")
+    check o.strValue("notes") == some("12.5")
+    check o.strValue("currency") == some("IDR")
+    # `null`, objek, array, dan kunci hilang = field absen (bukan string karangan).
+    check o.strValue("nil").isNone
+    check o.strValue("obj").isNone
+    check o.strValue("arr").isNone
+    check o.strValue("hilang").isNone
+
+  test "A-58 tidak melonggarkan A-33: token JSON tak sah tetap ditolak":
+    check parseRawObject("""{"name":truex}""").isNone
+    check parseRawObject("""{"email":@#$}""").isNone
+    check parseRawObject("""{"notes":12.3.4}""").isNone
+
 suite "klien repository":
   test "create memberi default currency dan NULL untuk field kosong":
     resetSchema()
@@ -134,6 +154,15 @@ suite "klien service":
     check c.id > 0
     check c.defaultCurrency == "IDR"
     check getClient(db, c.id).name == "PT Service"
+
+  test "A-58: name dari angka diterima dan tersimpan sebagai teks":
+    # Sama seperti jalur rute (`toInput`): `strValue("name").get("")`.
+    resetSchema()
+    let o = parseRawObject("""{"name":123}""").get
+    let c = createClient(db, ClientInput(name: o.strValue("name").get(""),
+      defaultCurrency: none(string)))
+    check c.name == "123"
+    check getClient(db, c.id).name == "123"
 
   test "get hilang -> 404":
     resetSchema()

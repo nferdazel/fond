@@ -26,10 +26,25 @@ proc parseObject(ctx: Ctx): Option[JsonNode] =
   except CatchableError:
     none(JsonNode)
 
+proc optStrField(node: JsonNode, key: string): Option[string] =
+  ## Jackson memetakan skalar lain ke `String` juga — `{"name":123}` → "123",
+  ## `true` → "true"; hanya `null`, objek, dan array yang dianggap absen
+  ## (`none`). Sebelumnya skalar non-string jatuh ke "" dan berakhir "must not be
+  ## blank", padahal Java menerima "123".
+  if not node.hasKey(key):
+    return none(string)
+  let f = node[key]
+  case f.kind
+  of JString: some(f.getStr)
+  of JInt: some($f.getInt)
+  of JFloat: some($f.getFloat)
+  of JBool: some(if f.getBool: "true" else: "false")
+  else: none(string)
+
 proc strField(node: JsonNode, key: string): string =
-  ## Field hilang / bukan string → "" (Jackson: null), lalu jatuh ke validasi
-  ## `@NotBlank` seperti di Java — bukan error 500.
-  if node.hasKey(key) and node[key].kind == JString: node[key].getStr else: ""
+  ## Field hilang / `null` / bukan skalar → "", lalu jatuh ke validasi `@NotBlank`
+  ## seperti di Java — bukan error 500.
+  optStrField(node, key).get("")
 
 proc cekInt32(v: int): int =
   ## `int` di Java = 32 bit: nilai di luar itu gagal dideserialisasi (400), bukan
@@ -74,17 +89,17 @@ proc toInput(node: JsonNode): MonitorInput =
   MonitorInput(
     name: strField(node, "name"),
     url: strField(node, "url"),
-    kind: if node.hasKey("kind") and node["kind"].kind == JString:
-        some(node["kind"].getStr)
-      else: none(string),
+    kind: optStrField(node, "kind"),
     intervalSec: intCoerce(node, "intervalSec"))
 
 proc problems(inp: MonitorInput): seq[string] =
   ## Pesan meniru Hibernate Validator (locale Inggris), urut sebagai `@NotBlank`
-  ## lalu `@Size` pada `MonitorInput.java`.
+  ## lalu `@Size` pada `MonitorInput.java`. Dua `if` terpisah, bukan `elif`: nama
+  ## yang seluruhnya spasi DAN lebih dari 120 karakter melanggar KEDUANYA, dan
+  ## Java menggabung kedua pesan itu dengan "; " (A-57).
   if inp.name.strip.len == 0:
     result.add "name: must not be blank"
-  elif javaLen(inp.name) > 120:
+  if javaLen(inp.name) > 120:
     result.add "name: size must be between 0 and 120"
   if inp.url.strip.len == 0:
     result.add "url: must not be blank"

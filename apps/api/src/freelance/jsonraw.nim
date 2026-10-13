@@ -168,17 +168,27 @@ proc rawValue*(o: RawObject, key: string): Option[string] =
   if o.values.hasKey(key): some(o.values[key]) else: none(string)
 
 proc strValue*(o: RawObject, key: string): Option[string] =
-  ## Nilai string yang sudah dibuka kutipnya. `none` bila kunci tak ada, nilainya
-  ## `null`, atau bukan string.
+  ## Nilai string yang sudah dibuka kutipnya. Skalar non-string di-coerce ke
+  ## teksnya ala Jackson — `{"name":123}` → "123", `true` → "true" — sedangkan
+  ## `null`, objek, dan array → `none` (field dianggap absen). `none` juga bila
+  ## kuncinya tak ada.
+  ##
+  ## Koersi ini TIDAK melonggarkan parser: token JSON tak sah (`truex`, `@#$`,
+  ## `12.3.4`) sudah ditolak `parseRawObject` (A-33) sebelum sampai di sini, jadi
+  ## teks yang tersimpan pasti angka/`true`/`false`/`null` yang sah.
   if not o.values.hasKey(key):
     return none(string)
   let v = o.values[key]
-  if v.len == 0 or v[0] != '"':
+  if v.len == 0:
     return none(string)
-  try:
-    some(parseJson(v).getStr)
-  except CatchableError:
-    none(string)
+  if v[0] == '"':
+    try:
+      return some(parseJson(v).getStr)
+    except CatchableError:
+      return none(string)
+  if v == "null" or v[0] == '{' or v[0] == '[':
+    return none(string)
+  some(v)
 
 proc isNull*(o: RawObject, key: string): bool =
   o.values.hasKey(key) and o.values[key] == "null"
