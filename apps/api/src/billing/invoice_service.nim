@@ -42,9 +42,10 @@ proc fitsNumeric(value: Money, precision, scale: int): bool =
   rounded.precision - scaleOf(rounded) <= precision - scale
 
 proc validate(inp: InvoiceInput) =
-  ## Urutannya mengikuti urutan field di `InvoiceInput.java` supaya pesan 400 yang
-  ## keluar sama saat beberapa field sekaligus tidak valid. Pesan mengikuti
-  ## pesan bawaan Hibernate Validator (`@NotBlank`, `@Size`, `@Positive*`).
+  ## Satu pesan pertama yang menang. Java menggabung SEMUA pelanggaran `@Valid`
+  ## dengan "; " (urutan tak terjamin, `ValidationExceptionMapper`), jadi paritas
+  ## multi-error tidak mungkin dicapai dengan satu `raise` — deviasi dicatat di
+  ## audit. Pesan mengikuti pesan bawaan Hibernate Validator.
   if inp.items.len == 0:
     raiseApi(Http400, "invoice harus punya minimal satu item")
   if not validIssuedAt(inp.issuedAt):
@@ -52,10 +53,18 @@ proc validate(inp: InvoiceInput) =
   if inp.dueDays < 0:
     raiseApi(Http400, "dueDays: must be greater than or equal to 0")
   if inp.dueDays > high(int32):
-    # Java: `int dueDays` — nilai di luar int32 gagal deserialisasi (400).
-    # Di sini int64, jadi tanpa cek ini nilai besar lolos ke kolom INTEGER dan
-    # berakhir 500 (atau, untuk nilai yang masih muat, `issued_at + due_days`
-    # melewati rentang tanggal dan merusak SEMUA pembacaan invoice).
+    # Java: `int dueDays` — di luar int32 gagal deserialisasi (400). Di sini
+    # int64, jadi tanpa cek ini nilai besar lolos ke kolom INTEGER → 500.
+    raiseApi(Http400, "data tidak valid")
+  # `issued_at + due_days` dievaluasi SQL untuk SETIAP baris invoice
+  # (`invoice_repo.nim`), dan PostgreSQL menolak DATE di luar tahun 5874897: satu
+  # invoice ber-`dueDays` ekstrem membuat `GET /api/invoices` 500 PERMANEN
+  # (terukur di psql, lihat audit). Batas dihitung dari tahun terbit, memakai
+  # 365 hari/tahun supaya konservatif.
+  let issuedYear =
+    try: parseInt(dateOrToday(inp.issuedAt)[0 .. 3])
+    except ValueError: 0
+  if issuedYear > 0 and inp.dueDays > (5874897 - issuedYear) * 365:
     raiseApi(Http400, "data tidak valid")
   if inp.currency.isSome and inp.currency.get.len != 3:
     raiseApi(Http400, "currency: size must be between 3 and 3")
@@ -73,7 +82,12 @@ proc validate(inp: InvoiceInput) =
       raiseApi(Http400, "description: must not be blank")
     if it.description.len > 500:
       raiseApi(Http400, "description: size must be between 0 and 500")
-    if it.quantity.signum <= 0:
+    if it.quantity.signum < 0:
+      # Lapisan bean Java menembak lebih dulu untuk negatif (`@PositiveOrZero`);
+      # nol lolos bean lalu ditolak `InvoiceService.validate` dengan pesan
+      # Indonesia di bawah.
+      raiseApi(Http400, "quantity: must be greater than or equal to 0")
+    if it.quantity.signum == 0:
       raiseApi(Http400, "kuantitas item harus lebih dari 0")
     if it.unitPrice.signum < 0:
       raiseApi(Http400, "unitPrice: must be greater than or equal to 0")

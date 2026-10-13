@@ -165,6 +165,31 @@ suite "validasi":
     expectApi(Http400, "note: size must be between 0 and 500"):
       discard paySvc.create(db, inp)
 
+  test "batas yang DITERIMA & tanggal rusak bukan 'must not be null'":
+    resetSchema()
+    let inv = makeInvoice("100000")
+
+    # Tepat di batas: `method` 100, `note` 500, `exchangeRate` 0
+    # (`@PositiveOrZero` menerima nol).
+    var inp = payInput(inv.id, "10")
+    inp.payMethod = some(repeat('m', 100))
+    inp.note = some(repeat('n', 500))
+    inp.exchangeRate = some(parseMoney("0"))
+    check paySvc.create(db, inp).id > 0
+
+    # Bulan tak sah: Java gagal deserialisasi `LocalDate` (400 dengan pesan
+    # deserialisasi), bukan "must not be null" yang menyesatkan.
+    inp = payInput(inv.id, "10")
+    inp.paidAt = some("2026-13-01")
+    expectApi(Http400, "paidAt: must be a valid ISO-8601 date"):
+      discard paySvc.create(db, inp)
+
+    # String kosong: Jackson meng-coerce jadi null untuk `LocalDate` → @NotNull.
+    inp = payInput(inv.id, "10")
+    inp.paidAt = some("")
+    expectApi(Http400, "paidAt: must not be null"):
+      discard paySvc.create(db, inp)
+
   test "invoice tak ditemukan -> 400, pembayaran tak ditemukan -> 404":
     resetSchema()
     expectApi(Http400, "invoice tidak ditemukan"):

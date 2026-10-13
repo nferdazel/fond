@@ -28,12 +28,17 @@ proc resolveRate(currency: string, exchangeRate: Option[Money]): Money =
   raiseApi(Http400, "kurs wajib diisi untuk pembayaran selain IDR")
 
 proc validate(inp: PaymentInput) =
-  ## Pesan mengikuti bawaan Hibernate Validator; urutan mengikuti
-  ## `PaymentInput.java` supaya 400 yang keluar sama saat beberapa field salah.
+  ## Satu pesan pertama yang menang (Java menggabung semua pelanggaran `@Valid`
+  ## dengan "; ", urutan tak terjamin — deviasi dicatat di audit). Pesan mengikuti
+  ## pesan bawaan Hibernate Validator.
   if inp.amount.isNone or inp.amount.get.signum <= 0:
     raiseApi(Http400, "amount: must be greater than 0")
-  if inp.paidAt.isNone or not validPaidAt(inp.paidAt.get):
+  if inp.paidAt.isNone or inp.paidAt.get.len == 0:
+    # Jackson meng-coerce string KOSONG (bukan berisi spasi) menjadi null untuk
+    # `LocalDate`, jadi `{"paidAt":""}` = tidak diisi → `@NotNull`.
     raiseApi(Http400, "paidAt: must not be null")
+  if not validPaidAt(inp.paidAt.get):
+    raiseApi(Http400, "paidAt: must be a valid ISO-8601 date")
   if inp.currency.isSome and inp.currency.get.len != 3:
     raiseApi(Http400, "currency: size must be between 3 and 3")
   if inp.exchangeRate.isSome and inp.exchangeRate.get.signum < 0:

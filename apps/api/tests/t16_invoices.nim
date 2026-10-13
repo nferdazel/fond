@@ -253,6 +253,53 @@ suite "validasi ukuran NUMERIC (400, bukan 500)":
     expectApi(Http400, "description: must not be blank"):
       discard create(db, inp)
 
+  test "batas yang DITERIMA: description 500, notes 1000, unitPrice 0":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    inp.notes = some(repeat('n', 1000))
+    inp.items = @[item(repeat('a', 500), "1", "0")]
+    check create(db, inp).number.len > 0
+
+  test "dueDays ekstrem ditolak (bukan meracuni GET /api/invoices)":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+    inp.items = @[item("ok", "1", "100")]
+
+    # Terukur di psql: `DATE '2026-10-03' + 2146000000` → `date out of range`.
+    # Ekspresi itu dievaluasi untuk tiap baris invoice, jadi satu baris begini
+    # membuat SELURUH `GET /api/invoices` 500 — dan invoice yang sudah `sent`
+    # tak bisa dihapus lagi dari API.
+    inp.dueDays = 2146000000
+    expectApi(Http400, "data tidak valid"):
+      discard create(db, inp)
+
+    inp.dueDays = int(high(int32))
+    expectApi(Http400, "data tidak valid"):
+      discard create(db, inp)
+
+    inp.dueDays = 36500 # 100 tahun: tetap wajar untuk PostgreSQL
+    check create(db, inp).number.len > 0
+
+  test "quantity negatif memakai pesan bean, nol memakai pesan service":
+    resetSchema()
+    let cid = seedClient()
+    var inp = baseInput(cid, 0)
+    inp.projectId = none(int)
+
+    # Java: `@PositiveOrZero` menembak lebih dulu untuk negatif…
+    inp.items = @[item("negatif", "-1", "100")]
+    expectApi(Http400, "quantity: must be greater than or equal to 0"):
+      discard create(db, inp)
+
+    # …sedangkan nol lolos bean lalu ditolak `InvoiceService.validate`.
+    inp.items = @[item("nol", "0", "100")]
+    expectApi(Http400, "kuantitas item harus lebih dari 0"):
+      discard create(db, inp)
+
   test "batas muat NUMERIC(14,2) diterima":
     resetSchema()
     let cid = seedClient()
