@@ -1,19 +1,5 @@
-# ── Java / Gradle ──
+# ── Build output ──
 build/
-.gradle/
-!gradle/wrapper/gradle-wrapper.jar
-*.class
-*.jar
-!gradle-wrapper.jar
-hs_err_pid*
-replay_pid*
-
-# Quarkus
-.quarkus/
-quarkus-app/
-*-runner
-*-runner.jar
-*.war
 
 # ── Node / Svelte ──
 node_modules/
