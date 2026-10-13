@@ -19,37 +19,29 @@ jobs:
   api:
     name: API (Nim: build + test tanpa DB)
     runs-on: ubuntu-latest
-    # Image sama dengan yang dipakai `apps/api/Dockerfile` (versi terkunci).
-    container: docker.io/library/nim:2.2.12
     defaults:
       run:
         working-directory: apps/api
     steps:
       - uses: actions/checkout@v4
 
-      # `db_connector` memakai passL -lpq, jadi linker butuh libpq.
-      - name: Install libpq
+      # Dijalankan di dalam image yang SAMA dengan `apps/api/Dockerfile`, dengan
+      # versi terkunci. Sengaja bukan `container:` job: itu menuntut `git` ada di
+      # dalam image (checkout jalan di dalam container). Di sini runner yang
+      # checkout, container hanya mengompilasi/menjalankan.
+      # libpq-dev: `db_connector` memakai passL -lpq.
+      - name: Build + test (nim:2.2.12)
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends libpq-dev
-          rm -rf /var/lib/apt/lists/*
-
-      - name: Install dependencies
-        run: nimble install -d -y
-
-      # Dibangun mode release: menangkap masalah yang hanya muncul di mode itu.
-      - name: Build
-        run: nim c -d:release --hints:off src/fond.nim
-
-      # Test yang tidak butuh PostgreSQL. Test ber-DB (t04, t05, t09, t12, t13,
-      # t16-t19, t20-t24) dijalankan lokal + di gerbang cutover; menjalankannya di
-      # CI butuh DB per modul (lihat catatan di NIM_BACKLOG: "CI Nim").
-      - name: Test (tanpa DB)
-        run: |
-          for t in t02_router t03_config t03_health t08_bcrypt t14_money; do
-            echo "== $t =="
-            nim c -r --hints:off "tests/$t.nim"
-          done
+          docker run --rm -v "$PWD:/w" -w /w docker.io/library/nim:2.2.12 bash -ec '
+            apt-get update
+            apt-get install -y --no-install-recommends libpq-dev
+            nimble install -d -y
+            nim c -d:release --hints:off src/fond.nim
+            for t in t02_router t03_config t03_health t08_bcrypt t14_money; do
+              echo "== $t =="
+              nim c -r --hints:off "tests/$t.nim"
+            done
+          '
 
   web:
     name: Web (check + build)
