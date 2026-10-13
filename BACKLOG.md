@@ -15,12 +15,13 @@ Hanya **item terbuka**. Pekerjaan selesai tidak dicatat di sini (lihat riwayat g
 ## Monitoring — catatan
 
 - **Retensi otomatis `check_result`**: `monitor/scheduler.nim` (`purge`) jalan tiap
-  hari 03:30 (waktu lokal, dihitung dari jam proses), jendela **14 hari**, ter-index
+  hari 03:30 **waktu container** (UTC di produksi = 10:30 WIB — host WIB, container
+  tanpa TZ, sama seperti versi Java dulu), jendela **14 hari**, ter-index
   (`idx_check_result_monitor_time (monitor_id, checked_at DESC)`). Log selalu
   ditulis (termasuk saat 0 baris) supaya "log kosong" tidak ambigu.
-- **Retensi `user_session`**: loop harian 03:15 di `monitor/scheduler.nim`
-  (`purgeSesi`) hapus baris `expires_at < now()`. Log selalu ditulis (termasuk
-  saat 0 baris) supaya "log kosong" tidak ambigu.
+- **Retensi `user_session`**: loop harian 03:15 waktu container (UTC → 10:15 WIB)
+  di `monitor/scheduler.nim` (`purgeSesi`) hapus baris `expires_at < now()`. Log
+  selalu ditulis (termasuk saat 0 baris) supaya "log kosong" tidak ambigu.
 - **`incident` tanpa retensi** (hanya tumbuh saat ada insiden).
 - Scheduler cek mandiri (fond), notifikasi Telegram aktif, watchdog internal
   (`selfCheck` untuk scheduler macet) dan watchdog luar (`FOND_WATCHDOG_URL`,
