@@ -320,3 +320,83 @@ suite "tata letak dari invoice nyata (DB)":
     check not enPdf.contains("Tax")
     check idPdf.contains("Subtotal")
     check idPdf.contains("Total")
+
+# ── A-46: cabang encoding PDF (toWinAnsi/escapePdf) ───────────────────────────
+#
+# t18 semula hanya melewati string ASCII, jadi `toWinAnsi`/`escapePdf` tak
+# pernah teruji. Suite ini memakai API publik (`renderInvoicePdf`, `textWidth`)
+# dan membaca content stream mentah lewat `parseTextOps` (yang sudah ada):
+# byte WinAnsi (bukan teks Unicode) sehingga pemetaan bisa dikunci tepat.
+
+proc pdfInvoice(clientName: string, description = "Jasa"): Invoice =
+  Invoice(id: 7, clientId: 1, clientName: clientName, number: "INV-2026-0100",
+    status: "draft", currency: "IDR", exchangeRate: parseMoney("1"),
+    issuedAt: "2026-10-03", dueDays: 10, taxRate: parseMoney("0"),
+    subtotal: parseMoney("100.00"), taxAmount: parseMoney("0"),
+    total: parseMoney("100.00"), notes: none(string),
+    items: @[InvoiceItem(id: 1, description: description,
+      quantity: parseMoney("1.00"), unitPrice: parseMoney("100.00"),
+      amount: parseMoney("100.00"), sortOrder: 0)])
+
+proc opTextWith(pdf, sub: string): string =
+  ## Teks (sudah di-unescape) dari operasi teks pertama yang memuat `sub`;
+  ## "" bila tak ada. Isinya byte WinAnsi, bukan lagi UTF-8.
+  for o in parseTextOps(pdf):
+    if o.text.contains(sub):
+      return o.text
+  ""
+
+suite "encoding teks non-ASCII (A-46)":
+  test "2-byte UTF-8 (é, ü) jadi satu byte Latin-1":
+    let pdf = renderInvoicePdf(pdfInvoice("Müller Café"), @["Penerbit"], "id")
+    let op = opTextWith(pdf, "ller")
+    check op == "M" & chr(0xFC) & "ller Caf" & chr(0xE9)
+    # byte mentah UTF-8 (lead 0xC3) tidak boleh lolos ke stream
+    check not op.contains(chr(0xC3))
+    check not op.contains("?")
+
+  test "3-byte UTF-8: € U+20AC -> 0x80, – U+2013 -> 0x96":
+    let pdf = renderInvoicePdf(
+      pdfInvoice("Klien", "Biaya (USD) € – 100"), @["Penerbit"], "id")
+    let op = opTextWith(pdf, "Biaya")
+    check op == "Biaya (USD) " & chr(0x80) & " " & chr(0x96) & " 100"
+    check not op.contains("?")
+
+  test "titik kode di luar CP1252 -> '?' (0x3F)":
+    let pdf = renderInvoicePdf(pdfInvoice("AB中CD"), @["Penerbit"], "id")
+    check opTextWith(pdf, "AB") == "AB?CD"
+
+  test "UTF-8 rusak/terpotong tidak crash, hasil deterministik":
+    # Lead byte 2-byte tanpa lanjutan (0xC3 di akhir) -> satu '?'.
+    check opTextWith(renderInvoicePdf(pdfInvoice("X\xC3"), @["Penerbit"],
+      "id"), "X") == "X?"
+    # 3-byte terpotong: lead + satu byte sisa -> dua '?'.
+    check opTextWith(renderInvoicePdf(pdfInvoice("Y\xE2\x82"), @["Penerbit"],
+      "id"), "Y") == "Y??"
+    # Byte lanjutan yatim (0x80 tanpa lead) -> '?'.
+    check opTextWith(renderInvoicePdf(pdfInvoice("Z\x80"), @["Penerbit"],
+      "id"), "Z") == "Z?"
+
+  test "escapePdf: ( ) \\ ter-escape dan utuh saat dibaca kembali":
+    let nama = "PT (A) \\ B"
+    let pdf = renderInvoicePdf(pdfInvoice(nama), @["Penerbit"], "id")
+    # bentuk mentah di content stream: kurung dan backslash di-escape.
+    check pdf.contains("PT \\(A\\) \\\\ B")
+    # round-trip lewat `unescapePdf` (parser yang sudah ada) == teks asli.
+    check opTextWith(pdf, "PT ") == nama
+
+  test "textWidth non-ASCII memakai lebar 278 (kode > 126)":
+    # `glyphWidth` mengembalikan 278 (lebar spasi) untuk SEMUA byte > 126 —
+    # termasuk aksen Latin-1 yang glyph Helvetica aslinya lebih lebar. Ini
+    # pilihan sengaja (komentar `glyphWidth`: "tak diketahui: pakai lebar
+    # spasi"); test ini mengunci asumsi itu agar konsisten antara tata letak
+    # dan pengukuran, bukan mendiamkannya.
+    for s in ["é", "ü", "€", "–", "?"]:
+      let w = textWidth(10.0, false, s)
+      if s == "?":
+        # 0x3F = 63 masih di 32..126 → lebar asli Helvetica (556/1000 em).
+        check abs(w - 5.56) < 1.0e-9
+      else:
+        check abs(w - 2.78) < 1.0e-9
+    # ASCII tetap memakai lebar aslinya ('A' = 667/1000 em).
+    check abs(textWidth(10.0, false, "A") - 6.67) < 1.0e-9

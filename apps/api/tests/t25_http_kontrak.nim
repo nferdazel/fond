@@ -328,6 +328,45 @@ suite "kontrak HTTP lintas modul":
     check code == 200
     check body.contains("\"status\": \"UP\"")
 
+  test "A-51: kegagalan DB project -> 500 polos lewat HTTP":
+    resetSchema()
+    discard bootstrapOwner(db, "harness", "Harness Owner",
+      "harness@example.test", "harness-secret")
+    let session = login(db, "harness", "harness-secret").get.token
+    ensureServer()
+
+    let base = "http://127.0.0.1:" & $TestPort
+    let jsonHdr = newHttpHeaders({"Content-Type": "application/json",
+      "Cookie": cookieName & "=" & session})
+    var
+      kode = 0
+      ct = ""
+      body = ""
+
+    proc skenario() {.async.} =
+      # Klien + project nyata, lalu PUT tanpa `status`. Service TIDAK memberi
+      # default saat update (parity Java), jadi kolom NOT NULL menolaknya:
+      # `DbError` lolos dari `except ApiError` rute → pembungkus HTTP → 500.
+      let klien = await oneRequest(HttpPost, base & "/api/clients",
+        "{\"name\":\"PT A51\"}", jsonHdr)
+      let cid = parseJson(klien.body)["id"].getInt
+      let proyek = await oneRequest(HttpPost, base & "/api/projects",
+        "{\"clientId\":" & $cid & ",\"name\":\"P\"}", jsonHdr)
+      let pid = parseJson(proyek.body)["id"].getInt
+      let r = await oneRequest(HttpPut, base & "/api/projects/" & $pid,
+        "{\"clientId\":" & $cid & ",\"name\":\"P2\"}", jsonHdr)
+      kode = ord(r.code)
+      ct = r.ct
+      body = r.body
+
+    waitFor skenario()
+
+    # 500 dari `handleRequest`: tanpa content-type, tanpa badan (bukan
+    # `application/json` polos seperti error 4xx — itu hanya untuk `ctx.error`).
+    check kode == 500
+    check ct == ""
+    check body == ""
+
   # HARUS TERAKHIR di berkas ini: throttle jendela-60-detik bersifat GLOBAL untuk
   # proses, jadi setelah kena 429 test yang butuh login akan ikut tertahan.
   test "login dibatasi (A-34): percobaan beruntun berhenti di 429":

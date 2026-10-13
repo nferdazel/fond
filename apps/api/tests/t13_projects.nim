@@ -183,6 +183,23 @@ suite "project service":
     except DbError:
       check true
 
+  test "A-51: kegagalan NOT NULL BUKAN ApiError (jalur 500, bukan 4xx)":
+    # Test di atas mengunci tipe exception internal (`DbError`). Yang menentukan
+    # kontrak HTTP bukan tipe internalnya, melainkan apakah service memetakannya
+    # ke `ApiError`: rute hanya menangkap `ApiError`, jadi kegagalan ini lolos ke
+    # pembungkus HTTP sebagai 500 polos (dikunci sungguhan di t25). Bila kelak
+    # berubah jadi `ApiError`, kontrak HTTP-nya ikut berubah dan t25 harus ubah.
+    resetSchema()
+    let cid = newClient()
+    let id = createProject(db, projInput(cid, "Q")).id
+    var dapats: ref CatchableError = nil
+    try:
+      discard updateProject(db, id, projInput(cid, "Q2"))
+    except CatchableError as e:
+      dapats = e
+    check dapats != nil
+    check not (dapats of ApiError)
+
 suite "wire project":
   test "price/hours jadi token angka JSON, null tetap null":
     let p = Project(id: 1, clientId: 2, clientName: "Klien", name: "P",
