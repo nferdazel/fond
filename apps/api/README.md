@@ -1,9 +1,9 @@
 # fond-api (Nim)
 
-Port `fond-api` (Quarkus/Java) ke Nim. Yang dijaga bukan kesamaan kode, tetapi
-**kontrak REST**: bentuk badan, status, content-type, dan nama field harus sama
-supaya `apps/web` tidak perlu diubah. Versi Java (`apps/api`) tetap utuh sebagai
-acuan sampai cutover selesai.
+API `fond` (Nim). Backend sebelumnya (Quarkus/Java) dihapus saat cutover
+2026-10-13; kontrak REST-nya tersimpan di `tests/golden/` dan tetap jadi patokan.
+Yang dijaga bukan kesamaan kode, tetapi **kontrak REST**: bentuk badan, status,
+content-type, dan nama field harus sama supaya `apps/web` tidak perlu diubah.
 
 Aturan pola ada di [`AGENTS.md`](AGENTS.md) folder ini. Rencana migrasi, backlog,
 dan rencana cutover/rollback ada di `NIM_PLAN.local.md` + `NIM_BACKLOG.local.md`
@@ -43,7 +43,7 @@ nim c -r --hints:off tests/t24_scheduler.nim  # satu berkas
 ```
 
 Setiap berkas test punya DB sendiri, mereset skemanya, lalu membangun ulang dari
-11 migrasi asli repo Java. Daftar berkas ↔ DB ↔ port uji ada di `AGENTS.md` §9.
+11 migrasi app ini (`db/migration/`). Daftar berkas ↔ DB ↔ port uji ada di `AGENTS.md` §9.
 
 ## Verifikasi kontrak (harness golden)
 

@@ -1,8 +1,8 @@
 # AGENTS.md — pola fond-api (Nim)
 
-Kontrak pola untuk **`apps/api`** saja. Aplikasi Java yang sudah dipensiun
-(`apps/api-java`, tinggal sampai cutover terbukti) dan frontend (`apps/web`)
-diatur berkas lain — jangan ganggu keduanya.
+Kontrak pola untuk **`apps/api`** (API produksi, Nim). Backend versi Java sudah
+dihapus saat cutover 2026-10-13; kontrak REST-nya tersimpan sebagai berkas golden.
+Frontend (`apps/web`) diatur `AGENTS.md` di akar repo — jangan diganggu.
 
 Yang mengikat kedua app selama masa cutover: **kontrak REST**. Bentuk badan,
 status, content-type, nama field, dan format JSON harus sama. Kalau ragu, sumber
@@ -93,14 +93,14 @@ ditentukan sendiri.
 
 - SQL hanya di repository.
 - Skema beku per perilisan: perubahan **hanya** lewat berkas migrasi baru
-  `V<n>__<nama>.sql` di `apps/api/db/migration/`. **Jangan pernah menyunting
-  migrasi lama.** Selama cutover belum tuntas ada salinan di
-  `apps/api-java/src/main/resources/db/migration/` untuk jalur rollback: kalau
-  menambah migrasi, tambahkan di KEDUA tempat sampai app Java dihapus.
+  `V<n>__<nama>.sql` di `apps/api/db/migration/` (satu-satunya sumber; app Java
+  yang dulu memakainya sudah dihapus). **Jangan pernah menyunting migrasi lama.**
 - App menjalankan migrasi yang belum tercatat saat start bila
-  `FOND_MIGRATIONS_DIR` diisi; riwayatnya di tabel `flyway_schema_history` yang
-  sama dengan Java, jadi kedua app tidak saling menimpa.
-- Selama masa rollback, migrasi baru harus tetap kompatibel dengan Java.
+  `FOND_MIGRATIONS_DIR` diisi; riwayatnya di tabel `flyway_schema_history` (nama
+  warisan Flyway, dipertahankan agar riwayat lama tetap terbaca).
+- Image Java masih disimpan di VPS sebagai jalan darurat (`fond-api-java:last`).
+  Rollback ke image itu hanya aman **selama belum ada migrasi baru** — setelah ada
+  migrasi baru, Java tidak tahu soal kolom/tabel itu.
 
 ## 6. Konfigurasi
 
@@ -184,7 +184,7 @@ tidak deterministik (bukan perbedaan kontrak).
 - Satu item satu commit kecil (micro commit); pesan commit menyebut bukti
   verifikasi yang benar-benar dijalankan.
 - **Jangan push** tanpa persetujuan (push ke `main` memicu deploy di VPS).
-  **Jangan sentuh** `apps/api-java` (legacy, jalur rollback) dan `apps/web`.
+  **Jangan sentuh** `apps/web`.
 - Jalankan hanya test yang terdampak, tapi jaga suite tetap hijau.
 - Jangan menambah dependency tanpa alasan yang jelas.
 - Verifikasi harus nyata: kalau perubahan menyentuh endpoint, jalankan

@@ -16,29 +16,34 @@ Browser ── HTTPS ──► fond.qouver.com (Caddy)
 ## Prinsip
 
 1. **Satu container API + file web statis.** Tidak ada server Node.
-2. **Skema DB dimiliki bersama** oleh `qouver-postgres`; diperintah Flyway.
+2. **Skema DB dimiliki bersama** oleh `qouver-postgres`; diperintah berkas migrasi
+   di `apps/api/db/migration/` (runner sendiri saat start, riwayat dicatat di
+   `flyway_schema_history` — nama tabel warisan yang sengaja dipertahankan).
 3. **Nilai uang** menyimpan `currency` + `exchange_rate`. Transaksi kas
    (pembayaran) menyimpan juga `amount_idr` (kurs di-freeze saat transaksi, basis
    laporan). Invoice tidak menyimpan `amount_idr` — nilainya diturunkan dari item
    × kurs saat dibutuhkan. Lihat `V1__init.sql`.
-4. **JVM Quarkus + AppCDS + JVM tuning** (bukan native). Native GraalVM terlalu
-   berat untuk di-build di VPS 2 vCPU. Build tetap **di VPS** (pola sama dengan
-   project lain) — tidak ada registry.
+4. **Satu biner Nim** (+ libpq/libssl), dibangun di VPS sebagai image podman
+   multi-stage; build ~90 detik dan image ~93 MB. Tidak ada JVM, tidak ada Node,
+   tidak ada registry.
 5. **Kontrak deploy seragam** dengan project Qouver lain (ref-guard, HMAC, health gate).
 
-## Modul (paket Java)
+## Modul (folder `apps/api/src/`)
 
-Modular monolith dalam satu service, batas lewat paket:
+Satu service, batas lewat folder:
 
 ```
-com.qouver.fond.auth        User, hashing, sesi, filter
-com.qouver.fond.freelance   Klien, project
-com.qouver.fond.billing     Invoice, pembayaran, PDF
-com.qouver.fond.money       Utilitas uang (MoneyMath)
-com.qouver.fond.dashboard   Ringkasan (summary)
-com.qouver.fond.monitor     Scheduler cek uptime, insiden, notifikasi
-com.qouver.fond.server      Dashboard server (read-only) + SSE
-com.qouver.fond.common      ApiException, error mapper
+routes/       Transport: satu berkas per modul (auth, clients, projects, ...)
+http.nim      Server HTTP + router (dipakai semua rute)
+auth/         User, hashing, sesi, filter
+freelance/    Klien, project
+billing/      Invoice, pembayaran, PDF (penulis PDF sendiri, tanpa dependency)
+money.nim     Utilitas uang (tanpa float)
+summary/      Ringkasan (dashboard)
+monitor/      Scheduler cek uptime, insiden, notifikasi, watchdog
+server/       Dashboard server (read-only) + SSE
+db.nim        Pool koneksi + query (SQL bertanda tanya)
+migrate.nim   Runner migrasi (riwayat: flyway_schema_history)
 ```
 
 > Catatan: paket `cms` **belum ada** — CMS masih rencana. Time entry dan expense
@@ -58,23 +63,22 @@ Satu jalur, mengikuti pola cbs/sds/majadu:
 push main
    └─► GitHub webhook ──► deploy/deploy-vps.sh (di VPS)
           ├─ git fetch + reset
-          ├─ podman build API (JVM) -> localhost/fond-api:local -> restart
+          ├─ podman build API (image Nim) -> localhost/fond-api:local -> restart
           └─ npm run build web -> swap folder statis
 ```
 
 - **Tanpa registry / GHCR.** Tanpa secrets GitHub.
-- CI (`.github/workflows/ci.yml`) hanya menjalankan test & pemeriksaan statis
-  (`./gradlew spotlessCheck` lalu `./gradlew test`; web: `npm ci`, `npm run check`,
-  `npm run format:check`, `npm test`, `npm run build`; gitleaks) — bukan build/deploy.
+- CI (`.github/workflows/ci.yml`) menjalankan build + test tanpa DB di image
+  `nim:2.2.12`, lalu pemeriksaan web (`npm ci`, `npm run check`,
+  `npm run format:check`, `npm test`, `npm run build`) dan gitleaks — bukan
+  build/deploy.
 
 ## Optimasi runtime
 
-| Optimasi | Efek |
+| Hal | Nilai |
 |---|---|
-| **AppCDS** (`quarkus.package.jar.appcds.enabled`) | archive kelas → startup lebih cepat |
-| `-XX:MaxRAMPercentage=50` | batasi heap |
-| `-XX:+UseSerialGC` | GC ringan, hemat CPU |
-| `-XX:TieredStopAtLevel=1` | startup lebih cepat |
-| `-Xshare:auto` | pakai CDS bila ada; aman bila tidak |
-
-Native image (GraalVM) ditunda — perlu build di mesin dengan RAM besar (bukan VPS ini).
+| Model proses | satu biner Nim, satu proses, satu port (`8099`) |
+| Image | multi-stage: `nim:2.2.12` → `debian:bookworm-slim` (~93 MB) |
+| Runtime butuh | `libpq5`, `libssl3`, CA store (TLS memverifikasi sertifikat) |
+| Startup | puluhan milidetik; migrasi dijalankan sebelum listen |
+| Hardening | user 1001, `NoNewPrivileges`, `DropCapability=ALL`, volume `/:/host:ro` |

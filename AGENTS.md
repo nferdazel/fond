@@ -1,107 +1,37 @@
 # AGENTS.md — Pola Pengembangan fond
 
-Dokumen ini adalah **kontrak pola** untuk `fond`. Semua kode baru WAJIB mengikuti
-pola di sini. Tujuannya: konsisten, mudah diuji, reliable. Bukan over-engineering.
+Dokumen ini **kontrak pola tingkat repo** untuk `fond`. Detail teknis backend
+(routes → service → repository, kontrak HTTP, jebakan Nim, peta test) ada di
+[`apps/api/AGENTS.md`](apps/api/AGENTS.md) — jangan diduplikasi di sini.
 
-Stack: **Quarkus (Java 21) + jOOQ + PostgreSQL + Flyway** · **Svelte 5 (runes) + TypeScript**, static adapter.
+Stack: **Nim 2.2 + PostgreSQL (libpq) + migrasi SQL** · **Svelte 5 (runes) +
+TypeScript**, static adapter.
 
----
-
-## 1. Backend — layering
-
-Alur data satu arah, tiap lapis punya satu tanggung jawab:
-
-```
-Resource  →  Service  →  Repository  →  DB
- (HTTP)      (bisnis)      (SQL)
-```
-
-### Resource (JAX-RS)
-- **Hanya** transport: parse input, validasi *bentuk* (`@Valid`), panggil service,
-  format respons.
-- **TIDAK** berisi logika bisnis, query, atau transaksi.
-- `@Path("/api/<plural>")`, JSON.
-- Data masukan = `record` bertingkat di dalam resource (mis. `ClientInput`).
-
-### Service
-- Logika bisnis, aturan domain, orkestrasi.
-- **WAJIB** `@Transactional` untuk operasi tulis.
-- Melempar exception domain (`ApiException`) — bukan `Response`.
-- 1 service per modul (mis. `ClientService`, `ProjectService`).
-
-### Repository
-- **Hanya** akses data (SQL via jOOQ). Tanpa aturan bisnis.
-- Mengembalikan record domain (`Client`, `Project`, ...) atau `Optional`.
-- Nama method deskriptif: `findAll`, `findById`, `create`, `update`, `delete`.
-- **Pola query (penting):** pakai `dsl.resultQuery("<sql bertanda-tanya>", arg...)`.
-  Alasannya: jOOQ dipakai **tanpa codegen** (lihat catatan di bawah), sehingga
-  builder API (DSL.field/table) rawan salah dan baru ketahuan saat compile/run.
-  SQL bertanda-tanya lebih eksplisit dan dapat diprediksi.
-- Kirim `java.sql.Date` / `java.sql.Timestamp` untuk kolom DATE/timestamptz.
-
-> **Catatan jOOQ (keputusan 2026-10-05):** jOOQ dipakai sebagai *runner* SQL +
-> integrasi datasource/transaksi Quarkus — **bukan** untuk type-safety (codegen
-> tidak dipakai; percobaan awal gagal karena API plugin). Jangan berpura-pura
-> mendapat type-safety jOOQ. Codegen ditunda sebagai item backlog; bila
-> dikerjakan, harus dengan pendekatan yang teruji (mis. generate dari DB di CI),
-> bukan coba-coba.
-
-### Record domain
-- `record` Java, immutable. Boleh menyertakan field hasil join untuk tampilan
-  (mis. `Project.clientName`).
-- **Uang selalu `BigDecimal`** (kolom `NUMERIC`), bukan `double`.
+> Catatan sejarah: backend sebelumnya Java 21 + Quarkus dan dihapus saat cutover
+> 2026-10-13. Kontrak REST-nya tidak hilang — itu yang disimpan di
+> `apps/api/tests/golden/` dan dijadikan patokan parity.
 
 ---
 
-## 2. Backend — error handling
+## 1. Backend (ringkas — detail di `apps/api/AGENTS.md`)
 
-Satu jalur, konsisten:
+- Satu arah: **routes → service → repository → DB**. Tidak ada SQL di rute, tidak
+  ada aturan bisnis di repository.
+- Satu jalur error: service melempar `ApiException`, rute memetakannya lewat
+  `apiTry` → `ctx.error` (`application/json` polos); respons normal ber-charset.
+- **Uang tidak pernah `float`** — lewat `apps/api/src/money.nim`, kolom `NUMERIC`.
+- Semua env dibaca di `apps/api/src/config.nim`; kode lain menerima `Config`.
+- Skema beku per perilisan: perubahan hanya lewat file migrasi baru
+  `apps/api/db/migration/V<n>__<nama>.sql`. **Jangan menyunting migrasi lama.**
+- Verifikasi kontrak: `apps/api/tests/harness/diff.sh` (target `54 entri, 0 beda`).
 
-- Lempar **`ApiException(status, message)`** dari service.
-- **`ApiExceptionMapper`** (satu, global) mengubahnya menjadi JSON:
-  `{"error": "<message>"}` dengan status yang tepat.
-- Kasus umum:
-  - `400` input/relasi tidak valid (mis. klien tak ditemukan)
-  - `401` belum login (ditangani `AuthFilter`)
-  - `404` resource tidak ada
-  - `409` konflik (mis. FK masih dipakai, bootstrap ulang)
-- Jangan menulis `Response.status(...)` untuk error di resource — cukup lempar.
-
-**Pengecualian:** hasil autentikasi (kredensial salah, sesi tak ada) BUKAN exception
-— itu hasil yang wajar. `AuthService` mengembalikan `Optional` dan `AuthResource`
-memetakannya ke `401`. Ini satu-satunya modul yang boleh menentukan status login
-sendiri.
-
----
-
-## 3. Backend — keamanan
-
-- **Semua `/api/*` butuh login**, kecuali daftar publik di `AuthFilter`
-  (`api/auth/*`, `api/ping`).
-- Cookie sesi: `HttpOnly`, `SameSite=Strict`, `Secure` di produksi.
-- Password: bcrypt (`BcryptUtil`). Token sesi disimpan **ter-hash** (SHA-256).
-- Validasi input di boundary (`@Valid`), bukan manual berulang.
-
----
-
-## 4. Backend — database
-
-- **Skema beku per perilisan**: perubahan HANYA lewat file migrasi baru
-  `V<n>__<nama>.sql`. Jangan edit migrasi lama.
-- Nama tabel/kolom `snake_case`; Java memetakannya eksplisit.
-- Query lewat `Repository` (jOOQ `resultQuery`). Jangan tulis SQL di resource/service.
-- **Tanggal/waktu**: `LocalDate` untuk tanggal, `OffsetDateTime` untuk timestamptz.
-  Kirim `java.sql.Date`/`Timestamp` sebagai parameter bila driver meminta.
-
----
-
-## 5. Frontend — struktur
+## 2. Frontend — struktur
 
 ```
 apps/web/src/
 ├── lib/
 │   ├── api.ts          Pembungkus fetch (credentials, ApiError)
-│   ├── types.ts        Tipe API (mencerminkan record backend)
+│   ├── types.ts        Tipe API (mencerminkan bentuk JSON backend)
 │   ├── <modul>.ts      Fungsi data per modul (listClients, createClient, ...)
 │   └── auth.svelte.ts  Store auth (runes)
 ├── components/         Komponen UI generik (DataTable, FormField, ...)
@@ -125,9 +55,7 @@ apps/web/src/
 - `Sparkline` — grafik garis kecil (SVG).
 - `Toast` — notifikasi sesaat.
 
----
-
-## 6. Frontend — pola CRUD
+## 3. Frontend — pola CRUD
 
 Halaman CRUD mengikuti pola seragam:
 1. Muat data (`onMount`).
@@ -139,53 +67,48 @@ Halaman CRUD mengikuti pola seragam:
 Bila pola ini berulang di banyak modul, pertimbangkan composable bersama
 (mis. `createCrudStore`) — **tetapi hanya setelah polanya terbukti** (≥3 modul).
 
----
+## 4. Desain & teks
 
-## 7. Alur kerja (workflow)
+Arah desain ada di `DESIGN.md`; tanpa itu, output dilabeli "draft without
+direction". Kerja UI, tulisan, aksesibilitas, layout mobile, atau komentar kode:
+muat skill `antislop` (inti) dulu, lalu skill spesifik. Untuk kerja UI serius,
+pakai Delivery Gate — bukan untuk perubahan sepele.
 
-- **Kerjakan -> audit -> perbaiki -> commit kecil.** Satu perubahan satu commit.
-- **Verifikasi nyata.** Compile/format berjalan lokal dengan JDK 21 (mis. via
-  sdkman: `export JAVA_HOME=$HOME/.sdkman/candidates/java/21.0.11-zulu`); suite
-  `./gradlew test` tetap butuh PostgreSQL.
-- Backend: `./gradlew compileJava compileTestJava`; format `./gradlew spotlessApply`
-  (perbaiki) / `./gradlew spotlessCheck` (cek). `./gradlew test` butuh PostgreSQL;
-  CI menyediakan `fond_test`.
-- Frontend: `npm ci` (bukan `npm install`), lalu `npm run check` (svelte-check),
-  `npm test` (vitest), `npm run build`, `npm run format:check` (Prettier ratchet).
-- **Format (ratchet).** Java diformat **Spotless** (palantir-java-format), web
-  **Prettier** (+ plugin Svelte). Keduanya hanya memeriksa file yang berubah vs
-  `origin/main`. Jalankan `spotlessApply` / `npm run format` sebelum commit; CI
-  memakai `spotlessCheck` / `format:check`. Build image Docker melewati Spotless
-  (`-PskipSpotless`).
-- **Jangan push tanpa persetujuan user.**
-- Jalankan hanya test yang terdampak; jaga test tetap hijau.
+## 5. Alur kerja
 
----
+- **Kerjakan → audit → perbaiki → commit kecil.** Satu perubahan satu commit.
+- **Verifikasi nyata**, dengan perintah yang benar-benar dijalankan:
+  - Backend: `cd apps/api && nim c src/fond.nim`, lalu `nimble test` (butuh
+    PostgreSQL lokal; daftar DB per modul ada di `apps/api/AGENTS.md` §9).
+  - Kontrak: `cd apps/api/tests/harness && ./diff.sh <url>` (DB baru, scheduler
+    mati — lihat `apps/api/README.md`).
+  - Frontend: `npm ci`, `npm run check`, `npm test`, `npm run build`,
+    `npm run format:check` (Prettier ratchet).
+- **Jangan commit/push tanpa persetujuan.** Push ke `main` memicu deploy di VPS.
+- Jalankan hanya test yang terdampak; jaga suite tetap hijau.
 
-## 8. Yang dihindari
+## 6. Yang dihindari
 
-- Logika bisnis di resource/halaman langsung.
+- Logika bisnis di rute atau halaman langsung.
 - `double`/`float` untuk uang.
 - Query/DB di luar repository.
-- Error handling ad-hoc per resource.
+- Error handling ad-hoc per rute.
 - Duplikasi halaman CRUD (pakai komponen generik).
 - Menambah dependency tanpa alasan jelas.
 - Over-engineering (CQRS, DDD penuh, microservices) — skala ini tidak butuh.
 
----
+## 7. Peta modul
 
-## 9. Peta modul
-
-| Modul | Backend | Frontend |
+| Modul | Backend (`apps/api/src/`) | Frontend |
 |---|---|---|
-| Auth | `auth/` (AuthService, AuthFilter) | `/login`, `lib/auth.svelte.ts` |
-| Klien | `freelance/Client*` | `/work` (klien & project) |
-| Project | `freelance/Project*` | `/work` |
-| Invoice | `billing/Invoice*`, `billing/InvoicePdf` | `/invoice` |
-| Pembayaran | `billing/Payment*` | `/invoice` |
-| Ringkasan | `dashboard/Summary*` | `/` (Overview) |
-| Monitor | `monitor/` (scheduler, Notifier) | `/server` |
-| Server | `server/` (metrics, SSE) | `/server` |
+| Auth | `auth/`, `routes/auth.nim` | `/login`, `lib/auth.svelte.ts` |
+| Klien | `freelance/client*`, `routes/clients.nim` | `/work` |
+| Project | `freelance/project*`, `routes/projects.nim` | `/work` |
+| Invoice | `billing/invoice_*`, `pdf_writer.nim`, `invoice_pdf.nim`, `routes/invoices.nim` | `/invoice` |
+| Pembayaran | `billing/payment_*`, `routes/payments.nim` | `/invoice` |
+| Ringkasan | `summary/`, `routes/summary.nim` | `/` (Overview) |
+| Monitor | `monitor/` (repo, service, scheduler, notifier, httpx) | `/server` |
+| Server | `server/` (status, stream, probe), `routes/server.nim` | `/server` |
 | Blog/CMS | belum | `/cms` (placeholder) |
 
 > Route lama `/freelance`, `/project`, `/waktu` hanya **redirect** ke `/work`.

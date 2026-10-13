@@ -60,5 +60,5 @@ EXPOSE 8099
 USER 1001
 
 # Bentuk exec: PID 1 langsung proses Nim-nya, jadi SIGTERM sampai ke aplikasi.
-# (Dockerfile versi Java sempat kena SIGKILL tiap restart karena PID 1 `sh`.)
+# (Versi lama sempat kena SIGKILL tiap restart karena PID 1 adalah `sh`.)
 ENTRYPOINT ["/app/fond"]

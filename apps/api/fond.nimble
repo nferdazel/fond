@@ -1,6 +1,6 @@
 version       = "0.1.0"
 author        = "Sachiel"
-description   = "fond API — port Nim dari fond-api (Quarkus)"
+description   = "fond API (Nim) — pengganti fond-api (Quarkus, dihapus saat cutover)"
 license       = "MIT"
 srcDir        = "src"
 bin           = @["fond"]

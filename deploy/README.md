@@ -58,7 +58,8 @@ push main → GitHub webhook → deploy/deploy-vps.sh (di VPS)
    ```
    (Bukan schema baru di DB lain — mengikuti pola `bm`/`cbs`/`sds`/`skyward`.)
    Tabel dibuat otomatis oleh runner migrasi app saat start (menulis ke tabel
-   `flyway_schema_history`, sama seperti Flyway versi Java dulu).
+   `flyway_schema_history` — nama tabel warisan Flyway, sengaja dipertahankan
+   agar riwayat migrasi lama tetap terbaca).
    Lalu isi `DB_USER=fond_app` di `fond-api.env`.
 5. **Unit**: salin `fond-api.container` ke `~/.config/containers/systemd/`,
    `systemctl --user daemon-reload`.

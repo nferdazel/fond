@@ -16,16 +16,19 @@ Bila kelak ada kontributor lain: buat branch, PR ke `main`, CI harus hijau.
 
 ## Aturan kode
 
-- **API (Java)**: `./gradlew test` hijau (butuh PostgreSQL). Format:
-  `./gradlew spotlessCheck` (perbaiki: `spotlessApply`). Ikuti gaya Quarkus.
-  jOOQ untuk SQL.
+- **API (Nim)**: `nim c src/fond.nim` bersih, lalu `nimble test` hijau (butuh
+  PostgreSQL lokal; daftar DB per modul di `apps/api/AGENTS.md` §9). SQL hanya di
+  repository.
+- **Kontrak HTTP**: `cd apps/api/tests/harness && ./diff.sh <url>` hijau
+  (`54 entri, 0 beda`) — wajib saat menyentuh rute/inti HTTP.
 - **Web (Svelte/TS)**: `npm ci`, lalu `npm run check`, `npm test`,
   `npm run build`, dan `npm run format:check` hijau. TypeScript strict.
 - **Jangan commit** secret, `.env` asli, atau artefak build.
-- **Skema DB**: perubahan lewat file Flyway baru (`V<n>__...sql`), bukan edit migrasi lama.
+- **Skema DB**: perubahan lewat file migrasi baru
+  (`apps/api/db/migration/V<n>__...sql`), bukan edit migrasi lama.
 
 ## Commit
 
 Pesan dalam bahasa Indonesia atau Inggris, konsisten. Contoh:
 `feat(billing): tambah generator nomor invoice`
-`fix(api): perbaiki mapping jOOQ invoice`
+`fix(api): perbaiki urutan margin PDF invoice`

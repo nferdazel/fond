@@ -45,8 +45,7 @@ Architecture details (deploy paths, isolation, security) are in
 
 - **API:** Nim 2.2 — server HTTP async dari stdlib, PostgreSQL lewat libpq,
   SSE untuk endpoint real-time. Berlapis routes → service → repository, tanpa
-  ORM. (Versi Java 21 + Quarkus masih ada di `apps/api-java/` sebagai jalur
-  rollback; dihapus setelah app Nim terbukti di produksi.)
+  ORM.
 - **Web:** Svelte 5 (runes) + TypeScript, SvelteKit with `adapter-static`
   (no SSR, no Node runtime). Lightweight self-built i18n (English default,
   Indonesian available). Archivo typeface, self-hosted.
@@ -61,7 +60,6 @@ Three.js scene for the operations map, sized for a small VPS.
 
 ```
 apps/api/       API (Nim) + migrasi SQL (db/migration)
-apps/api-java/  Backend versi Java (legacy; dihapus setelah cutover terbukti)
 apps/web/       Svelte static frontend
 deploy/     Deploy contract (quadlet unit, webhook, script, env example)
 DESIGN.md   Design direction

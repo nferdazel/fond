@@ -1,8 +1,7 @@
 ## Konfigurasi aplikasi dari environment.
 ##
 ## Kontraknya beku di NIM_PLAN.local.md §8. Default sengaja sama dengan versi
-## Java (kini di `apps/api-java/`, `src/main/resources/application.properties`):
-## port 8099 dan
+## Java (yang dulu): port 8099 dan
 ## DB_* menunjuk 127.0.0.1:5432/fond/fond_app.
 
 import std/[os, strutils]
