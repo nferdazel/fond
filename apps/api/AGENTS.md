@@ -150,27 +150,38 @@ ditentukan sendiri.
 
 ## 9. Test dan verifikasi
 
-Setiap modul punya berkas sendiri di `tests/`, dengan **DB sendiri**, yang
-skemanya direset lalu dibangun dari 11 migrasi asli app ini (`db/migration/`).
+Setiap modul punya berkas sendiri di `tests/`, dengan **DB sendiri**, yang skemanya
+direset lalu dibangun dari migrasi di `db/migration/`. Jumlah migrasi yang
+diharapkan dihitung dari isi direktori itu (bukan angka tetap), jadi menambah
+migrasi baru tidak memerahkan berkas test.
+
+Helper bersama ada di `tests/helpers.nim` (`testCfg(dbName)`, `findMigrationsDir`,
+`resetSchema`, `expectApi`, `ctOf`, `oneRequest`). Helper yang khusus berkas tetap
+tinggal di berkasnya masing-masing.
 
 | Berkas | DB | Port uji |
 |---|---|---|
 | `t02_router` | (tanpa DB) | 18768 |
+| `t03_config`, `t03_health` | (tanpa DB) | — |
 | `t04_db` | `fond_dev` | — |
 | `t05_migrate` | `fond_mig` | — |
 | `t09_auth` | `fond_auth` | — |
-| `t12_clients`, `t13_projects` | `fond_work` | — |
-| `t16_invoices`, `t17_payments`, `t18_pdf` | `fond_billing` | — |
+| `t12_clients` | `fond_clients` | — |
+| `t13_projects` | `fond_projects` | — |
+| `t16_invoices` | `fond_invoices` | — |
+| `t17_payments` | `fond_payments` | — |
+| `t18_pdf` | `fond_pdf` | — |
 | `t19_summary` | `fond_summary` | — |
-| `t20_server` | `fond_server` | 8095 (stub) |
-| `t21_stream` | `fond_server` | 18769 |
-| `t22_monitors` | `fond_monitor` | 18771 |
-| `t23_heartbeat` | `fond_monitor` | 18772 |
-| `t24_scheduler` | `fond_monitor` | 18770 (stub) |
-| `t25_http_kontrak` | `fond_server` | 18773 |
+| `t20_server` | `fond_server20` | 8095 (stub), 18780 (IPv6) |
+| `t21_stream` | `fond_server21` | 18769 |
+| `t22_monitors` | `fond_monitor22` | 18771 |
+| `t23_heartbeat` | `fond_monitor23` | 18772 |
+| `t24_scheduler` | `fond_monitor24` | 18770 (stub), 18781, 18799 (port mati) |
+| `t25_http_kontrak` | `fond_server25` | 18773 |
 
-Cara jalan (cwd `apps/api`): `nimble test` (semua) atau
-`nim c -r --hints:off tests/tXX_nama.nim`. Butuh Postgres lokal — cara menyiapkan
+Cara jalan (cwd `apps/api`): `nim c -r --hints:off tests/tXX_nama.nim` per berkas.
+`nimble test` **tidak** menjalankan semua berkas (berhenti di `t12`), jadi jangan
+pakai itu untuk verifikasi menyeluruh. Butuh Postgres lokal — cara menyiapkan
 dan daftar DB/port-nya ada di `README.md` + rencana lokal `NIM_PLAN.local.md` §9
 di akar worktree (tidak di-commit).
 
