@@ -199,11 +199,15 @@ suite "project service":
     resetSchema()
     let cid = newClient()
     let id = createProject(db, projInput(cid, "P")).id
+    var pesan = ""
     try:
       discard updateProject(db, id, projInput(cid, "P2"))
       check false
-    except DbError:
-      check true
+    except DbError as e:
+      pesan = e.msg
+    # Assertion yang bermakna (bukan `check true`): kegagalannya memang dari kolom
+    # NOT NULL yang dimaksud, bukan DbError lain.
+    check pesan.contains("not-null") or pesan.contains("null value")
 
   test "A-51: kegagalan NOT NULL BUKAN ApiError (jalur 500, bukan 4xx)":
     # Test di atas mengunci tipe exception internal (`DbError`). Yang menentukan
