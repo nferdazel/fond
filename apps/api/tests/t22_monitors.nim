@@ -484,3 +484,96 @@ suite "irisan HTTP monitor":
     check onCode == 204
     check aktif
     check wrongBoolCode == 400
+
+  test "A-57: nama spasi >120 memunculkan DUA pesan, bukan satu":
+    resetSchema()
+    discard bootstrapOwner(db, "harness", "Harness Owner",
+      "harness@example.test", "harness-secret")
+    let session = login(db, "harness", "harness-secret").get.token
+    ensureServer()
+
+    let base = "http://127.0.0.1:" & $TestPort
+    let jsonHdr = newHttpHeaders({"Content-Type": "application/json",
+      "Cookie": cookieName & "=" & session})
+
+    var
+      bothCode = 0
+      bothBody = ""
+      blankCode = 0
+      blankBody = ""
+      longCode = 0
+      longBody = ""
+
+    proc skenario() {.async.} =
+      # 1) 121 spasi: @NotBlank DAN @Size gagal, Java menggabung keduanya "; ".
+      let a = await oneRequest(HttpPost, base & "/api/monitors",
+        "{\"name\":\"" & repeat(" ", 121) &
+        "\",\"url\":\"https://example.test/a57a\"}", jsonHdr)
+      bothCode = ord(a.code)
+      bothBody = a.body
+      # 2) 120 spasi: hanya @NotBlank (panjang <= 120 → @Size lolos).
+      let b = await oneRequest(HttpPost, base & "/api/monitors",
+        "{\"name\":\"" & repeat(" ", 120) &
+        "\",\"url\":\"https://example.test/a57b\"}", jsonHdr)
+      blankCode = ord(b.code)
+      blankBody = b.body
+      # 3) 121 karakter berisi: hanya @Size.
+      let c = await oneRequest(HttpPost, base & "/api/monitors",
+        "{\"name\":\"" & repeat("x", 121) &
+        "\",\"url\":\"https://example.test/a57c\"}", jsonHdr)
+      longCode = ord(c.code)
+      longBody = c.body
+
+    waitFor skenario()
+
+    check bothCode == 400
+    check bothBody ==
+      """{"error":"name: must not be blank; name: size must be between 0 and 120"}"""
+    check blankCode == 400
+    check blankBody == """{"error":"name: must not be blank"}"""
+    check longCode == 400
+    check longBody == """{"error":"name: size must be between 0 and 120"}"""
+
+  test "A-58: skalar non-string di-coerce ke String (int/bool), kind juga":
+    resetSchema()
+    discard bootstrapOwner(db, "harness", "Harness Owner",
+      "harness@example.test", "harness-secret")
+    let session = login(db, "harness", "harness-secret").get.token
+    ensureServer()
+
+    let base = "http://127.0.0.1:" & $TestPort
+    let jsonHdr = newHttpHeaders({"Content-Type": "application/json",
+      "Cookie": cookieName & "=" & session})
+
+    var
+      numCode = 0
+      numName = ""
+      boolCode = 0
+      boolBody = ""
+      nullCode = 0
+
+    proc skenario() {.async.} =
+      # `{"name":123}` → name "123" (dulu "must not be blank").
+      let a = await oneRequest(HttpPost, base & "/api/monitors",
+        """{"name":123,"url":"https://example.test/a58"}""", jsonHdr)
+      numCode = ord(a.code)
+      if a.code == Http201:
+        numName = parseJson(a.body)["name"].getStr
+      # `{"kind":true}` → "true" → service menolak "kind harus http|push".
+      let b = await oneRequest(HttpPost, base & "/api/monitors",
+        """{"name":"A58 Kind","url":"https://example.test/a58b","kind":true}""",
+        jsonHdr)
+      boolCode = ord(b.code)
+      boolBody = b.body
+      # `null` tetap absen → "must not be blank".
+      let c = await oneRequest(HttpPost, base & "/api/monitors",
+        """{"name":null,"url":"https://example.test/a58c"}""", jsonHdr)
+      nullCode = ord(c.code)
+
+    waitFor skenario()
+
+    check numCode == 201
+    check numName == "123"
+    check boolCode == 400
+    check boolBody == """{"error":"kind harus http|push"}"""
+    check nullCode == 400
