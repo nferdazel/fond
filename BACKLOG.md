@@ -11,10 +11,6 @@ Hanya **item terbuka**. Pekerjaan selesai tidak dicatat di sini (lihat riwayat g
 
 - [ ] **A12 — Composable `createCrudStore`.** Pertimbangkan hanya bila pola CRUD
   terbukti berulang ≥3 modul (lihat `AGENTS.md` §3).
-- [ ] **Purge `user_session` kedaluwarsa.** Versi Java dulu melakukannya tiap hari
-  03:15; versi Nim belum. Baris kedaluwarsa tidak dipakai saat lookup, jadi ini
-  soal kebersihan tabel, bukan bug. Kandidat: satu loop harian di
-  `apps/api/src/monitor/scheduler.nim` (atau modul auth) + satu query hapus.
 
 ## Monitoring — catatan
 
@@ -22,7 +18,9 @@ Hanya **item terbuka**. Pekerjaan selesai tidak dicatat di sini (lihat riwayat g
   hari 03:30 (waktu lokal, dihitung dari jam proses), jendela **14 hari**, ter-index
   (`idx_check_result_monitor_time (monitor_id, checked_at DESC)`). Log selalu
   ditulis (termasuk saat 0 baris) supaya "log kosong" tidak ambigu.
-- **Retensi `user_session`** belum diport — lihat item di bagian Teknis.
+- **Retensi `user_session`**: loop harian 03:15 di `monitor/scheduler.nim`
+  (`purgeSesi`) hapus baris `expires_at < now()`. Log selalu ditulis (termasuk
+  saat 0 baris) supaya "log kosong" tidak ambigu.
 - **`incident` tanpa retensi** (hanya tumbuh saat ada insiden).
 - Scheduler cek mandiri (fond), notifikasi Telegram aktif, watchdog internal
   (`selfCheck` untuk scheduler macet) dan watchdog luar (`FOND_WATCHDOG_URL`,
