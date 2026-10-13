@@ -79,7 +79,9 @@ proc projectInput(o: RawObject): tuple[inp: ProjectInput, problems: seq[string]]
   let name = o.strValue("name").get("")
   if name.strip.len == 0:
     ps.add "name: must not be blank"
-  elif javaLen(name) > 200:
+  # `@NotBlank` dan `@Size` bisa sama-sama gagal (nama spasi > 200);
+  # Java menggabung kedua pesan dengan "; " (A-57).
+  if javaLen(name) > 200:
     ps.add "name: size must be between 0 and 200"
   let status = o.strValue("status")
   let price = moneyText(o, "price", ps)

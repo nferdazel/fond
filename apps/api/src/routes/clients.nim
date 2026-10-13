@@ -54,7 +54,9 @@ proc problems(inp: ClientInput): seq[string] =
   var ps: seq[string] = @[]
   if inp.name.strip.len == 0:
     ps.add "name: must not be blank"
-  elif javaLen(inp.name) > 200:
+  # `@NotBlank` dan `@Size` bisa sama-sama gagal (nama spasi > 200);
+  # Java menggabung kedua pesan dengan "; " (A-57).
+  if javaLen(inp.name) > 200:
     ps.add "name: size must be between 0 and 200"
   if inp.email.isSome and inp.email.get.len > 0 and not validEmail(inp.email.get):
     ps.add "email: must be a well-formed email address"
