@@ -84,13 +84,29 @@ proc probeTcp*(target: string): Future[HasilProbe] {.async.} =
     result.error = some("port tidak valid")
     result.latencyMs = some(int((epochTime() - mulai) * 1000))
     return
+  if port < 1 or port > 65535:
+    # `Port(x)` memotong modulo 65536 (99999 -> 34463); tolak, jangan periksa
+    # port yang salah (AUDIT_API.local.md A-23).
+    result.error = some("port tidak sah: " & $port)
+    result.latencyMs = some(int((epochTime() - mulai) * 1000))
+    return
   var sock: AsyncSocket = nil
   try:
-    sock = newAsyncSocket(buffered = false)
-    let fut = sock.connect(host, Port(port))
+    # `dial` mencoba SEMUA hasil resolusi (AF_UNSPEC) sehingga host IPv6-only
+    # tidak selalu DOWN; `newAsyncSocket()` bawaan hanya AF_INET
+    # (AUDIT_API.local.md A-25).
+    let fut = asyncnet.dial(host, Port(port), buffered = false)
     if not (await withTimeout(fut, connectTimeoutMs)):
+      # `dial` tidak bisa dibatalkan, dan soketnya baru ada saat future selesai:
+      # tutup lewat callback supaya fd tidak bocor. Probe tcp berjalan tiap putaran
+      # (bandingkan jalur gagal yang ditutup di `finally`, A-02).
+      fut.addCallback(proc (f: Future[AsyncSocket]) =
+        if not f.failed:
+          let selesai = f.read()
+          if not selesai.isClosed:
+            selesai.close())
       raise newException(TimeoutError, "connect melewati " & $connectTimeoutMs & " ms")
-    fut.read()
+    sock = fut.read()
     result.up = true
   except CatchableError as e:
     result.error = some(e.msg)

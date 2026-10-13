@@ -14,7 +14,8 @@
 ## literal, karena router kita mencocokkan path per segmen (param = satu segmen
 ## penuh) — jadi token uji bernilai "TEST".
 
-import std/[asyncdispatch, asyncnet, json, options, os, strutils, times, unittest]
+import std/[asyncdispatch, asyncnet, json, nativesockets, options, os, strutils,
+  times, unittest]
 
 import ../src/config
 import ../src/db as dbmod
@@ -85,6 +86,45 @@ proc daftarkanStub() =
       kode = HttpCode(kodeStub)
     await ctx.req.respond(kode, "{}",
       newHttpHeaders({"Content-Type": "application/json"})))
+
+# ── responder mentah (AF_INET/AF_INET6) untuk uji A-23/A-24/A-25 ─────────────
+
+var hostTercatat = ""
+var tersambung = 0
+
+proc layaniStub(srv: AsyncSocket) {.async.} =
+  ## Balas HTTP 200 minimal sambil mencatat kepala Host dan mencacah koneksi.
+  ## `accept` yang gagal ditelan supaya soket yang ditutup tidak mematikan proses.
+  while true:
+    var c: AsyncSocket
+    try:
+      c = await srv.accept()
+    except CatchableError:
+      return
+    {.cast(gcsafe).}:
+      inc tersambung
+    var buf = ""
+    while not buf.contains("\r\n\r\n"):
+      let potongan = await c.recv(1024)
+      if potongan.len == 0:
+        break
+      buf.add potongan
+    for baris in buf.split("\r\n"):
+      if baris.toLowerAscii.startsWith("host:"):
+        {.cast(gcsafe).}:
+          hostTercatat = baris["host:".len .. ^1].strip()
+    await c.send(
+      "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+    if not c.isClosed:
+      c.close()
+
+proc bukaStub(host: string, port: int): AsyncSocket =
+  result = newAsyncSocket(if host.contains(':'): AF_INET6 else: AF_INET,
+    buffered = false)
+  result.setSockOpt(OptReuseAddr, true)
+  result.bindAddr(Port(port), host)
+  result.listen()
+  asyncCheck layaniStub(result)
 
 proc monitorContoh(nama, url: string, kind = "http"): int64 =
   let id = db.create(nama, url, kind, 60)
@@ -333,3 +373,38 @@ suite "klien HTTP (httpx) — ketahanan baca badan":
     check besar.code == 200
     check besar.body.len > 0
     check besar.body.len <= maxBadanRespons + 8192
+
+suite "probe: port, Host, IPv6 (A-23/A-24/A-25)":
+  test "port di luar 1..65535 ditolak, tidak dipotong (regresi A-23)":
+    # Listener di port acak Q; port palsu = 65536 + Q. Bila `Port()` memotong
+    # modulo 65536 (bug lama), probe akan menghubungi Q dan `tersambung` > 0.
+    tersambung = 0
+    let srv = bukaStub("127.0.0.1", 0)
+    let (_, p) = srv.getLocalAddr()
+    let palsu = 65536 + int(p)
+
+    let tcp = waitFor probeTcp("127.0.0.1:" & $palsu)
+    check not tcp.up
+    check tcp.error.get.contains("tidak sah")
+
+    let http = waitFor probeHttp("http://127.0.0.1:" & $palsu & "/ok")
+    check not http.up
+    check http.error.get.contains("tidak sah")
+
+    waitFor sleepAsync(100)
+    check tersambung == 0        # tidak pernah menghubungi port hasil potongan
+
+  test "Host memuat port non-standar (regresi A-24)":
+    let srv = bukaStub("127.0.0.1", 0)
+    let (_, p) = srv.getLocalAddr()
+    let h = waitFor mintaAsync("GET", "http://127.0.0.1:" & $int(p) & "/catat")
+    check h.code == 200
+    check hostTercatat == "127.0.0.1:" & $int(p)
+
+  test "mintaAsync menjangkau loopback IPv6 ::1 (regresi A-25)":
+    let srv = bukaStub("::1", 0)
+    let (_, p) = srv.getLocalAddr()
+    let h = waitFor mintaAsync("GET", "http://[::1]:" & $int(p) & "/ok",
+      connectMs = 2000, requestMs = 2000)
+    check h.code == 200
+

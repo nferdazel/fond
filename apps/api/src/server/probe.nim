@@ -12,7 +12,8 @@
 ##   sesuai waktu yang terpakai.
 ## - Layanan dicek berurutan (seperti Java), bukan paralel.
 
-import std/[asyncdispatch, asyncnet, net, strutils, times, uri]
+import std/[asyncdispatch, asyncnet, monotimes, nativesockets, net, strutils,
+  times, uri]
 
 import ../tls
 
@@ -37,6 +38,53 @@ proc batasWaktu[T](fut: Future[T], ms: int, tahap: string): Future[T] {.async.} 
     fut.read()
   else:
     result = fut.read()
+
+proc nilaiHost(host, scheme: string, port: int): string =
+  ## Nilai kepala `Host`. Port non-standar WAJIB disertakan: vhost berbasis nama
+  ## dapat menjawab 404 bila portnya hilang, sehingga `https://host:8443` yang
+  ## hidup terlihat DOWN. Literal IPv6 diberi tanda kurung sesuai RFC 3986
+  ## (AUDIT_API.local.md A-24).
+  result = if host.contains(':'): "[" & host & "]" else: host
+  let portStandar = (scheme == "https" and port == 443) or
+    (scheme != "https" and port == 80)
+  if not portStandar:
+    result.add ":" & $port
+
+proc sambungSemua(host: string, port: Port, ms: int): Future[AsyncSocket] {.async.} =
+  ## Resolusi `AF_UNSPEC` lalu coba tiap alamat sampai satu tersambung — IPv4
+  ## maupun IPv6. `newAsyncSocket()`/`getAddrInfo(..., AF_INET)` bawaan membuang
+  ## AAAA, jadi host IPv6-only selalu DOWN (AUDIT_API.local.md A-25). Deadline
+  ## `ms` berlaku untuk TOTAL percobaan, bukan per alamat.
+  ##
+  ## Risiko diketahui (AUDIT_API.local.md A-26): `getAddrInfo` di bawah berjalan
+  ## sinkron, SEBELUM `batasWaktu`/`withTimeout` berlaku; resolver DNS yang
+  ## menggantung akan membekukan event loop. Tidak bisa dibatasi tanpa dependency
+  ## tambahan.
+  let alamat = getAddrInfo(host, port, AF_UNSPEC)
+  defer: freeAddrInfo(alamat)
+  let batas = getMonoTime() + initDuration(milliseconds = ms)
+  var terakhir: ref CatchableError = nil
+  var ai = alamat
+  while ai != nil:
+    let sisa = int((batas - getMonoTime()).inMilliseconds)
+    if sisa <= 0:
+      break
+    # getAddrInfo (hints AF_UNSPEC) hanya menghasilkan AF_INET/AF_INET6, dan
+    # `cint(AF_INET6)` sama dengan konstanta native di platform yang didukung.
+    let dom = if ai.ai_family == cint(AF_INET6): AF_INET6 else: AF_INET
+    var sock = newAsyncSocket(dom, buffered = false)
+    try:
+      await batasWaktu(sock.connect(getAddrString(ai.ai_addr), port), sisa,
+        "connect")
+      return sock
+    except CatchableError as e:
+      terakhir = e
+      if not sock.isClosed:
+        sock.close()
+    ai = ai.ai_next
+  if terakhir != nil:
+    raise terakhir
+  raise newException(IOError, "connect melebihi " & $ms & " ms")
 
 proc parseStatusLine(line: string): int =
   ## "HTTP/1.1 200 OK" -> 200; bentuk tak dikenal -> 0.
@@ -72,12 +120,17 @@ proc probe*(name, url: string): Future[ServiceHealth] {.async.} =
   try:
     if host.len == 0:
       raise newException(ValueError, "url tanpa host")
-    sock = newAsyncSocket()
-    await batasWaktu(sock.connect(host, Port(port)), connectTimeoutMs, "connect")
+    if port < 1 or port > 65535:
+      # `Port(x)` Nim memotong modulo 65536 (99999 -> 34463), jadi tanpa
+      # pemeriksaan ini probe menghubungi port yang salah
+      # (AUDIT_API.local.md A-23).
+      raise newException(ValueError, "port tidak sah: " & $port)
+    sock = await sambungSemua(host, Port(port), connectTimeoutMs)
     if scheme == "https":
       let ctx = tlsContext()
       ctx.wrapConnectedSocket(sock, handshakeAsClient, hostname = host)
-    await batasWaktu(sock.send("GET " & path & " HTTP/1.1\r\nHost: " & host &
+    await batasWaktu(sock.send("GET " & path & " HTTP/1.1\r\nHost: " &
+      nilaiHost(host, scheme, port) &
       "\r\nUser-Agent: fond-api\r\nAccept: */*\r\nConnection: close\r\n\r\n"),
       requestTimeoutMs, "send")
     let line = await batasWaktu(sock.recvLine(), requestTimeoutMs, "recv")

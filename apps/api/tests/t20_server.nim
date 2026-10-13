@@ -3,7 +3,8 @@
 ## Mandiri: tidak butuh database (modul server tidak menyentuh DB) dan tidak
 ## butuh jaringan luar — semua probe diarahkan ke server stub lokal di 127.0.0.1.
 
-import std/[asyncdispatch, json, os, strutils, tables, unittest]
+import std/[asyncdispatch, asyncnet, json, nativesockets, os, strutils, tables,
+  unittest]
 
 import ../src/config
 import ../src/http
@@ -13,6 +14,10 @@ import ../src/server/status
 import ../src/tls
 
 const stubPort = 8095
+const ipv6Port = 8097
+
+var hostTerakhir = ""
+  ## Kepala `Host` yang diterima stub terakhir (uji A-24).
 
 proc jumlahFd(): int =
   ## Cacah fd proses ini (macOS `/dev/fd`, Linux `/proc/self/fd`). Dipakai
@@ -34,12 +39,63 @@ proc daftarkanStub() =
   ## membuktikan jalur respons 2xx/3xx/4xx/5xx benar.
   get("/ok", proc (ctx: Ctx) {.async, gcsafe.} =
     await ctx.req.respond(Http200, "stub", teksHeader()))
+  get("/catat-host", proc (ctx: Ctx) {.async, gcsafe.} =
+    # Balas 200 sambil mencatat kepala Host yang diterima (uji A-24).
+    # `HttpHeaderValues` punya converter ke `string` (nilai pertama).
+    {.cast(gcsafe).}:
+      hostTerakhir = ctx.req.headers["host"]
+    await ctx.req.respond(Http200, "stub", teksHeader()))
   get("/pindah", proc (ctx: Ctx) {.async, gcsafe.} =
     await ctx.req.respond(Http302, "", newHttpHeaders({"Location": "/ok"})))
   get("/tidak-ada", proc (ctx: Ctx) {.async, gcsafe.} =
     await ctx.req.respond(Http404, "stub", teksHeader()))
   get("/boom", proc (ctx: Ctx) {.async, gcsafe.} =
     await ctx.req.respond(Http500, "stub", teksHeader()))
+
+# ── responder mentah (bukan server kita) ─────────────────────────────────────
+
+var diterima = 0
+
+proc hitungKoneksi(srv: AsyncSocket) {.async.} =
+  ## Terima lalu tutup; hanya mencacah koneksi (uji A-23: port tak sah harus
+  ## TIDAK pernah menghubungi soket). `accept` yang gagal (mis. soket ditutup
+  ## setelah test) ditelan supaya tidak mematikan proses.
+  while true:
+    var c: AsyncSocket
+    try:
+      c = await srv.accept()
+    except CatchableError:
+      return
+    {.cast(gcsafe).}:
+      inc diterima
+    if not c.isClosed:
+      c.close()
+
+proc layaniIpv6(srv: AsyncSocket) {.async.} =
+  ## Balas satu respons HTTP 200 minimal di loopback IPv6 (uji A-25).
+  while true:
+    var c: AsyncSocket
+    try:
+      c = await srv.accept()
+    except CatchableError:
+      return
+    var buf = ""
+    while not buf.contains("\r\n\r\n"):
+      let potongan = await c.recv(1024)
+      if potongan.len == 0:
+        break
+      buf.add potongan
+    await c.send(
+      "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+    if not c.isClosed:
+      c.close()
+
+proc bukaListener(host: string, port: int): AsyncSocket =
+  result = newAsyncSocket(if host.contains(':'): AF_INET6 else: AF_INET,
+    buffered = false)
+  result.setSockOpt(OptReuseAddr, true)
+  result.bindAddr(Port(port), host)
+  result.listen()
 
 proc procFixture(): string =
   ## Direktori /proc tiruan agar hasilnya deterministik.
@@ -147,6 +203,37 @@ suite "probe layanan":
     let sesudah = jumlahFd()
     # 30 probe gagal; kebocoran fd (30 berkas) pasti jauh melebihi toleransi ini.
     check sesudah <= sebelum + 2
+
+  test "Host memuat port non-standar (regresi A-24)":
+    daftarkanStub()
+    # Port stub bukan port standar skema http, jadi Host WAJIB memuat `:port` —
+    # tanpa itu vhost bisa menjawab 404 dan layanan yang hidup terlihat DOWN.
+    let h = waitFor probe("catat", "http://127.0.0.1:" & $stubPort & "/catat-host")
+    check h.up
+    check hostTerakhir == "127.0.0.1:" & $stubPort
+
+  test "port di luar 1..65535 ditolak, tidak dipotong (regresi A-23)":
+    # Listener di port acak Q; port palsu = 65536 + Q. Bila `Port()` memotong
+    # modulo 65536 (bug lama), probe akan menghubungi Q dan `diterima` > 0.
+    let srv = bukaListener("127.0.0.1", 0)
+    let (_, p) = srv.getLocalAddr()
+    let palsu = 65536 + int(p)
+    asyncCheck hitungKoneksi(srv)
+
+    let hasil = waitFor probe("palsu", "http://127.0.0.1:" & $palsu & "/ok")
+    waitFor sleepAsync(100)
+    check not hasil.up
+    check hasil.status == 0
+    check diterima == 0             # tidak pernah menghubungi port hasil potongan
+    srv.close()
+
+  test "probe menjangkau loopback IPv6 ::1 (regresi A-25)":
+    let srv = bukaListener("::1", ipv6Port)
+    asyncCheck layaniIpv6(srv)
+    let h = waitFor probe("ipv6", "http://[::1]:" & $ipv6Port & "/ok")
+    check h.up
+    check h.status == 200
+    srv.close()
 
 suite "context TLS":
   test "satu SslContext dipakai ulang lintas permintaan (regresi A-01)":
