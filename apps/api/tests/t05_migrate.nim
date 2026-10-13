@@ -118,6 +118,45 @@ suite "migrate.nim (N05)":
     expect dbmod.DbError:
       discard runMigrations(db, "/tidak/ada/direktori/migrasi")
 
+  test "berkas migrasi tercatat yang berubah → gagal keras (drift checksum)":
+    # Tanpa cek ini, "jangan menyunting migrasi lama" hanya imbauan: skema bisa
+    # bergeser antar-environment tanpa ada yang tahu.
+    let tmp = getTempDir() / "fond_mig_drift"
+    if dirExists(tmp): removeDir(tmp)
+    createDir(tmp)
+    for kind, path in walkDir(migrationsDir):
+      if kind == pcFile and path.endsWith(".sql"):
+        copyFile(path, tmp / extractFilename(path))
+    let target = tmp / "V11__push_heartbeat_unique.sql"
+    writeFile(target, readFile(target) & "\n-- suntingan tak sah\n")
+
+    var pesan = ""
+    try:
+      discard runMigrations(db, tmp)
+    except dbmod.DbError as e:
+      pesan = e.msg
+    check pesan.contains("checksum")
+    check pesan.contains("V11")
+    removeDir(tmp)
+
+  test "berkas migrasi tercatat yang hilang → gagal keras":
+    let tmp = getTempDir() / "fond_mig_kurang"
+    if dirExists(tmp): removeDir(tmp)
+    createDir(tmp)
+    for kind, path in walkDir(migrationsDir):
+      if kind == pcFile and path.endsWith(".sql") and
+          extractFilename(path) != "V11__push_heartbeat_unique.sql":
+        copyFile(path, tmp / extractFilename(path))
+
+    var pesan = ""
+    try:
+      discard runMigrations(db, tmp)
+    except dbmod.DbError as e:
+      pesan = e.msg
+    check pesan.contains("V11")
+    check pesan.contains("tidak ada")
+    removeDir(tmp)
+
   test "direktori migrasi kosong → gagal keras":
     let kosong = getTempDir() / "fond_mig_kosong"
     if dirExists(kosong):

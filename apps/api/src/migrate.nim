@@ -18,7 +18,7 @@
 ## Migrasi dijalankan apa adanya lewat `execRaw` (bukan jalur berparameter
 ## `?`→`$n`) di dalam satu transaksi, mengikuti catatan N04.
 
-import std/[algorithm, monotimes, options, os, sets, strutils, times]
+import std/[algorithm, monotimes, options, os, sets, strutils, tables, times]
 
 import db
 
@@ -149,10 +149,14 @@ proc runMigrations*(db: Db, dir: string): MigrateResult =
   discard db.execRaw(historyIndexDdl)
 
   var appliedSet = initHashSet[string]()
+  var appliedChecksum = initTable[string, int32]()
   for row in db.queryRows(
-    "SELECT version FROM " & historyTable & " WHERE success = true"):
+    "SELECT version, checksum FROM " & historyTable & " WHERE success = true"):
     if not row.isNull("version"):
-      appliedSet.incl row.str("version")
+      let v = row.str("version")
+      appliedSet.incl v
+      if not row.isNull("checksum"):
+        appliedChecksum[v] = int32(row.intv("checksum"))
 
   var rank = 0
   let maxRow = db.queryOne(
@@ -160,8 +164,30 @@ proc runMigrations*(db: Db, dir: string): MigrateResult =
   if maxRow.isSome:
     rank = maxRow.get.intv("r")
 
+  var berkasAda = initHashSet[string]()
+  for m in migrations:
+    berkasAda.incl m.version
+
+  # Versi tercatat yang berkasnya tidak ada = direktori migrasi tidak utuh: sama
+  # bahayanya dengan checksum berubah (runner tak bisa menjamin bentuk skema).
+  # Diperiksa SEBELUM menjalankan apa pun supaya tidak berhenti setengah jalan.
+  for v in appliedSet:
+    if not berkasAda.contains(v):
+      raise newException(DbError,
+        "migrasi V" & v & " tercatat di " & historyTable &
+        " tetapi berkasnya tidak ada di " & dir)
+
   for m in migrations:
     if appliedSet.contains(m.version):
+      # Drift: berkas migrasi yang sudah tercatat tidak boleh berubah isinya
+      # (AGENTS §5). Flyway menolaknya saat validate; tanpa cek ini aturannya
+      # cuma imbauan dan skema bisa bergeser antar-environment tanpa tanda.
+      let digest = fileChecksum(m.path)
+      if appliedChecksum.hasKey(m.version) and appliedChecksum[m.version] != digest:
+        raise newException(DbError,
+          "checksum migrasi V" & m.version & " berubah (riwayat " &
+          $appliedChecksum[m.version] & ", berkas " & $digest & "): migrasi yang " &
+          "sudah dijalankan tidak boleh disunting — buat berkas migrasi baru")
       result.skipped.add m.version
       continue
     let checksum = fileChecksum(m.path)
