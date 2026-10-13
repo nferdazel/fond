@@ -24,8 +24,9 @@ proc jbool(b: bool): string =
 proc jboolOrNull(b: Option[bool]): string =
   if b.isSome: jbool(b.get) else: "null"
 
-proc joinObjects(parts: seq[string]): string =
-  "[" & parts.join(",") & "]"
+proc renderRows(rows: seq[string]): string =
+  ## Bungkus deretan JSON yang sudah dirender menjadi satu array JSON.
+  "[" & rows.join(",") & "]"
 
 proc renderMonitor*(m: Monitor): string =
   ## `push` = turunan `kind` (parity getter `Monitor.isPush()` yang ikut
@@ -45,7 +46,7 @@ proc renderMonitors*(ms: openArray[Monitor]): string =
   var parts = newSeq[string](ms.len)
   for i, m in ms:
     parts[i] = renderMonitor(m)
-  joinObjects(parts)
+  renderRows(parts)
 
 proc renderStatus*(s: MonitorStatus): string =
   "{" &
@@ -66,7 +67,7 @@ proc renderStatuses*(ss: openArray[MonitorStatus]): string =
   var parts = newSeq[string](ss.len)
   for i, s in ss:
     parts[i] = renderStatus(s)
-  joinObjects(parts)
+  renderRows(parts)
 
 proc renderIncident*(i: Incident): string =
   "{" &
@@ -82,4 +83,4 @@ proc renderIncidents*(xs: openArray[Incident]): string =
   var parts = newSeq[string](xs.len)
   for i, inc in xs:
     parts[i] = renderIncident(inc)
-  joinObjects(parts)
+  renderRows(parts)
