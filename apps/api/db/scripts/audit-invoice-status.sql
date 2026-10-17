@@ -1,6 +1,6 @@
 -- Audit F38: invoice yang status tersimpannya tak konsisten dengan pembayaran.
 -- Baca-saja (SELECT). Jalankan:
---   psql -U fond_app -d fond -f scripts/audit-invoice-status.sql
+--   psql -U fond_app -d fond -f apps/api/db/scripts/audit-invoice-status.sql
 --
 -- Latar: bug F01 membandingkan total bayar (IDR) dengan total tagihan TANPA
 -- konversi kurs, sehingga invoice valas bisa salah ditandai `paid`.

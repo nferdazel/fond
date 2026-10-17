@@ -15,6 +15,22 @@ APP_DIR="/srv/qouver/apps/fond"
 mkdir -p "$APP_DIR/logs"
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG"; }
 
+# Rollback bila fond-api tidak sehat setelah update
+rollback() {
+  log "==> Melakukan rollback ke versi sebelumnya..."
+  if podman image exists localhost/fond-api:prev; then
+    log "==> rollback container: tag localhost/fond-api:prev -> :local"
+    podman tag localhost/fond-api:prev localhost/fond-api:local
+    systemctl --user restart fond-api 2>&1 | tee -a "$LOG" || true
+  fi
+  if [ -d "$APP_DIR/web.prev" ]; then
+    log "==> rollback web: kembalikan web.prev"
+    rm -rf "$APP_DIR/web"
+    mv "$APP_DIR/web.prev" "$APP_DIR/web"
+    restorecon -RF "$APP_DIR/web/" 2>&1 | tail -2 | tee -a "$LOG" || true
+  fi
+}
+
 # Tunggu fond-api sehat; bila tidak, hentikan deploy (exit 1) — jangan "sukses" palsu.
 wait_healthy() {
   local healthy=0
@@ -28,7 +44,8 @@ wait_healthy() {
   if [ "$healthy" -eq 1 ]; then
     log "==> fond-api healthy"
   else
-    log "==> ERROR: fond-api tidak sehat setelah restart; deploy dihentikan"
+    log "==> ERROR: fond-api tidak sehat setelah restart; auto-rollback dan hentikan deploy"
+    rollback
     exit 1
   fi
 }
@@ -38,6 +55,13 @@ log "Deploy trigger received for: $REPO ref=$REF"
 # Fail-closed: hanya deploy untuk push ke branch main. REF kosong/event lain = skip.
 if [ "$REF" != "refs/heads/main" ]; then
   log "==> skip: ref=${REF:-<kosong>} (bukan main)"
+  exit 0
+fi
+
+# Lock: satu deploy pada satu waktu (mencegah webhook berbalapan)
+exec 9>"$APP_DIR/.deploy.lock"
+if ! flock -n 9; then
+  log "==> deploy lain sedang berjalan; keluar tanpa menunggu"
   exit 0
 fi
 
@@ -59,16 +83,16 @@ if [ -d "$MONO_DIR/.git" ]; then
   git fetch origin main && git reset --hard origin/main 2>&1 | tee -a "$LOG"
   NEW_REV=$(git rev-parse HEAD 2>/dev/null || echo "")
   if [ -n "$OLD_REV" ] && [ "$OLD_REV" != "$NEW_REV" ]; then
-    CHANGED_FILES=$(git diff --name-only "$OLD_REV" "$NEW_REV" 2>/dev/null || echo "apps/api/ apps/web/")
+    CHANGED_FILES=$(git diff --name-only "$OLD_REV" "$NEW_REV" -- ':(exclude)*.md' 2>/dev/null || printf '%s\n' apps/api/ apps/web/)
   else
     # Tidak ada state (deploy pertama) atau revisi sama: build semua untuk aman.
-    CHANGED_FILES="apps/api/ apps/web/"
+    CHANGED_FILES="$(printf '%s\n' apps/api/ apps/web/)"
   fi
 else
   log "Cloning fond -> $MONO_DIR"
   git clone "$FOND_GIT_URL" "$MONO_DIR" 2>&1 | tee -a "$LOG"
   NEW_REV=$(git -C "$MONO_DIR" rev-parse HEAD 2>/dev/null || echo "")
-  CHANGED_FILES="apps/api/ apps/web/"
+  CHANGED_FILES="$(printf '%s\n' apps/api/ apps/web/)"
   IS_FIRST=1
 fi
 
@@ -107,6 +131,10 @@ fi
 if echo "$CHANGED_FILES" | grep -q "^apps/api/" || [ "$IS_FIRST" -eq 1 ]; then
   log "==> Build API (image)..."
   cd "$MONO_DIR/apps/api"
+  # Simpan tag image lama untuk auto-rollback bila start/healthcheck gagal
+  if podman image exists localhost/fond-api:local; then
+    podman tag localhost/fond-api:local localhost/fond-api:prev 2>/dev/null || true
+  fi
   podman build -t localhost/fond-api:local . 2>&1 | tail -15 | tee -a "$LOG"
   systemctl --user restart fond-api 2>&1 | tee -a "$LOG"
   sleep 4

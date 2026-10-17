@@ -77,13 +77,19 @@ pakai Delivery Gate — bukan untuk perubahan sepele.
 ## 5. Alur kerja
 
 - **Kerjakan → audit → perbaiki → commit kecil.** Satu perubahan satu commit.
+- **Satu pintu perintah (`./task`):**
+  - `./task check` → periksa statis (Nim check backend + svelte-check & prettier frontend).
+  - `./task test` → jalankan test frontend (vitest) + 7 offline test backend. Gunakan `--all` bila Postgres lokal aktif.
+  - `./task build` → bangun binary backend (`apps/api/build/fond`) & static bundle frontend (`apps/web/build`).
+  - `./task fmt` → rapikan format frontend (Prettier).
+  - `./task ci` → jalankan gate lengkap (check + test + build) sebelum commit/push.
+  - `./task diff <url>` → verifikasi kontrak golden (DB baru, scheduler mati — target `54 entri, 0 beda`).
 - **Verifikasi nyata**, dengan perintah yang benar-benar dijalankan:
-  - Backend: `cd apps/api && nim c src/fond.nim`, lalu `nimble test` (butuh
-    PostgreSQL lokal; daftar DB per modul ada di `apps/api/AGENTS.md` §9).
-  - Kontrak: `cd apps/api/tests/harness && ./diff.sh <url>` (DB baru, scheduler
-    mati — lihat `apps/api/README.md`).
-  - Frontend: `npm ci`, `npm run check`, `npm test`, `npm run build`,
-    `npm run format:check` (Prettier ratchet).
+  - Backend: `./task test:api` (offline) atau `cd apps/api && nim c src/fond.nim` (butuh
+    PostgreSQL lokal bila menjalankan test DB; daftar DB per modul ada di `apps/api/AGENTS.md` §9).
+  - Kontrak: `./task diff <url>` (DB baru, scheduler mati — lihat `apps/api/README.md`).
+  - Frontend: `./task check:web` & `./task test:web` (atau `npm ci`, `npm run check`, `npm test`, `npm run build`,
+    `npm run format:check`).
 - **Jangan commit/push tanpa persetujuan.** Push ke `main` memicu deploy di VPS.
 - Jalankan hanya test yang terdampak; jaga suite tetap hijau.
 

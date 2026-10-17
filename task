@@ -1,0 +1,224 @@
+#!/usr/bin/env sh
+#
+# fond - satu pintu perintah pengujian, pengecekan, dan build (AGENTS.md §5).
+#
+#   ./task check       jalankan typecheck & linter (Nim check + svelte-check + prettier check)
+#   ./task test        jalankan unit test frontend (vitest) & backend (offline test suite)
+#   ./task test:api    jalankan test backend (offline). Berikan --all untuk menjalankan seluruh test DB
+#   ./task test:web    jalankan test frontend (vitest)
+#   ./task build       bangun binary backend & static bundle frontend
+#   ./task fmt         rapikan format kode (prettier)
+#   ./task diff <url>  jalankan verifikasi golden test harness (mis. http://127.0.0.1:8098)
+#   ./task ci          semua gate (check + test + build) yang wajib hijau sebelum rilis
+#   ./task help        tampilkan bantuan ini
+#
+# Skrip POSIX sengaja dipilih alih-alih Makefile/just/Taskfile: tanpa dependensi
+# tooling baru, perintah yang sama dipakai di laptop dev dan CI.
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+cd "$ROOT"
+
+BUILD="$ROOT/.build"
+mkdir -p "$BUILD"
+
+# Muat config lokal (opsional): FOND_DATABASE_URL dll bila ada
+if [ -f "$ROOT/.local/dev.env" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$ROOT/.local/dev.env"
+  set +a
+fi
+
+log()  { printf '\n== %s\n' "$*"; }
+info() { printf '   %s\n' "$*"; }
+ok()   { printf '   ok: %s\n' "$*"; }
+die()  { printf '\n!! GAGAL: %s\n' "$*" >&2; exit 1; }
+skip() { printf '\n-- SKIP: %s\n' "$*"; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+cmd_check_api() {
+  log "check:api (nim check)"
+  have nim || die "nim tidak terpasang di PATH"
+  (
+    cd "$ROOT/apps/api"
+    nim check --hints:off src/fond.nim >"$BUILD/nim-check.log" 2>&1 || {
+      cat "$BUILD/nim-check.log" >&2
+      die "nim check gagal di apps/api/src/fond.nim"
+    }
+  )
+  ok "apps/api bersih"
+}
+
+cmd_check_web() {
+  log "check:web (svelte-check + prettier check)"
+  have npm || die "npm tidak terpasang di PATH"
+  (
+    cd "$ROOT/apps/web"
+    npm run check >"$BUILD/web-check.log" 2>&1 || {
+      cat "$BUILD/web-check.log" >&2
+      die "svelte-check gagal di apps/web"
+    }
+    npm run format:check >"$BUILD/web-format.log" 2>&1 || {
+      cat "$BUILD/web-format.log" >&2
+      die "format check gagal di apps/web (jalankan: ./task fmt)"
+    }
+  )
+  ok "apps/web bersih"
+}
+
+cmd_check() {
+  cmd_check_api
+  cmd_check_web
+  log "semua pemeriksaan statis lolos"
+}
+
+cmd_test_web() {
+  log "test:web (vitest)"
+  have npm || die "npm tidak terpasang di PATH"
+  (
+    cd "$ROOT/apps/web"
+    npm test
+  )
+  ok "test web lolos"
+}
+
+cmd_test_api() {
+  mode="${1:-offline}"
+  log "test:api ($mode)"
+  have nim || die "nim tidak terpasang di PATH"
+
+  OFFLINE_TESTS="t02_router t03_config t03_health t08_bcrypt t14_money t20_server t21_stream"
+  
+  (
+    cd "$ROOT/apps/api"
+    for t in $OFFLINE_TESTS; do
+      info "menjalankan $t.nim..."
+      nim c -r --hints:off "tests/$t.nim" >"$BUILD/$t.log" 2>&1 || {
+        cat "$BUILD/$t.log" >&2
+        die "test $t gagal"
+      }
+    done
+  )
+  ok "7 offline test lolos"
+
+  if [ "$mode" = "--all" ] || [ -n "${FOND_TEST_ALL:-}" ]; then
+    log "test:api (database integration tests)"
+    DB_TESTS="t04_db t05_migrate t09_auth t12_clients t13_projects t16_invoices t17_payments t18_pdf t19_summary t22_monitors t23_heartbeat t24_scheduler t25_http_kontrak"
+    (
+      cd "$ROOT/apps/api"
+      for t in $DB_TESTS; do
+        info "menjalankan $t.nim..."
+        nim c -r --hints:off "tests/$t.nim" >"$BUILD/$t.log" 2>&1 || {
+          cat "$BUILD/$t.log" >&2
+          die "test integrasi $t gagal (pastikan PostgreSQL lokal aktif)"
+        }
+      done
+    )
+    ok "seluruh integration test DB lolos"
+  else
+    info "test DB dilewati (jalankan './task test:api --all' untuk menyertakan test database)"
+  fi
+}
+
+cmd_test() {
+  cmd_test_api "${1:-offline}"
+  cmd_test_web
+  log "seluruh test suite lolos"
+}
+
+cmd_build_api() {
+  log "build:api (nim binary)"
+  have nim || die "nim tidak terpasang di PATH"
+  (
+    cd "$ROOT/apps/api"
+    mkdir -p build
+    nim c -d:release --hints:off -o:build/fond src/fond.nim
+  )
+  ok "apps/api/build/fond selesai dibangun"
+}
+
+cmd_build_web() {
+  log "build:web (static bundle)"
+  have npm || die "npm tidak terpasang di PATH"
+  (
+    cd "$ROOT/apps/web"
+    npm run build
+  )
+  ok "apps/web/build selesai dibangun"
+}
+
+cmd_build() {
+  cmd_build_api
+  cmd_build_web
+  log "seluruh artefak build siap"
+}
+
+cmd_fmt() {
+  log "fmt (prettier write)"
+  have npm || die "npm tidak terpasang di PATH"
+  (
+    cd "$ROOT/apps/web"
+    npm run format
+  )
+  ok "format web selesai dirapikan"
+}
+
+cmd_diff() {
+  url="${1:-}"
+  [ -n "$url" ] || die "masukkan URL API target, mis: ./task diff http://127.0.0.1:8098"
+  log "diff harness ($url)"
+  (
+    cd "$ROOT/apps/api/tests/harness"
+    ./diff.sh "$url"
+  )
+}
+
+cmd_ci() {
+  log "== MENJALANKAN CI GATE LENGKAP =="
+  cmd_check
+  cmd_test offline
+  cmd_build
+  log "== CI GATE HIJAU: SIAP COMMIT / PUSH =="
+}
+
+cmd_help() {
+  cat <<'EOF'
+fond task runner — satu pintu perintah repo
+
+Perintah:
+  ./task check          Cek statis: nim check (api) + svelte-check & prettier (web)
+  ./task check:api      Cek statis backend saja
+  ./task check:web      Cek statis frontend saja
+  ./task test           Jalankan unit test web & test offline api
+  ./task test:api       Jalankan test api (gunakan --all untuk test integrasi DB)
+  ./task test:web       Jalankan test web vitest
+  ./task build          Bangun biner Nim (apps/api/build/fond) & web static bundle
+  ./task build:api      Bangun biner backend saja
+  ./task build:web      Bangun bundle frontend saja
+  ./task fmt            Rapikan format kode frontend dengan Prettier
+  ./task diff <url>     Verifikasi golden harness diff (54 entri) ke instans API aktif
+  ./task ci             Jalankan check + test + build secara berurutan
+  ./task help           Tampilkan pesan ini
+EOF
+}
+
+cmd="${1:-help}"
+shift 2>/dev/null || true
+
+case "$cmd" in
+  check)       cmd_check ;;
+  check:api)   cmd_check_api ;;
+  check:web)   cmd_check_web ;;
+  test)        cmd_test "$@" ;;
+  test:api)    cmd_test_api "$@" ;;
+  test:web)    cmd_test_web ;;
+  build)       cmd_build ;;
+  build:api)   cmd_build_api ;;
+  build:web)   cmd_build_web ;;
+  fmt)         cmd_fmt ;;
+  diff)        cmd_diff "$@" ;;
+  ci)          cmd_ci ;;
+  help|-h|--help) cmd_help ;;
+  *)           die "Perintah tidak dikenal: $cmd. Jalankan './task help' untuk daftar perintah." ;;
+esac
