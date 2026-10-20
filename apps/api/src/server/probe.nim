@@ -151,9 +151,13 @@ proc probe*(name, url: string): Future[ServiceHealth] {.async.} =
 
 proc checkServices*(targets: seq[string]): Future[seq[ServiceHealth]] {.async.} =
   ## Setiap entri berbentuk "Nama=url"; entri tanpa '=' dilewati (parity Java).
+  ## Dijalankan secara paralel non-blocking agar tidak memblokir sekuensial.
+  var futures: seq[Future[ServiceHealth]]
   for raw in targets:
     let line = raw.strip()
     let eq = line.find('=')
     if eq <= 0:
       continue
-    result.add await probe(line[0 ..< eq].strip(), line[eq + 1 .. ^1].strip())
+    futures.add probe(line[0 ..< eq].strip(), line[eq + 1 .. ^1].strip())
+  for fut in futures:
+    result.add await fut

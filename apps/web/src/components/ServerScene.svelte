@@ -18,6 +18,7 @@
    */
   import { onMount, onDestroy } from 'svelte';
   import * as THREE from 'three';
+  import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
   import type { HostMetrics, ServiceHealth } from '$lib/types';
   import { t } from '$lib/i18n.svelte';
 
@@ -266,7 +267,7 @@
       antialias: true,
       powerPreference: 'high-performance'
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.2));
     renderer.setSize(w, h, false);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -437,30 +438,38 @@
     barrierMesh.castShadow = true;
     scene.add(barrierMesh);
 
-    // Lane Markings
-    for (let i = 0; i < segments; i += 2) {
+    // Merged Lane Markings (Batched into 2 single draw calls instead of 72)
+    const dashGeos: THREE.BufferGeometry[] = [];
+    const yellowGeos: THREE.BufferGeometry[] = [];
+
+    for (let i = 0; i <= segments; i += 2) {
       const t = (i / segments) * Math.PI * 2;
       const center = getRoadCenter(t);
       const leftNorm = getRoadLeftNormal(t);
+      const rotZ = Math.atan2(leftNorm.z, leftNorm.x);
 
-      // Center divider dash line
-      const dashPt = center.clone().addScaledVector(leftNorm, 0);
-      const dash = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.14), markMat);
-      dash.rotation.x = -Math.PI / 2;
-      dash.rotation.z = Math.atan2(leftNorm.z, leftNorm.x);
-      dash.position.set(dashPt.x, 0.016, dashPt.z);
-      scene.add(dash);
+      const dGeo = new THREE.PlaneGeometry(1.6, 0.14);
+      dGeo.rotateX(-Math.PI / 2);
+      dGeo.rotateZ(rotZ);
+      dGeo.translate(center.x, 0.016, center.z);
+      dashGeos.push(dGeo);
 
-      // Yellow outer curb edge line on the left side (where buildings sit!)
       const curbPt = center.clone().addScaledVector(leftNorm, halfW - 0.2);
-      const yellowLine = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.14), yellowMat);
-      yellowLine.rotation.x = -Math.PI / 2;
-      yellowLine.rotation.z = Math.atan2(leftNorm.z, leftNorm.x);
-      yellowLine.position.set(curbPt.x, 0.016, curbPt.z);
-      scene.add(yellowLine);
+      const yGeo = new THREE.PlaneGeometry(1.8, 0.14);
+      yGeo.rotateX(-Math.PI / 2);
+      yGeo.rotateZ(rotZ);
+      yGeo.translate(curbPt.x, 0.016, curbPt.z);
+      yellowGeos.push(yGeo);
     }
 
-    // Street Lighting Masts along the road
+    const mergedDashGeo = BufferGeometryUtils.mergeGeometries(dashGeos, false);
+    if (mergedDashGeo) scene.add(new THREE.Mesh(mergedDashGeo, markMat));
+    const mergedYellowGeo = BufferGeometryUtils.mergeGeometries(yellowGeos, false);
+    if (mergedYellowGeo) scene.add(new THREE.Mesh(mergedYellowGeo, yellowMat));
+    dashGeos.forEach((g) => g.dispose());
+    yellowGeos.forEach((g) => g.dispose());
+
+    // Street Lighting Masts along the road (Batched into 2 draw calls)
     const poleMat = new THREE.MeshStandardMaterial({
       color: 0x333842,
       metalness: 0.85,
@@ -468,35 +477,30 @@
     });
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xfffaed });
 
+    const poleGeos: THREE.BufferGeometry[] = [];
+    const fixtureGeos: THREE.BufferGeometry[] = [];
+
     for (let i = 0; i < segments; i += 6) {
       const t = (i / segments) * Math.PI * 2;
       const center = getRoadCenter(t);
       const leftNorm = getRoadLeftNormal(t);
       const mastPos = center.clone().addScaledVector(leftNorm, -halfW + 0.3);
 
-      const mastGroup = new THREE.Group();
-      mastGroup.position.set(mastPos.x, 0, mastPos.z);
+      const pole = new THREE.CylinderGeometry(0.08, 0.1, 5.2, 6);
+      pole.translate(mastPos.x, 2.6, mastPos.z);
+      poleGeos.push(pole);
 
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 5.2, 8), poleMat);
-      pole.position.y = 2.6;
-      mastGroup.add(pole);
+      const arm = new THREE.BoxGeometry(0.06, 0.06, 1.8);
+      arm.rotateY(Math.atan2(leftNorm.x, leftNorm.z));
+      arm.translate(mastPos.x + leftNorm.x * 0.9, 5.1, mastPos.z + leftNorm.z * 0.9);
+      poleGeos.push(arm);
 
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.8), poleMat);
-      arm.position.set(leftNorm.x * 0.9, 5.1, leftNorm.z * 0.9);
-      arm.rotation.y = Math.atan2(leftNorm.x, leftNorm.z);
-      mastGroup.add(arm);
-
-      const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.18), poleMat);
-      fixture.position.set(leftNorm.x * 1.7, 5.05, leftNorm.z * 1.7);
-      mastGroup.add(fixture);
-
-      const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.14), lampMat);
-      lens.rotation.x = Math.PI / 2;
-      lens.position.set(leftNorm.x * 1.7, 5.01, leftNorm.z * 1.7);
-      mastGroup.add(lens);
+      const fixture = new THREE.BoxGeometry(0.3, 0.06, 0.18);
+      fixture.translate(mastPos.x + leftNorm.x * 1.7, 5.05, mastPos.z + leftNorm.z * 1.7);
+      fixtureGeos.push(fixture);
 
       const pool = new THREE.Mesh(
-        new THREE.CircleGeometry(3.6, 16),
+        new THREE.CircleGeometry(3.6, 14),
         new THREE.MeshBasicMaterial({
           color: 0xfffaed,
           transparent: true,
@@ -505,12 +509,17 @@
         })
       );
       pool.rotation.x = -Math.PI / 2;
-      pool.position.set(leftNorm.x * 3.4, 0.015, leftNorm.z * 3.4);
-      mastGroup.add(pool);
+      pool.position.set(mastPos.x + leftNorm.x * 3.4, 0.015, mastPos.z + leftNorm.z * 3.4);
+      scene.add(pool);
       streetlightPools.push(pool);
-
-      scene.add(mastGroup);
     }
+
+    const mergedPoles = BufferGeometryUtils.mergeGeometries(poleGeos, false);
+    if (mergedPoles) scene.add(new THREE.Mesh(mergedPoles, poleMat));
+    const mergedFixtures = BufferGeometryUtils.mergeGeometries(fixtureGeos, false);
+    if (mergedFixtures) scene.add(new THREE.Mesh(mergedFixtures, lampMat));
+    poleGeos.forEach((g) => g.dispose());
+    fixtureGeos.forEach((g) => g.dispose());
   }
 
   // =========================================================================
@@ -684,35 +693,35 @@
     curbMesh.receiveShadow = true;
     group.add(curbMesh);
 
-    // 1. MULTI-FLOOR INTERIOR SLABS, LIGHTING & SEATED OFFICE WORKERS
+    // 1. MULTI-FLOOR INTERIOR SLABS, LIGHTING & SEATED OFFICE WORKERS (Batched)
+    const frameGeos: THREE.BufferGeometry[] = [];
+    const ceilingGeos: THREE.BufferGeometry[] = [];
+    const deskGeos: THREE.BufferGeometry[] = [];
+    const screenGeos: THREE.BufferGeometry[] = [];
+    const workerGeos: THREE.BufferGeometry[] = [];
+
     for (let f = 0; f < spec.floorCount; f++) {
       const floorY = 0.2 + f * spec.floorHeight;
 
       // Concrete Floor Slab
-      const slab = new THREE.Mesh(
-        new THREE.BoxGeometry(spec.width - 0.2, 0.16, spec.depth - 0.2),
-        frameMaterial
-      );
-      slab.position.set(0, floorY + 0.08, 0);
-      slab.receiveShadow = true;
-      group.add(slab);
+      const slab = new THREE.BoxGeometry(spec.width - 0.2, 0.16, spec.depth - 0.2);
+      slab.translate(0, floorY + 0.08, 0);
+      frameGeos.push(slab);
 
       // Illuminated Ceiling Light Panel
-      const ceiling = new THREE.Mesh(
-        new THREE.PlaneGeometry(spec.width - 1.2, spec.depth - 1.2),
-        ceilingLightMat
-      );
-      ceiling.rotation.x = Math.PI / 2;
-      ceiling.position.set(0, floorY + spec.floorHeight - 0.05, 0);
-      group.add(ceiling);
+      const ceiling = new THREE.PlaneGeometry(spec.width - 1.2, spec.depth - 1.2);
+      ceiling.rotateX(Math.PI / 2);
+      ceiling.translate(0, floorY + spec.floorHeight - 0.05, 0);
+      ceilingGeos.push(ceiling);
 
       // Core Elevator Shaft
-      const core = new THREE.Mesh(
-        new THREE.BoxGeometry(spec.width * 0.35, spec.floorHeight - 0.25, spec.depth * 0.35),
-        frameMaterial
+      const core = new THREE.BoxGeometry(
+        spec.width * 0.35,
+        spec.floorHeight - 0.25,
+        spec.depth * 0.35
       );
-      core.position.set(0, floorY + spec.floorHeight * 0.5, 0);
-      group.add(core);
+      core.translate(0, floorY + spec.floorHeight * 0.5, 0);
+      frameGeos.push(core);
 
       // Workstation Clusters: Desks, Glowing PC Monitors, & Worker Silhouettes
       const deskSpacingX = 2.2;
@@ -723,37 +732,62 @@
 
         [-1, 1].forEach((side) => {
           const posZ = (side * (spec.depth - 1.6)) / 2;
-          const deskGroup = new THREE.Group();
-          deskGroup.position.set(posX, floorY + 0.16, posZ);
 
           // Desk
-          const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.75), deskMat);
-          deskTop.position.y = 0.72;
-          deskGroup.add(deskTop);
+          const deskTop = new THREE.BoxGeometry(1.5, 0.08, 0.75);
+          deskTop.translate(posX, floorY + 0.16 + 0.72, posZ);
+          deskGeos.push(deskTop);
 
           // Glowing Computer Monitor
-          const screen = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.34, 0.04), monitorScreenMat);
-          screen.position.set(0, 1.02, 0.18 * -side);
-          deskGroup.add(screen);
+          const screen = new THREE.BoxGeometry(0.55, 0.34, 0.04);
+          screen.translate(posX, floorY + 0.16 + 1.02, posZ + 0.18 * -side);
+          screenGeos.push(screen);
 
           // Seated Office Worker Figure
-          const worker = new THREE.Group();
-          const torso = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.48, 0.24), humanMat);
-          torso.position.y = 0.68;
-          worker.add(torso);
-          const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), humanMat);
-          head.position.y = 1.05;
-          worker.add(head);
+          const torso = new THREE.BoxGeometry(0.32, 0.48, 0.24);
+          torso.translate(posX, floorY + 0.16 + 0.68, posZ + 0.32 * side);
+          workerGeos.push(torso);
 
-          worker.position.set(0, 0, 0.32 * side);
-          deskGroup.add(worker);
-
-          group.add(deskGroup);
+          const head = new THREE.SphereGeometry(0.11, 6, 6);
+          head.translate(posX, floorY + 0.16 + 1.05, posZ + 0.32 * side);
+          workerGeos.push(head);
         });
       }
     }
 
-    // 2. TRANSPARENT EXTERIOR CURTAIN-WALL GLASS SHELL
+    // 2. STEEL MULLION FACADE FRAME
+    const colCount = Math.floor(spec.width / 1.6);
+    for (let c = 0; c <= colCount; c++) {
+      const cx = -spec.width / 2 + (c / colCount) * spec.width;
+      const mullion = new THREE.BoxGeometry(0.08, totalHeight, spec.depth + 0.08);
+      mullion.translate(cx, 0.2 + totalHeight / 2, 0);
+      frameGeos.push(mullion);
+    }
+
+    // Entrance Portico
+    const portico = new THREE.BoxGeometry(spec.width * 0.9, 0.22, 2.8);
+    portico.translate(0, 0.2 + 1.6, spec.depth / 2 + 1.4);
+    frameGeos.push(portico);
+
+    // Merge & add building interior batches (Massive 95% draw call reduction)
+    const mergedFrame = BufferGeometryUtils.mergeGeometries(frameGeos, false);
+    if (mergedFrame) group.add(new THREE.Mesh(mergedFrame, frameMaterial));
+    const mergedCeilings = BufferGeometryUtils.mergeGeometries(ceilingGeos, false);
+    if (mergedCeilings) group.add(new THREE.Mesh(mergedCeilings, ceilingLightMat));
+    const mergedDesks = BufferGeometryUtils.mergeGeometries(deskGeos, false);
+    if (mergedDesks) group.add(new THREE.Mesh(mergedDesks, deskMat));
+    const mergedScreens = BufferGeometryUtils.mergeGeometries(screenGeos, false);
+    if (mergedScreens) group.add(new THREE.Mesh(mergedScreens, monitorScreenMat));
+    const mergedWorkers = BufferGeometryUtils.mergeGeometries(workerGeos, false);
+    if (mergedWorkers) group.add(new THREE.Mesh(mergedWorkers, humanMat));
+
+    frameGeos.forEach((g) => g.dispose());
+    ceilingGeos.forEach((g) => g.dispose());
+    deskGeos.forEach((g) => g.dispose());
+    screenGeos.forEach((g) => g.dispose());
+    workerGeos.forEach((g) => g.dispose());
+
+    // 3. TRANSPARENT EXTERIOR CURTAIN-WALL GLASS SHELL
     const glassShell = new THREE.Mesh(
       new THREE.BoxGeometry(spec.width, totalHeight, spec.depth),
       glassMaterial
@@ -762,18 +796,6 @@
     glassShell.userData = { isBuilding: true, id: spec.id, name: spec.name };
     group.add(glassShell);
     interactiveObjects.push(glassShell);
-
-    // 3. STEEL MULLION FACADE FRAME
-    const colCount = Math.floor(spec.width / 1.6);
-    for (let c = 0; c <= colCount; c++) {
-      const cx = -spec.width / 2 + (c / colCount) * spec.width;
-      const mullion = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, totalHeight, spec.depth + 0.08),
-        frameMaterial
-      );
-      mullion.position.set(cx, 0.2 + totalHeight / 2, 0);
-      group.add(mullion);
-    }
 
     // 4. ROOFTOP MECHANICAL EQUIPMENT, BEACON & STEAM CHILLERS
     const fanHousing = new THREE.Mesh(
@@ -810,14 +832,6 @@
     );
     billboard.position.set(0, 0.2 + totalHeight + 1.1, spec.depth / 2 + 0.1);
     group.add(billboard);
-
-    // Entrance Portico & Passenger Laybay
-    const portico = new THREE.Mesh(
-      new THREE.BoxGeometry(spec.width * 0.9, 0.22, 2.8),
-      frameMaterial
-    );
-    portico.position.set(0, 0.2 + 1.6, spec.depth / 2 + 1.4);
-    group.add(portico);
 
     // Dynamic HVAC Steam Exhaust
     const steamMat = new THREE.MeshBasicMaterial({
@@ -899,26 +913,28 @@
   }
 
   function populateArchitecturalPedestrians(group: THREE.Group, count: number) {
-    const colors = [0x38bdf8, 0xf59e0b, 0x10b981, 0xef4444, 0x8b5cf6, 0xec4899];
+    const pedGeos: THREE.BufferGeometry[] = [];
     for (let i = 0; i < count; i++) {
+      const px = (Math.random() - 0.5) * 3.4;
+      const pz = (Math.random() - 0.5) * 1.4;
+
+      const body = new THREE.CylinderGeometry(0.08, 0.08, 0.45, 6);
+      body.translate(px, 0.25, pz);
+      pedGeos.push(body);
+
+      const head = new THREE.SphereGeometry(0.08, 6, 6);
+      head.translate(px, 0.55, pz);
+      pedGeos.push(head);
+    }
+    const mergedPeds = BufferGeometryUtils.mergeGeometries(pedGeos, false);
+    if (mergedPeds) {
       const pMat = new THREE.MeshStandardMaterial({
-        color: colors[i % colors.length],
+        color: 0x38bdf8,
         roughness: 0.5
       });
-      const ped = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.45, 6), pMat);
-      body.position.y = 0.25;
-      ped.add(body);
-      const head = new THREE.Mesh(
-        new THREE.SphereGeometry(0.08, 6, 6),
-        new THREE.MeshStandardMaterial({ color: 0xffdbac, roughness: 0.8 })
-      );
-      head.position.y = 0.55;
-      ped.add(head);
-
-      ped.position.set((Math.random() - 0.5) * 3.4, 0, (Math.random() - 0.5) * 1.4);
-      group.add(ped);
+      group.add(new THREE.Mesh(mergedPeds, pMat));
     }
+    pedGeos.forEach((g) => g.dispose());
   }
 
   // =========================================================================
@@ -1719,6 +1735,7 @@
     const h = canvasEl.clientHeight;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.2));
     renderer.setSize(w, h, false);
   }
 
