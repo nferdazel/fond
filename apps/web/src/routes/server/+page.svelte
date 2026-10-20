@@ -210,11 +210,6 @@
     <div class="grid">
       <section class="left">
         <ServerScene {services} {host} />
-        <ul class="legend">
-          <li><span class="swatch up"></span>{t('server.up')}</li>
-          <li><span class="swatch down"></span>{t('server.down')}</li>
-          <li><span class="swatch blink"></span>{t('server.legendActivity')}</li>
-        </ul>
 
         <div class="metrics">
           <div class="metric">
@@ -402,38 +397,6 @@
   .muted {
     color: var(--text-muted);
   }
-  .legend {
-    list-style: none;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-4);
-    margin: 4px 0 0;
-    padding: 0;
-    color: var(--text);
-    font-size: 0.8rem;
-    font-weight: 600;
-  }
-  .legend li {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-  }
-  .swatch {
-    width: 0.7rem;
-    height: 0.7rem;
-    border-radius: 50%;
-    display: inline-block;
-  }
-  .swatch.up {
-    background: var(--ok);
-  }
-  .swatch.down {
-    background: var(--danger);
-  }
-  .swatch.blink {
-    background: var(--accent);
-    animation: pulse 1.4s ease-in-out infinite;
-  }
   /* Isi tinggi main (layout memberi .content.full tinggi viewport). */
   .page {
     display: flex;
@@ -507,7 +470,7 @@
   .left {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-2);
     min-width: 0;
   }
 
@@ -521,13 +484,14 @@
       min-height: 0;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
+      gap: var(--space-2);
+      height: 100%;
     }
-    .left :global(.scene) {
+    .left :global(.scene-container) {
       flex: 1 1 auto;
-      min-height: 480px;
+      min-height: 380px;
+      height: 100%;
       max-height: none;
-      aspect-ratio: auto;
     }
     .right {
       display: flex;
@@ -549,7 +513,7 @@
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: var(--space-2);
-    margin-top: auto;
+    margin-top: 0;
     flex: none;
   }
   @media (max-width: 560px) {

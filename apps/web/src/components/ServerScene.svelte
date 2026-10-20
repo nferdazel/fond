@@ -709,17 +709,16 @@
     viewTargetZoom = Math.max(0.42, Math.min(2.4, viewTargetZoom * factor));
   }
 
-  function zoomStep(inDirection: boolean) {
-    const factor = inDirection ? 1.2 : 0.82;
-    viewTargetZoom = Math.max(0.42, Math.min(2.4, viewTargetZoom * factor));
-  }
-
   function resetViewfinder() {
     selectedNode = null;
     hudCoords = null;
     viewTargetZoom = DEFAULT_ZOOM;
     viewTargetPanX = 0;
     viewTargetPanY = 0;
+  }
+
+  function handleDblClick() {
+    resetViewfinder();
   }
 
   function handleKeyDown(e: KeyboardEvent) {
@@ -773,55 +772,10 @@
   onpointerdown={handlePointerDown}
   onpointermove={handlePointerMove}
   onclick={handleClick}
+  ondblclick={handleDblClick}
   onkeydown={handleKeyDown}
 >
   <canvas bind:this={canvasEl} aria-hidden="true"></canvas>
-
-  <!-- Precision Viewfinder Controls Toolbar -->
-  <div class="viewfinder-toolbar" role="toolbar" aria-label="Viewfinder Controls">
-    <div class="zoom-controls">
-      <button
-        type="button"
-        class="vf-btn icon"
-        onclick={(e) => {
-          e.stopPropagation();
-          zoomStep(false);
-        }}
-        title="Zoom Out (Farther)">−</button
-      >
-
-      <span class="zoom-display">{Math.round(viewZoom * 100)}%</span>
-
-      <button
-        type="button"
-        class="vf-btn icon"
-        onclick={(e) => {
-          e.stopPropagation();
-          zoomStep(true);
-        }}
-        title="Zoom In">+</button
-      >
-    </div>
-
-    <button
-      type="button"
-      class="vf-btn overview"
-      class:active={Math.abs(viewZoom - DEFAULT_ZOOM) < 0.05 &&
-        Math.abs(viewPanX) < 5 &&
-        Math.abs(viewPanY) < 5}
-      onclick={(e) => {
-        e.stopPropagation();
-        resetViewfinder();
-      }}
-      title="Reset to Grand Panoramic Overview"
-    >
-      ⟲ {t('server.scene.cityOverview').toUpperCase()}
-    </button>
-
-    <div class="viewfinder-hint">
-      <span class="nav-hint">DRAG TO PAN · SCROLL TO ZOOM</span>
-    </div>
-  </div>
 
   <!-- Interactive Telemetry HUD Card -->
   {#if selectedNode && hudCoords}
@@ -893,10 +847,12 @@
   .scene-container {
     position: relative;
     width: 100%;
-    height: 520px;
+    height: 100%;
+    min-height: 400px;
+    flex: 1 1 auto;
     background: var(--canvas, #141311);
     border: 1px solid var(--line, #2e2b26);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     overflow: hidden;
     user-select: none;
     outline: none;
@@ -911,94 +867,6 @@
     width: 100%;
     height: 100%;
     display: block;
-  }
-
-  /* Precision Viewfinder Controls Toolbar */
-  .viewfinder-toolbar {
-    position: absolute;
-    bottom: 14px;
-    left: 14px;
-    right: 14px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    background: var(--surface);
-    backdrop-filter: blur(12px);
-    border: 1px solid var(--line);
-    padding: 6px 12px;
-    border-radius: var(--radius-sm);
-    pointer-events: auto;
-    z-index: 10;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
-  }
-
-  .zoom-controls {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    background: var(--surface-2);
-    padding: 2px 4px;
-    border-radius: 3px;
-    border: 1px solid var(--line);
-  }
-
-  .zoom-display {
-    min-width: 42px;
-    text-align: center;
-    font-weight: 700;
-    color: var(--text);
-    font-size: 11px;
-    letter-spacing: 0.02em;
-  }
-
-  .vf-btn {
-    background: var(--surface);
-    color: var(--text);
-    border: 1px solid var(--line);
-    font-size: 11px;
-    font-weight: 600;
-    padding: 4px 10px;
-    border-radius: 3px;
-    cursor: pointer;
-    transition: all 0.15s ease;
-    font-family: inherit;
-  }
-
-  .vf-btn.icon {
-    padding: 2px 8px;
-    font-size: 13px;
-    line-height: 1.1;
-  }
-
-  .vf-btn:hover {
-    background: var(--surface-2);
-    border-color: var(--accent);
-  }
-
-  .vf-btn.overview {
-    letter-spacing: 0.03em;
-  }
-
-  .vf-btn.overview.active {
-    background: var(--accent);
-    color: var(--accent-contrast, #ffffff);
-    border-color: var(--accent);
-  }
-
-  .viewfinder-hint {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-  }
-
-  .nav-hint {
-    font-size: 10px;
-    color: var(--text-muted);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    font-family: var(--font-mono);
   }
 
   /* Interactive Inspection HUD */
@@ -1135,10 +1003,7 @@
 
   @media (max-width: 640px) {
     .scene-container {
-      height: 420px;
-    }
-    .viewfinder-hint {
-      display: none;
+      min-height: 340px;
     }
   }
 </style>
