@@ -7,7 +7,7 @@
 ## (selalu `AT TIME ZONE 'UTC'`) supaya tidak bergantung pada TimeZone sesi
 ## Postgres — sama seperti modul freelance/billing.
 
-import std/[options, strutils, sysrand]
+import std/[options, strutils, sysrand, tables]
 
 import ../db
 import ../timestamp
@@ -126,6 +126,24 @@ proc uptimePercent*(db: Db, monitorId: int64, hours: int): float =
     arg($monitorId), arg(hours))
   let up = if upRow.isSome: upRow.get.intv("n") else: 0
   (up.float * 100.0) / total.float
+
+proc uptimePercents*(db: Db, hours: int): Table[int64, float] =
+  ## Persen uptime N jam terakhir untuk seluruh monitor sekaligus (agregasi SQL).
+  ## Menggantikan N*2 kueri individual dengan 1 kueri GROUP BY efisien.
+  result = initTable[int64, float]()
+  let rows = db.queryRows(
+    "SELECT monitor_id, count(*) AS total, " &
+    "count(*) FILTER (WHERE up = true) AS up_count " &
+    "FROM check_result " &
+    "WHERE checked_at > now() - (? || ' hours')::interval " &
+    "GROUP BY monitor_id",
+    arg(hours))
+  for row in rows:
+    let mid = int64(row.intv("monitor_id"))
+    let total = row.intv("total")
+    if total > 0:
+      let up = row.intv("up_count")
+      result[mid] = (up.float * 100.0) / total.float
 
 # ── insiden ─────────────────────────────────────────────────────────────────
 

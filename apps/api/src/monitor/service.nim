@@ -12,7 +12,7 @@
 ## `ApiError`/`apiError` kini menjadi satu definisi bersama di `apierror.nim`
 ## (audit A-28); modul ini me-reekspornya agar pemanggil lama tetap jalan.
 
-import std/[options, strutils]
+import std/[options, strutils, tables]
 
 import ../apierror
 import ../db
@@ -39,6 +39,7 @@ type
     pushToken*: Option[string]
 
 proc statuses*(db: Db): seq[MonitorStatus] =
+  let uptimes = repository.uptimePercents(db, 24)
   for s in repository.latestStatuses(db):
     # Token hanya diambil untuk monitor push (parity Java: `"push".equals(kind)`).
     let token =
@@ -54,7 +55,7 @@ proc statuses*(db: Db): seq[MonitorStatus] =
       statusCode: s.statusCode,
       latencyMs: s.latencyMs,
       checkedAt: s.checkedAt,
-      uptime24h: repository.uptimePercent(db, s.monitorId, 24),
+      uptime24h: uptimes.getOrDefault(s.monitorId, -1.0),
       pushToken: token)
 
 proc list*(db: Db): seq[Monitor] =
