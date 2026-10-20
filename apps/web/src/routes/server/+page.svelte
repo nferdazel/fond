@@ -382,11 +382,11 @@
     list-style: none;
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-4);
-    margin: var(--space-2) 0 0;
+    gap: var(--space-3);
+    margin: 2px 0 0;
     padding: 0;
     color: var(--text-muted);
-    font-size: 0.8rem;
+    font-size: 0.74rem;
   }
   .legend li {
     display: inline-flex;
@@ -465,7 +465,7 @@
   .left {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: var(--space-3);
     min-width: 0;
   }
 
@@ -477,10 +477,13 @@
     }
     .left {
       min-height: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
     }
     .left :global(.scene) {
       flex: 1 1 auto;
-      min-height: 0;
+      min-height: 480px;
       max-height: none;
       aspect-ratio: auto;
     }
@@ -503,7 +506,8 @@
   .metrics {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: var(--space-3);
+    gap: var(--space-2);
+    margin-top: auto;
     flex: none;
   }
   @media (max-width: 560px) {
@@ -514,11 +518,11 @@
   .metric {
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    padding: var(--space-2) var(--space-3);
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: 2px;
   }
   .m-head {
     display: flex;
@@ -527,9 +531,9 @@
     gap: var(--space-2);
   }
   .m-head strong {
-    font-size: 1.4rem;
+    font-size: 1.15rem;
     font-weight: 800;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
   }
   .m-head strong.bad {
@@ -537,7 +541,7 @@
   }
   .m-sub {
     color: var(--text-muted);
-    font-size: 0.78rem;
+    font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
   }
 
