@@ -110,6 +110,28 @@
     return Math.round(kb / 1024) + ' MB';
   }
 
+  type MonitorCategory = 'api' | 'web' | 'infra';
+  let activeFilter = $state<'all' | MonitorCategory>('all');
+
+  function categorizeMonitor(m: MonitorStatus): MonitorCategory {
+    const name = m.name.toLowerCase();
+    if (name.endsWith(' api') || name.includes(' api')) return 'api';
+    if (name.endsWith(' web') || name.includes(' web')) return 'web';
+    return 'infra';
+  }
+
+  const apiMonitors = $derived(monitors.filter((m) => categorizeMonitor(m) === 'api'));
+  const webMonitors = $derived(monitors.filter((m) => categorizeMonitor(m) === 'web'));
+  const infraMonitors = $derived(monitors.filter((m) => categorizeMonitor(m) === 'infra'));
+
+  const sections = $derived(
+    [
+      { id: 'api' as const, title: t('server.secApi'), items: apiMonitors },
+      { id: 'web' as const, title: t('server.secWeb'), items: webMonitors },
+      { id: 'infra' as const, title: t('server.secInfra'), items: infraMonitors }
+    ].filter((s) => (activeFilter === 'all' || s.id === activeFilter) && s.items.length > 0)
+  );
+
   const upCount = $derived(monitors.filter((m) => m.up === true).length);
 
   function formatIncident(inc: { startedAt: string; resolvedAt: string | null }): string {
@@ -205,52 +227,146 @@
       </section>
 
       <section class="right">
-        <h2>{t('server.monitorsTitle')}</h2>
-        <ul class="services">
-          {#each monitors as m (m.id)}
-            <li class:down={m.up === false} class:unknown={m.up === null}>
-              <span
-                class="badge"
-                class:ok={m.up === true}
-                class:unk={m.up === null}
-                aria-hidden="true"
-              >
-                {m.up === true ? '✓' : m.up === false ? '✕' : '·'}
-              </span>
-              <span class="svc-name">{m.name}</span>
-              <span class="svc-status">
-                {m.up === true
-                  ? t('server.up')
-                  : m.up === false
-                    ? t('server.down')
-                    : t('server.pending')}
-                {#if m.kind === 'push' && m.pushToken && m.up !== true}
-                  <button
-                    class="tiny"
-                    title={t('server.copyToken')}
-                    onclick={() => navigator.clipboard?.writeText(m.pushToken ?? '')}>token</button
-                  >
-                {/if}
-              </span>
-              <span class="svc-uptime" title={t('server.uptime24hTitle')}>
-                {m.uptime24h < 0 ? t('server.noData') : m.uptime24h.toFixed(1) + '%'}
-              </span>
-              <a class="svc-link" href={m.url} target="_blank" rel="noopener">{t('common.open')}</a>
-            </li>
-          {/each}
-        </ul>
+        <div class="right-header">
+          <h2>{t('server.monitorsTitle')}</h2>
+          <span class="monitors-total">
+            {upCount}/{monitors.length}
+            {t('server.up').toLowerCase()}
+          </span>
+        </div>
 
-        {#if incidents.length > 0}
-          <h2>{t('server.incidentsTitle')}</h2>
-          <ul class="incidents">
-            {#each incidents.slice(0, 6) as inc (inc.id)}
-              <li>
-                <span class="inc-name">{inc.monitorName}</span>
-                <span class="inc-time">{formatIncident(inc)}</span>
-              </li>
-            {/each}
-          </ul>
-        {/if}
+        <div class="filter-tabs" role="tablist" aria-label="Filter monitor">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeFilter === 'all'}
+            class:active={activeFilter === 'all'}
+            onclick={() => (activeFilter = 'all')}
+          >
+            <span>{t('server.filterAll')}</span>
+            <span class="count">{monitors.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeFilter === 'api'}
+            class:active={activeFilter === 'api'}
+            onclick={() => (activeFilter = 'api')}
+          >
+            <span>{t('server.filterApi')}</span>
+            <span class="count">{apiMonitors.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeFilter === 'web'}
+            class:active={activeFilter === 'web'}
+            onclick={() => (activeFilter = 'web')}
+          >
+            <span>{t('server.filterWeb')}</span>
+            <span class="count">{webMonitors.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeFilter === 'infra'}
+            class:active={activeFilter === 'infra'}
+            onclick={() => (activeFilter = 'infra')}
+          >
+            <span>{t('server.filterInfra')}</span>
+            <span class="count">{infraMonitors.length}</span>
+          </button>
+        </div>
+
+        <div class="monitor-sections">
+          {#each sections as sec (sec.id)}
+            <div class="section-group">
+              <div class="sec-head">
+                <span class="sec-title">{sec.title}</span>
+                <span class="sec-count">
+                  {sec.items.filter((m) => m.up === true).length}/{sec.items.length}
+                  {t('server.up').toLowerCase()}
+                </span>
+              </div>
+              <ul class="services">
+                {#each sec.items as m (m.id)}
+                  <li class:down={m.up === false} class:unknown={m.up === null}>
+                    <span
+                      class="badge"
+                      class:ok={m.up === true}
+                      class:down={m.up === false}
+                      class:unk={m.up === null}
+                      title={m.up === true
+                        ? t('server.up')
+                        : m.up === false
+                          ? t('server.down')
+                          : t('server.pending')}
+                      aria-hidden="true"
+                    >
+                      {m.up === true ? '✓' : m.up === false ? '✕' : '·'}
+                    </span>
+                    <div class="svc-info">
+                      <span class="svc-name">{m.name}</span>
+                    </div>
+                    <div class="svc-rtt" title="Round Trip Time / Latency">
+                      {#if m.latencyMs !== null}
+                        <span class="rtt-val" class:slow={m.latencyMs > 500}>
+                          {m.latencyMs}<span class="unit">ms</span>
+                        </span>
+                      {:else if m.kind === 'push'}
+                        <span class="rtt-tag">push</span>
+                      {:else if m.kind === 'tcp'}
+                        <span class="rtt-tag">tcp</span>
+                      {:else}
+                        <span class="rtt-muted">—</span>
+                      {/if}
+                    </div>
+                    <div class="svc-uptime" title={t('server.uptime24hTitle')}>
+                      {#if m.uptime24h < 0}
+                        <span class="uptime-muted">{t('server.noData')}</span>
+                      {:else}
+                        <span class="uptime-val" class:bad={m.uptime24h < 95}>
+                          {m.uptime24h.toFixed(1)}%
+                        </span>
+                      {/if}
+                    </div>
+                    <div class="svc-action">
+                      {#if m.kind === 'push' && m.pushToken}
+                        <button
+                          class="tiny"
+                          title={t('server.copyToken')}
+                          onclick={() => navigator.clipboard?.writeText(m.pushToken ?? '')}
+                        >
+                          token
+                        </button>
+                      {:else if m.url.startsWith('http://') || m.url.startsWith('https://')}
+                        <a class="svc-link" href={m.url} target="_blank" rel="noopener">
+                          {t('common.open')}
+                        </a>
+                      {/if}
+                    </div>
+                  </li>
+                {/each}
+              </ul>
+            </div>
+          {/each}
+
+          {#if incidents.length > 0}
+            <div class="incidents-group">
+              <div class="sec-head">
+                <span class="sec-title">{t('server.incidentsTitle')}</span>
+              </div>
+              <ul class="incidents">
+                {#each incidents.slice(0, 6) as inc (inc.id)}
+                  <li>
+                    <span class="inc-name">{inc.monitorName}</span>
+                    <span class="inc-time">{formatIncident(inc)}</span>
+                  </li>
+                {/each}
+              </ul>
+            </div>
+          {/if}
+        </div>
       </section>
     </div>
   </div>
@@ -374,7 +490,7 @@
       min-height: 0;
       max-height: 100%;
     }
-    .right .services {
+    .right .monitor-sections {
       flex: 1 1 auto;
       min-height: 0;
       overflow-y: auto;
@@ -425,10 +541,112 @@
     font-variant-numeric: tabular-nums;
   }
 
-  h2 {
-    font-size: var(--fs-h2);
-    margin: 0 0 var(--space-3);
+  .right-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: var(--space-2);
   }
+  .right-header h2 {
+    font-size: var(--fs-h2);
+    margin: 0;
+  }
+  .monitors-total {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .filter-tabs {
+    display: flex;
+    gap: 2px;
+    background: var(--surface-2);
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    margin-bottom: var(--space-3);
+    flex: none;
+  }
+  .filter-tabs button {
+    flex: 1;
+    min-height: 28px;
+    padding: 0.2rem 0.35rem;
+    font-size: 0.74rem;
+    font-weight: 500;
+    border: none;
+    background: transparent;
+    border-radius: calc(var(--radius-sm) - 1px);
+    color: var(--text-muted);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    transition: all var(--motion);
+  }
+  .filter-tabs button:hover {
+    color: var(--text);
+    background: rgba(0, 0, 0, 0.04);
+  }
+  :global([data-theme='dark']) .filter-tabs button:hover {
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .filter-tabs button.active {
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 700;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    border-bottom: 2px solid var(--accent);
+  }
+  .count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.68rem;
+    padding: 0 0.25rem;
+    border-radius: 2px;
+    background: var(--surface-2);
+    color: var(--text-muted);
+    min-width: 1rem;
+    line-height: 1.2;
+  }
+  .filter-tabs button.active .count {
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .monitor-sections {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding-right: 2px;
+  }
+  .section-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .sec-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 0 0.1rem;
+  }
+  .sec-title {
+    font-size: var(--fs-label);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+  .sec-count {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
   .services {
     list-style: none;
     margin: 0;
@@ -444,22 +662,137 @@
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    padding: 0.5rem 0.7rem;
+    padding: 0.45rem 0.65rem;
+    transition:
+      background var(--motion),
+      border-color var(--motion);
   }
-  .svc-uptime {
-    margin-left: auto;
-    font-variant-numeric: tabular-nums;
-    color: var(--text-muted);
-    font-size: 0.82rem;
+  .services li:hover {
+    background: var(--surface-2);
+  }
+  .services li.down {
+    border-color: var(--danger);
+    background: var(--danger-soft);
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.15rem;
+    height: 1.15rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.7rem;
+    font-weight: 700;
+    background: var(--danger);
+    color: #fff;
+    flex: none;
+  }
+  .badge.ok {
+    background: var(--ok);
   }
   .badge.unk {
     background: var(--text-muted);
   }
+
+  .svc-info {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .svc-name {
+    font-weight: 600;
+    font-size: 0.85rem;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .svc-rtt {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    flex: none;
+    min-width: 3.8rem;
+    text-align: right;
+  }
+  .rtt-val {
+    color: var(--text);
+  }
+  .rtt-val.slow {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .rtt-val .unit {
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    margin-left: 1px;
+  }
+  .rtt-tag {
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    background: var(--surface-2);
+    padding: 1px 4px;
+    border-radius: 2px;
+  }
+  .rtt-muted {
+    color: var(--text-muted);
+  }
+
+  .svc-uptime {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+    flex: none;
+    min-width: 3.4rem;
+    text-align: right;
+  }
+  .uptime-val {
+    color: var(--ok);
+    font-weight: 600;
+  }
+  .uptime-val.bad {
+    color: var(--danger);
+    font-weight: 600;
+  }
+  .uptime-muted {
+    color: var(--text-muted);
+    font-size: 0.72rem;
+  }
+
+  .svc-action {
+    flex: none;
+    min-width: 2.2rem;
+    text-align: right;
+  }
+  .svc-link {
+    font-size: 0.75rem;
+    color: var(--accent);
+    text-decoration: none;
+    font-weight: 500;
+  }
+  .svc-link:hover {
+    text-decoration: underline;
+  }
+
   .tiny {
     min-height: 20px;
     padding: 0 0.35rem;
-    font-size: 0.72rem;
-    margin-left: 0.3rem;
+    font-size: 0.68rem;
+  }
+
+  .incidents-group {
+    margin-top: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
   }
   .incidents {
     list-style: none;
@@ -480,32 +813,8 @@
     color: var(--text);
     font-weight: 500;
   }
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.2rem;
-    height: 1.2rem;
-    border-radius: 50%;
-    font-size: 0.72rem;
-    font-weight: 700;
-    background: var(--danger);
-    color: #fff;
-    flex: none;
-  }
-  .badge.ok {
-    background: var(--ok);
-  }
-  .svc-name {
-    font-weight: 600;
-  }
-  .svc-status {
-    color: var(--text-muted);
-    font-size: 0.82rem;
-  }
-  .svc-link {
-    margin-left: auto;
-    font-size: 0.8rem;
+  .inc-time {
+    font-variant-numeric: tabular-nums;
   }
   @media (prefers-reduced-motion: reduce) {
     .dot.live {
