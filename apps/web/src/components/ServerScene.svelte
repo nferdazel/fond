@@ -1,19 +1,15 @@
 <script lang="ts">
   /**
-   * Peta operasi 3D (Three.js) — "Flagship Industrial Modular Telemetry Map".
+   * Peta operasi 3D (Three.js) — "Datacenter Facility Environmental Diorama".
    *
-   * Fitur Unggulan:
-   * 1. Presets Kamera Cerdas (ISO 45°, FRONT, TOP PCB) dengan interpolasi slerp/lerp halus.
-   * 2. Interaksi Drag/Orbit manual dengan inertia dan spring-back.
-   * 3. Hardware Detailing:
-   *    - Host Mainframe dengan rotor kipas pendingin aktif (RPM dinamis mengikuti CPU load).
-   *    - Rack ears dengan baut rivet & tuas mekanik.
-   *    - Meter LED fisik tersegmentasi (CPU, RAM, Disk) dengan diffuser.
-   *    - Modular Blade server dengan heatsink cooling fins, latch release, dan via pad emas di lantai.
-   * 4. Transmisi Data Interaktif:
-   *    - Tombol manual "PING // TRANSMIT ⚡" (atau Space bar) untuk memicu burst gelombang paket data ke seluruh node.
-   *    - Efek optical flare pada lens blade dan kontak riak (ripple ring) saat paket tiba.
-   * 5. Mode Inspeksi / Click to Lock: Klik blade untuk mengunci fokus & menampilkan Callout Telemetry HUD presisi tinggi.
+   * Konsep:
+   * - Miniatur fasilitas datacenter (SimCity / environmental diorama) di atas slab lantai beton arsitektural.
+   * - Gedung Pusat Komando (Central Command Hub) dengan menara radar antena berputar & meter LED metrik host.
+   * - Pod Racks layanan (API, Web, Infrastruktur Database Silo) dengan docking bay dan plang identifikasi.
+   * - Autonomous Carrier Bots (AGV Shuttles) yang mondar-mandir di jalanan fasilitas mengangkut telemetry payload,
+   *   parkir di bay pod, melakukan bongkar muat (loading/unloading), dan kembali ke pusat komando.
+   * - Sorotan Lampu (Spotlight) sinematik saat pod/bot disorot atau di-klik untuk inspeksi mendalam.
+   * - Kamera Isometrik Diorama bebas di-drag / di-orbit, dengan preset sudut pandang (DIORAMA, YARD, STREET).
    */
   import { onMount, onDestroy } from 'svelte';
   import * as THREE from 'three';
@@ -29,27 +25,29 @@
   let sceneError = $state('');
 
   // Mode Kamera & Toolbar
-  type CameraPreset = 'iso' | 'front' | 'top';
-  let activePreset = $state<CameraPreset>('iso');
-  let inspecting = $state<string | null>(null); // locked node name
-  let isTransmitting = $state(false);
+  type ViewPreset = 'diorama' | 'yard' | 'street';
+  let activePreset = $state<ViewPreset>('diorama');
+  let selectedPodId = $state<string | null>(null);
+  let trackedBotId = $state<string | null>(null);
 
-  // State HUD Interaktif
-  type HoverTarget =
-    | { type: 'core'; load: string; mem: string; disk: string }
+  // State HUD & Interaktivitas
+  type InspectTarget =
+    | { type: 'hub'; name: string; load: string; mem: string; disk: string }
     | {
-        type: 'node';
+        type: 'pod';
         name: string;
+        bay: string;
+        category: string;
         up: boolean;
         millis: number;
         url: string;
         status: number;
-        rating: 'fast' | 'nominal' | 'slow';
+        botState: string;
       }
     | null;
 
-  let hovered = $state<HoverTarget>(null);
-  let hudPos = $state<{ x: number; y: number } | null>(null);
+  let inspection = $state<InspectTarget>(null);
+  let hudCoords = $state<{ x: number; y: number } | null>(null);
 
   let renderer: THREE.WebGLRenderer | null = null;
   let scene: THREE.Scene | null = null;
@@ -60,61 +58,68 @@
   let running = false;
 
   // Kamera Dinamis & Drag Orbit
-  const CAM_PRESETS: Record<CameraPreset, { pos: THREE.Vector3; target: THREE.Vector3 }> = {
-    iso: { pos: new THREE.Vector3(7.0, 5.8, 8.2), target: new THREE.Vector3(0, 0.45, 0) },
-    front: { pos: new THREE.Vector3(0, 4.4, 11.2), target: new THREE.Vector3(0, 0.65, 0) },
-    top: { pos: new THREE.Vector3(0, 11.0, 0.2), target: new THREE.Vector3(0, 0, 0) }
+  const CAM_PRESETS: Record<ViewPreset, { pos: THREE.Vector3; target: THREE.Vector3 }> = {
+    diorama: { pos: new THREE.Vector3(12.0, 11.0, 14.0), target: new THREE.Vector3(0, 0.4, 0) },
+    yard: { pos: new THREE.Vector3(0.1, 16.0, 8.0), target: new THREE.Vector3(0, 0, 0) },
+    street: { pos: new THREE.Vector3(8.5, 4.2, 7.5), target: new THREE.Vector3(0, 0.8, -1.0) }
   };
 
-  let camCurrentPos = new THREE.Vector3(7.0, 5.8, 8.2);
-  let camTargetPos = new THREE.Vector3(7.0, 5.8, 8.2);
-  let camCurrentLook = new THREE.Vector3(0, 0.45, 0);
-  let camTargetLook = new THREE.Vector3(0, 0.45, 0);
+  let camCurrentPos = new THREE.Vector3(12.0, 11.0, 14.0);
+  let camTargetPos = new THREE.Vector3(12.0, 11.0, 14.0);
+  let camCurrentLook = new THREE.Vector3(0, 0.4, 0);
+  let camTargetLook = new THREE.Vector3(0, 0.4, 0);
 
   // Drag interaction state
   let isDragging = false;
   let previousMousePosition = { x: 0, y: 0 };
-  let orbitSpherical = new THREE.Spherical(12, Math.PI / 3.4, Math.PI / 4);
-  let targetOrbitRadius = 12;
+  let orbitSpherical = new THREE.Spherical(20, Math.PI / 3.2, Math.PI / 4);
 
-  // Objek Inti Host
-  let coreGroup: THREE.Group | null = null;
-  let coreMesh: THREE.Mesh | null = null;
-  let coreBeacon: THREE.Mesh | null = null;
-  let coolingFanRotor: THREE.Group | null = null;
+  // Elemen Lingkungan Datacenter
+  let hubGroup: THREE.Group | null = null;
+  let radarAntenna: THREE.Group | null = null;
+  let inspectionSpotlight: THREE.SpotLight | null = null;
   let cpuSegments: THREE.Mesh[] = [];
   let memSegments: THREE.Mesh[] = [];
   let diskSegments: THREE.Mesh[] = [];
 
-  // Data Blade & Trace
-  type BladeNode = {
+  // Data Pod & AGV Bots
+  type PodBay = {
     name: string;
     url: string;
     up: boolean;
     millis: number;
     status: number;
-    group: THREE.Group;
-    body: THREE.Mesh;
-    lens: THREE.Mesh;
-    lensLight: THREE.PointLight | null;
-    edges: THREE.LineSegments;
-    targetY: number;
-    currentY: number;
-    basePos: THREE.Vector3;
-    traceWaypoints: THREE.Vector3[];
-    packetMeshes: THREE.Mesh[];
-    packetProgress: number[];
-    flareIntensity: number;
+    category: 'api' | 'web' | 'infra';
+    bayCode: string;
+    podGroup: THREE.Group;
+    dockPosition: THREE.Vector3;
+    beaconMesh: THREE.Mesh;
+    beaconLight: THREE.PointLight | null;
+    hazardMesh: THREE.Mesh | null;
   };
 
-  let blades: BladeNode[] = [];
-  let traceLines: THREE.Line[] = [];
+  type CarrierBot = {
+    id: string;
+    targetPodName: string;
+    group: THREE.Group;
+    cargoMesh: THREE.Mesh;
+    headlight: THREE.PointLight;
+    state: 'to_pod' | 'unloading' | 'to_hub' | 'idle';
+    progress: number;
+    speed: number;
+    timer: number;
+    startPos: THREE.Vector3;
+    endPos: THREE.Vector3;
+  };
+
+  let podBays = $state<PodBay[]>([]);
+  let carrierBots = $state<CarrierBot[]>([]);
   let interactiveObjects: THREE.Object3D[] = [];
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2(-999, -999);
 
-  // Palet Warna Standar DESIGN.md
+  // Palet Warna Standar
   let COLOR_OK = new THREE.Color('#1f7a4d');
   let COLOR_ACCENT = new THREE.Color('#b23a1a');
   let COLOR_DANGER = new THREE.Color('#a5271f');
@@ -138,59 +143,46 @@
     return {
       dark,
       bg: cssColor('--canvas', dark ? '#141311' : '#f4f1ea'),
-      gridMajor: dark ? 0x2b2721 : 0xd2cbbe,
-      gridMinor: dark ? 0x1d1b17 : 0xe4ded3,
-      chassis: dark ? 0x181614 : 0x24221f,
-      traceBase: dark ? 0x26221c : 0xd5cebe,
-      goldContact: dark ? 0x8a6d3b : 0xab8b54
+      slabBase: dark ? 0x181614 : 0xded8cb,
+      slabEdge: dark ? 0x11100e : 0xc7c0b2,
+      roadAsphalt: dark ? 0x1f1c19 : 0xede8dc,
+      roadMarking: dark ? 0x4a453d : 0xc4bcac,
+      podWall: dark ? 0x221f1b : 0xe4dfd4,
+      podRoof: dark ? 0x161412 : 0xd2cbbd,
+      cableTray: dark ? 0x3d3016 : 0xb8924b
     };
   }
 
-  function setCameraPreset(preset: CameraPreset) {
+  function setPreset(preset: ViewPreset) {
     activePreset = preset;
+    trackedBotId = null;
+    selectedPodId = null;
+    inspection = null;
+    hudCoords = null;
+    if (inspectionSpotlight) inspectionSpotlight.intensity = 0;
+
     const target = CAM_PRESETS[preset];
     camTargetPos.copy(target.pos);
     camTargetLook.copy(target.target);
 
-    // Update spherical coords for orbit consistency
     const offset = target.pos.clone().sub(target.target);
     orbitSpherical.setFromVector3(offset);
-    targetOrbitRadius = orbitSpherical.radius;
-  }
-
-  function triggerPingBurst() {
-    if (isTransmitting) return;
-    isTransmitting = true;
-
-    // Reset progress packets to 0 so they burst out simultaneously from core
-    blades.forEach((b) => {
-      b.packetProgress = b.packetProgress.map(() => 0);
-      b.flareIntensity = 1.0;
-    });
-
-    if (coreBeacon) {
-      (coreBeacon.material as THREE.MeshStandardMaterial).emissiveIntensity = 2.4;
-    }
-
-    setTimeout(() => {
-      isTransmitting = false;
-    }, 1200);
   }
 
   function buildScene() {
     if (!canvasEl) return;
     refreshColors();
-    const { dark, bg, gridMajor, gridMinor } = themeInfo();
+    const { dark, bg } = themeInfo();
 
     scene = new THREE.Scene();
     scene.background = bg;
-    scene.fog = new THREE.Fog(bg.getHex(), 15, 36);
+    scene.fog = new THREE.Fog(bg.getHex(), 20, 52);
 
     const w = canvasEl.clientWidth || 600;
     const h = canvasEl.clientHeight || 360;
 
-    camera = new THREE.PerspectiveCamera(32, w / h, 0.1, 100);
-    setCameraPreset('iso');
+    camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 100);
+    setPreset('diorama');
     camera.position.copy(camTargetPos);
     camera.lookAt(camTargetLook);
 
@@ -206,10 +198,10 @@
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
 
-    // IBL sintetis untuk kilau metalik industrial
+    // IBL sintetis
     const envScene = new THREE.Scene();
     {
-      const top = new THREE.Color(dark ? 0x423c34 : 0xffffff);
+      const top = new THREE.Color(dark ? 0x484239 : 0xffffff);
       const bottom = new THREE.Color(dark ? 0x14120f : 0xd8d1c2);
       const g = new THREE.SphereGeometry(10, 16, 8);
       const colors: number[] = [];
@@ -235,218 +227,293 @@
       (m.material as THREE.Material)?.dispose();
     });
 
-    // Pencahayaan terarah bergaya instrumen studio
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
-    keyLight.position.set(7, 12, 8);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 32;
-    keyLight.shadow.camera.left = -10;
-    keyLight.shadow.camera.right = 10;
-    keyLight.shadow.camera.top = 10;
-    keyLight.shadow.camera.bottom = -10;
-    keyLight.shadow.bias = -0.0004;
-    scene.add(keyLight);
+    // Pencahayaan Arsitektural / Studio Matahari Lembut
+    const sunLight = new THREE.DirectionalLight(0xfffaed, 2.3);
+    sunLight.position.set(12, 18, 12);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.camera.near = 2;
+    sunLight.shadow.camera.far = 45;
+    sunLight.shadow.camera.left = -15;
+    sunLight.shadow.camera.right = 15;
+    sunLight.shadow.camera.top = 15;
+    sunLight.shadow.camera.bottom = -15;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
 
-    const fillLight = new THREE.DirectionalLight(0xd4d8e0, 0.65);
-    fillLight.position.set(-8, 6, -3);
-    scene.add(fillLight);
+    const skyFill = new THREE.DirectionalLight(0xdbe3ed, 0.65);
+    skyFill.position.set(-10, 8, -6);
+    scene.add(skyFill);
 
-    const rimLight = new THREE.PointLight(COLOR_ACCENT.getHex(), 2.4, 20);
-    rimLight.position.set(0, 3.8, -4);
-    scene.add(rimLight);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.35));
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.25));
+    // Spotlight inspeksi interaktif yang menyorot bay terpilih
+    inspectionSpotlight = new THREE.SpotLight(0xffffff, 0, 22, Math.PI / 6, 0.4, 1);
+    inspectionSpotlight.position.set(0, 8, 0);
+    scene.add(inspectionSpotlight);
+    scene.add(inspectionSpotlight.target);
 
-    // Lantai instrumen: Grid primer & sekunder presisi
-    const majorGrid = new THREE.GridHelper(26, 26, gridMajor, gridMajor);
-    majorGrid.position.y = 0.001;
-    scene.add(majorGrid);
-
-    const minorGrid = new THREE.GridHelper(26, 104, gridMinor, gridMinor);
-    minorGrid.position.y = 0.0005;
-    scene.add(minorGrid);
-
-    // Catcher bayangan lembut di atas kanvas
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(54, 54),
-      new THREE.ShadowMaterial({ opacity: dark ? 0.45 : 0.16 })
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = 0;
-    floor.receiveShadow = true;
-    scene.add(floor);
-
-    buildHostCore();
+    buildDioramaFacilityPlatform();
+    buildCentralOperationsHub();
   }
 
   /**
-   * Mainframe Core (Gateway Host) dengan hardware detail:
-   * - Kipas pendingin aktif (rotary fan rotor).
-   * - Rack ears & baut rivet.
-   * - Meter LED fisik 3-baris (CPU/RAM/Disk).
-   * - Optical beacon prism terakota.
+   * Platform dasar miniatur diorama beton arsitektural + jalanan aspal datacenter.
    */
-  function buildHostCore() {
+  function buildDioramaFacilityPlatform() {
     if (!scene) return;
-    const { chassis, dark } = themeInfo();
+    const { slabBase, slabEdge, roadAsphalt, roadMarking, cableTray, dark } = themeInfo();
 
-    coreGroup = new THREE.Group();
-    coreGroup.position.set(0, 0, 0);
+    // 1. Slab Dasar Miniatur Timbul (Architectural Base Platform)
+    const slabWidth = 22;
+    const slabLength = 17;
+    const slabDepth = 0.5;
 
-    // 1. Chassis Frame Utama
-    const chassisGeo = new THREE.BoxGeometry(1.68, 0.74, 1.15);
-    const chassisMat = new THREE.MeshStandardMaterial({
-      color: chassis,
-      metalness: 0.88,
-      roughness: 0.22
+    const slabGeo = new THREE.BoxGeometry(slabWidth, slabDepth, slabLength);
+    const slabMat = new THREE.MeshStandardMaterial({
+      color: slabBase,
+      roughness: 0.85,
+      metalness: 0.15
     });
-    coreMesh = new THREE.Mesh(chassisGeo, chassisMat);
-    coreMesh.position.y = 0.37;
-    coreMesh.castShadow = true;
-    coreMesh.receiveShadow = true;
-    coreMesh.userData = { isCore: true };
-    coreGroup.add(coreMesh);
-    interactiveObjects.push(coreMesh);
+    const slab = new THREE.Mesh(slabGeo, slabMat);
+    slab.position.y = -slabDepth / 2;
+    slab.receiveShadow = true;
+    scene.add(slab);
 
-    // Garis bevel teknis
-    const edges = new THREE.LineSegments(
-      new THREE.EdgesGeometry(chassisGeo),
-      new THREE.LineBasicMaterial({
-        color: COLOR_ACCENT,
-        transparent: true,
-        opacity: dark ? 0.75 : 0.6
-      })
+    // Bevel garis bawah slab
+    const slabEdges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(slabGeo),
+      new THREE.LineBasicMaterial({ color: slabEdge, opacity: 0.6, transparent: true })
     );
-    edges.position.copy(coreMesh.position);
-    coreGroup.add(edges);
+    slabEdges.position.copy(slab.position);
+    scene.add(slabEdges);
 
-    // 2. Rack Mounting Ears & Rivets di sisi kiri dan kanan
-    const earMat = new THREE.MeshStandardMaterial({
-      color: dark ? 0x22201d : 0x3d3934,
-      metalness: 0.9,
-      roughness: 0.2
+    // 2. Jalur Jalanan Aspal untuk AGV Carrier Bots (Main Circulation Loop)
+    const roadMat = new THREE.MeshStandardMaterial({
+      color: roadAsphalt,
+      roughness: 0.9,
+      metalness: 0.1
     });
-    [-0.86, 0.86].forEach((x) => {
-      const ear = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.74, 0.16), earMat);
-      ear.position.set(x, 0.37, 0.48);
-      coreGroup?.add(ear);
 
-      // Baut rivet
-      for (let r = 0; r < 2; r++) {
-        const rivet = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.016, 0.016, 0.02, 8),
-          new THREE.MeshBasicMaterial({ color: 0x99948a })
+    // Main central arterial road (menghubungkan Central Hub di Utara ke pod-pod)
+    const mainAvenue = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 11), roadMat);
+    mainAvenue.rotation.x = -Math.PI / 2;
+    mainAvenue.position.set(0, 0.002, 1.5);
+    mainAvenue.receiveShadow = true;
+    scene.add(mainAvenue);
+
+    // West crossroad (Akses ke API Pods)
+    const westStreet = new THREE.Mesh(new THREE.PlaneGeometry(8, 2.4), roadMat);
+    westStreet.rotation.x = -Math.PI / 2;
+    westStreet.position.set(-5.0, 0.002, 1.0);
+    westStreet.receiveShadow = true;
+    scene.add(westStreet);
+
+    // East crossroad (Akses ke Web Pods)
+    const eastStreet = new THREE.Mesh(new THREE.PlaneGeometry(8, 2.4), roadMat);
+    eastStreet.rotation.x = -Math.PI / 2;
+    eastStreet.position.set(5.0, 0.002, 1.0);
+    eastStreet.receiveShadow = true;
+    scene.add(eastStreet);
+
+    // South Yard road (Akses ke Infra / Database Silo)
+    const southStreet = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.4), roadMat);
+    southStreet.rotation.x = -Math.PI / 2;
+    southStreet.position.set(0, 0.002, 5.5);
+    southStreet.receiveShadow = true;
+    scene.add(southStreet);
+
+    // 3. Marka Jalan Garis Pandu Magnetik AGV
+    const lineMat = new THREE.LineDashedMaterial({
+      color: roadMarking,
+      dashSize: 0.4,
+      gapSize: 0.3,
+      linewidth: 1
+    });
+    const waypts = [
+      new THREE.Vector3(0, 0.006, -3.2),
+      new THREE.Vector3(0, 0.006, 5.5),
+      new THREE.Vector3(-7, 0.006, 1.0),
+      new THREE.Vector3(7, 0.006, 1.0)
+    ];
+    // Garis marka tengah
+    const centerLineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0.006, -3.2),
+      new THREE.Vector3(0, 0.006, 5.5)
+    ]);
+    const centerLine = new THREE.Line(centerLineGeo, lineMat);
+    centerLine.computeLineDistances();
+    scene.add(centerLine);
+
+    // 4. Overhead Suspended Cable Raceways (Jalur Kabel Kuning Menggantung)
+    const trayGeo = new THREE.BoxGeometry(0.35, 0.12, 9);
+    const trayMat = new THREE.MeshStandardMaterial({
+      color: cableTray,
+      metalness: 0.6,
+      roughness: 0.3
+    });
+    const trayLeft = new THREE.Mesh(trayGeo, trayMat);
+    trayLeft.position.set(-2.4, 2.4, 1.5);
+    scene.add(trayLeft);
+
+    const trayRight = new THREE.Mesh(trayGeo, trayMat);
+    trayRight.position.set(2.4, 2.4, 1.5);
+    scene.add(trayRight);
+
+    // Tiang penyangga overhead cable tray
+    [-2.4, 2.4].forEach((tx) => {
+      [-2, 1.5, 5].forEach((tz) => {
+        const pillar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.04, 0.04, 2.4, 8),
+          new THREE.MeshStandardMaterial({ color: dark ? 0x332f28 : 0x888275 })
         );
-        rivet.rotation.x = Math.PI / 2;
-        rivet.position.set(x, 0.18 + r * 0.38, 0.57);
-        coreGroup?.add(rivet);
-      }
+        pillar.position.set(tx, 1.2, tz);
+        scene?.add(pillar);
+      });
     });
+  }
 
-    // 3. Modul Kipas Pendingin (Cooling Fan) Aktif di bagian atas
-    const fanGrill = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.24, 0.24, 0.02, 16),
-      new THREE.MeshBasicMaterial({ color: 0x11100e })
-    );
-    fanGrill.position.set(0, 0.745, -0.18);
-    coreGroup.add(fanGrill);
+  /**
+   * Gedung Pusat Operasi (Central Operations Command & Gateway Hub).
+   */
+  function buildCentralOperationsHub() {
+    if (!scene) return;
+    const { podWall, podRoof, dark } = themeInfo();
 
-    coolingFanRotor = new THREE.Group();
-    coolingFanRotor.position.copy(fanGrill.position);
-    const bladeMat = new THREE.MeshBasicMaterial({ color: dark ? 0x3a362f : 0x888277 });
-    for (let f = 0; f < 4; f++) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.01, 0.05), bladeMat);
-      blade.rotation.y = (f * Math.PI) / 4;
-      coolingFanRotor.add(blade);
-    }
-    coreGroup.add(coolingFanRotor);
+    hubGroup = new THREE.Group();
+    hubGroup.position.set(0, 0, -4.5);
 
-    // 4. Optical Beacon di atas mainframe (Heartbeat instrumen)
-    const beaconGeo = new THREE.BoxGeometry(0.26, 0.07, 0.26);
-    const beaconMat = new THREE.MeshStandardMaterial({
-      color: COLOR_ACCENT,
-      emissive: COLOR_ACCENT,
-      emissiveIntensity: 0.9,
-      metalness: 0.2,
-      roughness: 0.1
+    // 1. Gedung Utama Fasilitas
+    const bldGeo = new THREE.BoxGeometry(6.2, 1.8, 3.2);
+    const bldMat = new THREE.MeshStandardMaterial({
+      color: podWall,
+      metalness: 0.4,
+      roughness: 0.5
     });
-    coreBeacon = new THREE.Mesh(beaconGeo, beaconMat);
-    coreBeacon.position.set(0, 0.77, 0.22);
-    coreGroup.add(coreBeacon);
+    const building = new THREE.Mesh(bldGeo, bldMat);
+    building.position.y = 0.9;
+    building.castShadow = true;
+    building.receiveShadow = true;
+    building.userData = { isHub: true };
+    hubGroup.add(building);
+    interactiveObjects.push(building);
 
-    // 5. Panel meter LED fisik di muka chassis (CPU / RAM / Disk)
+    // Lis atap arsitektur
+    const roofGeo = new THREE.BoxGeometry(6.4, 0.15, 3.4);
+    const roofMat = new THREE.MeshStandardMaterial({ color: podRoof, roughness: 0.7 });
+    const roof = new THREE.Mesh(roofGeo, roofMat);
+    roof.position.y = 1.875;
+    hubGroup.add(roof);
+
+    // 2. Kaca Mezzanine Observasi dengan Panel LED Terbaca
+    const glassGeo = new THREE.BoxGeometry(4.8, 0.65, 0.06);
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x111315,
+      metalness: 0.9,
+      roughness: 0.1,
+      transparent: true,
+      opacity: 0.92
+    });
+    const glass = new THREE.Mesh(glassGeo, glassMat);
+    glass.position.set(0, 1.25, 1.62);
+    hubGroup.add(glass);
+
+    // 3. Meter LED Fisik Host Terintegrasi pada Kaca Fasilitas
     cpuSegments = [];
     memSegments = [];
     diskSegments = [];
 
-    const meterTypes = [
-      { name: 'cpu', x: -0.44, segments: cpuSegments },
+    const meterConfigs = [
+      { name: 'cpu', x: -1.4, segments: cpuSegments },
       { name: 'mem', x: 0.0, segments: memSegments },
-      { name: 'disk', x: 0.44, segments: diskSegments }
+      { name: 'disk', x: 1.4, segments: diskSegments }
     ];
 
-    const segCount = 6;
-    meterTypes.forEach((m) => {
-      // Bezel slot kaca
-      const slotBezel = new THREE.Mesh(
-        new THREE.BoxGeometry(0.18, 0.44, 0.02),
-        new THREE.MeshBasicMaterial({ color: 0x0c0b0a })
-      );
-      slotBezel.position.set(m.x, 0.37, 0.578);
-      coreGroup?.add(slotBezel);
-
-      for (let s = 0; s < segCount; s++) {
-        const segGeo = new THREE.BoxGeometry(0.13, 0.046, 0.015);
+    meterConfigs.forEach((m) => {
+      for (let s = 0; s < 5; s++) {
+        const segGeo = new THREE.BoxGeometry(0.26, 0.07, 0.02);
         const segMat = new THREE.MeshStandardMaterial({
           color: COLOR_INACTIVE,
-          metalness: 0.5,
-          roughness: 0.35,
           emissive: COLOR_INACTIVE,
           emissiveIntensity: 0.1
         });
-        const segMesh = new THREE.Mesh(segGeo, segMat);
-        segMesh.position.set(m.x, 0.2 + s * 0.068, 0.585);
-        coreGroup?.add(segMesh);
-        m.segments.push(segMesh);
+        const seg = new THREE.Mesh(segGeo, segMat);
+        seg.position.set(m.x, 1.05 + s * 0.1, 1.64);
+        hubGroup?.add(seg);
+        m.segments.push(seg);
       }
     });
 
-    // Label teks mikro instrumen "GATEWAY // HOST"
-    const coreLabel = makeLabel('GATEWAY // HOST', '#b23a1a');
-    coreLabel.position.set(0, 1.05, 0);
-    coreGroup.add(coreLabel);
+    // 4. Loading Bay Dock Pintu Gerbang Bot AGV (Departure Gate)
+    const gateGeo = new THREE.BoxGeometry(1.6, 0.8, 0.08);
+    const gateMat = new THREE.MeshBasicMaterial({ color: 0x090807 });
+    const gate = new THREE.Mesh(gateGeo, gateMat);
+    gate.position.set(0, 0.4, 1.62);
+    hubGroup.add(gate);
 
-    scene.add(coreGroup);
+    // Hazard stripes di atas gate
+    const hazardBar = new THREE.Mesh(
+      new THREE.BoxGeometry(1.7, 0.08, 0.04),
+      new THREE.MeshBasicMaterial({ color: 0xeab308 })
+    );
+    hazardBar.position.set(0, 0.85, 1.64);
+    hubGroup.add(hazardBar);
+
+    // 5. Menara Radar Komunikasi Antena Berputar
+    radarAntenna = new THREE.Group();
+    radarAntenna.position.set(2.0, 1.95, -0.6);
+
+    const mast = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.04, 0.06, 0.9, 8),
+      new THREE.MeshStandardMaterial({ color: 0x555148 })
+    );
+    mast.position.y = 0.45;
+    radarAntenna.add(mast);
+
+    const dish = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.35, 0.05, 0.12, 12, 1, true),
+      new THREE.MeshStandardMaterial({
+        color: COLOR_ACCENT,
+        metalness: 0.5,
+        roughness: 0.3,
+        side: THREE.DoubleSide
+      })
+    );
+    dish.rotation.x = Math.PI / 3;
+    dish.position.y = 0.9;
+    radarAntenna.add(dish);
+
+    hubGroup.add(radarAntenna);
+
+    // 6. Plang Nama Fasilitas
+    const hubSign = makeDioramaSign('GATEWAY // CENTRAL HUB', '#e4683f');
+    hubSign.position.set(0, 2.3, 1.6);
+    hubGroup.add(hubSign);
+
+    scene.add(hubGroup);
   }
 
-  /**
-   * Pembuat sprite teks resolusi tinggi (2x crisp) untuk viewport 3D.
-   */
-  function makeLabel(text: string, color = '#e8e4da'): THREE.Sprite {
+  function makeDioramaSign(text: string, color = '#edeae2'): THREE.Sprite {
     const dpr = 2;
-    const fs = 32 * dpr;
-    const pad = 12 * dpr;
+    const fs = 28 * dpr;
+    const pad = 10 * dpr;
     const cv = document.createElement('canvas');
     const ctx = cv.getContext('2d')!;
-    ctx.font = `600 ${fs}px "Archivo", "Segoe UI", system-ui, sans-serif`;
+    ctx.font = `700 ${fs}px "Archivo", system-ui, sans-serif`;
     const w = Math.ceil(ctx.measureText(text).width) + pad * 2;
     const h = fs + pad * 2;
     cv.width = w;
     cv.height = h;
 
     const c2 = cv.getContext('2d')!;
-    c2.font = `600 ${fs}px "Archivo", "Segoe UI", system-ui, sans-serif`;
+    c2.font = `700 ${fs}px "Archivo", system-ui, sans-serif`;
     c2.textBaseline = 'middle';
 
-    // Background pill mikro semi-transparan untuk keterbacaan sempurna
-    c2.fillStyle = 'rgba(18, 16, 14, 0.85)';
+    c2.fillStyle = 'rgba(14, 12, 10, 0.88)';
     c2.beginPath();
-    c2.roundRect(0, 0, w, h, 6 * dpr);
+    c2.roundRect(0, 0, w, h, 4 * dpr);
     c2.fill();
 
-    // Border aksen tipis
     c2.strokeStyle = 'rgba(255, 255, 255, 0.15)';
     c2.lineWidth = 1 * dpr;
     c2.stroke();
@@ -460,45 +527,26 @@
     const sprite = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })
     );
-    sprite.scale.set((w / dpr) * 0.0038, (h / dpr) * 0.0038, 1);
+    sprite.scale.set((w / dpr) * 0.0035, (h / dpr) * 0.0035, 1);
     return sprite;
   }
 
-  /**
-   * Menghitung posisi blade modular secara terorganisir & seimbang dalam arc industrial.
-   */
-  function calculateBladePosition(
-    i: number,
-    total: number
-  ): {
-    pos: THREE.Vector3;
-    rotY: number;
-  } {
-    const count = Math.max(1, total);
-    const startAngle = Math.PI * 0.16;
-    const endAngle = Math.PI * 0.84;
-    const t = count === 1 ? 0.5 : i / (count - 1);
-    const angle = startAngle + t * (endAngle - startAngle);
-
-    const radiusX = 4.8;
-    const radiusZ = 2.9;
-    const x = Math.cos(angle) * radiusX;
-    const z = Math.sin(angle) * radiusZ + 0.35;
-
-    const rotY = Math.atan2(-x, -z) * 0.45;
-    return { pos: new THREE.Vector3(x, 0, z), rotY };
+  function categorize(name: string): 'api' | 'web' | 'infra' {
+    const low = name.toLowerCase();
+    if (low.includes('api')) return 'api';
+    if (low.includes('web')) return 'web';
+    return 'infra';
   }
 
-  function clearGraph() {
+  function clearFacility() {
     if (!scene) return;
 
-    for (const b of blades) {
-      scene.remove(b.group);
-      b.group.traverse((o: THREE.Object3D) => {
+    for (const p of podBays) {
+      scene.remove(p.podGroup);
+      p.podGroup.traverse((o: THREE.Object3D) => {
         if ((o as THREE.Sprite).isSprite) {
-          const sm = (o as THREE.Sprite).material;
-          sm.map?.dispose();
-          sm.dispose();
+          (o as THREE.Sprite).material.map?.dispose();
+          (o as THREE.Sprite).material.dispose();
           return;
         }
         const m = o as THREE.Mesh;
@@ -507,278 +555,348 @@
         if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
         else mat?.dispose();
       });
-      for (const p of b.packetMeshes) {
-        scene.remove(p);
-        p.geometry.dispose();
-        (p.material as THREE.Material).dispose();
-      }
     }
 
-    for (const l of traceLines) {
-      scene.remove(l);
-      l.geometry.dispose();
-      (l.material as THREE.Material).dispose();
+    for (const b of carrierBots) {
+      scene.remove(b.group);
+      b.group.traverse((o: THREE.Object3D) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        (m.material as THREE.Material)?.dispose();
+      });
     }
 
-    blades = [];
-    traceLines = [];
-    interactiveObjects = coreMesh ? [coreMesh] : [];
+    podBays = [];
+    carrierBots = [];
+    interactiveObjects = hubGroup ? [hubGroup.children[0]] : [];
   }
 
   /**
-   * Membangun modular blade nodes dengan heatsink fins, optical lenses, via pads emas, & PCB traces.
+   * Membangun Pod Racks dan Armada Autonomous Carrier Bots (AGV).
    */
-  function buildGraph(list: ServiceHealth[]) {
+  function buildFacilityUnits(list: ServiceHealth[]) {
     if (!scene) return;
-    clearGraph();
-    const { chassis, traceBase, goldContact, dark } = themeInfo();
-    const total = list.length;
+    clearFacility();
+    const { podWall, podRoof, dark } = themeInfo();
 
-    list.forEach((s, i) => {
-      const { pos, rotY } = calculateBladePosition(i, total);
-      const color = s.up ? COLOR_OK : COLOR_DANGER;
+    // Pisahkan unit berdasarkan zona fasilitas
+    const apiList = list.filter((s) => categorize(s.name) === 'api');
+    const webList = list.filter((s) => categorize(s.name) === 'web');
+    const infraList = list.filter((s) => categorize(s.name) === 'infra');
 
-      const group = new THREE.Group();
-      group.position.copy(pos);
-      group.rotation.y = rotY;
+    // Posisi layout zona
+    // West Wing: API Pods (X: -6.5 s/d -3.5, Z: -1.5 s/d 4.0)
+    apiList.forEach((s, idx) => {
+      const bayCode = `API-${String(idx + 1).padStart(2, '0')}`;
+      const zPos = -1.5 + idx * 1.35;
+      const xPos = -5.8;
+      createPod(s, 'api', bayCode, new THREE.Vector3(xPos, 0, zPos), Math.PI / 2);
+    });
 
-      // 1. Blade Server Chassis
-      const bWidth = 0.54;
-      const bHeight = 0.86;
-      const bDepth = 0.36;
-      const bodyGeo = new THREE.BoxGeometry(bWidth, bHeight, bDepth);
-      const bodyMat = new THREE.MeshStandardMaterial({
-        color: chassis,
-        metalness: 0.86,
-        roughness: 0.26,
-        emissive: color,
-        emissiveIntensity: s.up ? 0.08 : 0.24
-      });
-      const body = new THREE.Mesh(bodyGeo, bodyMat);
-      body.position.y = bHeight / 2;
-      body.castShadow = true;
-      body.receiveShadow = true;
-      body.userData = { bladeIndex: i, name: s.name };
-      group.add(body);
-      interactiveObjects.push(body);
+    // East Wing: Web Pods (X: 3.5 s/d 6.5, Z: -1.5 s/d 4.0)
+    webList.forEach((s, idx) => {
+      const bayCode = `WEB-${String(idx + 1).padStart(2, '0')}`;
+      const zPos = -1.5 + idx * 1.35;
+      const xPos = 5.8;
+      createPod(s, 'web', bayCode, new THREE.Vector3(xPos, 0, zPos), -Math.PI / 2);
+    });
 
-      // Bevel Edges
-      const edges = new THREE.LineSegments(
-        new THREE.EdgesGeometry(bodyGeo),
-        new THREE.LineBasicMaterial({
-          color,
-          transparent: true,
-          opacity: s.up ? (dark ? 0.85 : 0.6) : 0.9
-        })
-      );
-      edges.position.copy(body.position);
-      group.add(edges);
+    // South Yard: Infrastructure Vaults & Silos (X: -4.0 s/d 4.0, Z: 6.2)
+    infraList.forEach((s, idx) => {
+      const bayCode = `INF-${String(idx + 1).padStart(2, '0')}`;
+      const xPos = -3.2 + idx * 3.2;
+      const zPos = 6.2;
+      createPod(s, 'infra', bayCode, new THREE.Vector3(xPos, 0, zPos), Math.PI);
+    });
 
-      // 2. Heatsink Cooling Fins di sisi samping kiri/kanan blade
-      const finMat = new THREE.MeshStandardMaterial({
-        color: dark ? 0x221f1c : 0x555149,
-        metalness: 0.92,
-        roughness: 0.2
-      });
-      for (let fin = 0; fin < 4; fin++) {
-        const finY = 0.26 + fin * 0.14;
-        [-bWidth / 2 - 0.015, bWidth / 2 + 0.015].forEach((finX) => {
-          const finMesh = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.04, bDepth * 0.8), finMat);
-          finMesh.position.set(finX, finY, 0);
-          group.add(finMesh);
-        });
-      }
-
-      // 3. Ejector Release Latch di pojok atas
-      const latch = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, 0.06, 0.06),
-        new THREE.MeshBasicMaterial({ color: 0x99948a })
-      );
-      latch.position.set(bWidth / 2 - 0.06, bHeight + 0.02, bDepth / 2 - 0.06);
-      group.add(latch);
-
-      // 4. Optical Status Indicator Lens (Top) + Local point light
-      const lensGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.08, 12);
-      const lensMat = new THREE.MeshStandardMaterial({
-        color,
-        emissive: color,
-        emissiveIntensity: s.up ? 0.95 : 0.5,
-        metalness: 0.25,
-        roughness: 0.15
-      });
-      const lens = new THREE.Mesh(lensGeo, lensMat);
-      lens.position.set(0, bHeight + 0.04, 0);
-      group.add(lens);
-
-      let lensLight: THREE.PointLight | null = null;
-      if (s.up) {
-        lensLight = new THREE.PointLight(color.getHex(), 0.8, 2.5);
-        lensLight.position.set(0, bHeight + 0.1, 0);
-        group.add(lensLight);
-      }
-
-      // 5. Intake Vents (3 horizontal slots)
-      for (let v = 0; v < 3; v++) {
-        const vent = new THREE.Mesh(
-          new THREE.BoxGeometry(bWidth * 0.74, 0.03, 0.01),
-          new THREE.MeshBasicMaterial({ color: 0x11100e })
-        );
-        vent.position.set(0, 0.24 + v * 0.16, bDepth / 2 + 0.006);
-        group.add(vent);
-      }
-
-      // 6. Base Contact Socket & Via Pads Emas di lantai
-      const padGeo = new THREE.BoxGeometry(bWidth + 0.1, 0.015, bDepth + 0.1);
-      const padMat = new THREE.MeshBasicMaterial({ color: traceBase });
-      const pad = new THREE.Mesh(padGeo, padMat);
-      pad.position.y = 0.008;
-      group.add(pad);
-
-      // 4 Via Pad emas di sudut-sudut socket
-      const viaGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.018, 8);
-      const viaMat = new THREE.MeshBasicMaterial({ color: goldContact });
-      [
-        [-bWidth / 2, -bDepth / 2],
-        [bWidth / 2, -bDepth / 2],
-        [-bWidth / 2, bDepth / 2],
-        [bWidth / 2, bDepth / 2]
-      ].forEach(([vx, vz]) => {
-        const via = new THREE.Mesh(viaGeo, viaMat);
-        via.position.set(vx, 0.01, vz);
-        group.add(via);
-      });
-
-      // 7. Teks Label Blade
-      const label = makeLabel(s.name, s.up ? (dark ? '#e8e4da' : '#22201d') : '#f2b7ae');
-      label.position.set(0, bHeight + 0.34, 0);
-      group.add(label);
-
-      scene!.add(group);
-
-      // 8. Orthogonal PCB Circuit Trace (90° Manhattan Route)
-      const wp0 = new THREE.Vector3(0, 0.008, 0);
-      const wp1 = new THREE.Vector3(pos.x * 0.42, 0.008, 0);
-      const wp2 = new THREE.Vector3(pos.x, 0.008, pos.z * 0.52);
-      const wp3 = new THREE.Vector3(pos.x, 0.008, pos.z);
-      const waypoints = [wp0, wp1, wp2, wp3];
-
-      // Copper trace line
-      const traceGeo = new THREE.BufferGeometry().setFromPoints(waypoints);
-      const traceMat = new THREE.LineBasicMaterial({
-        color: s.up ? color : COLOR_DANGER,
-        transparent: true,
-        opacity: s.up ? (dark ? 0.45 : 0.35) : 0.25
-      });
-      const traceLine = new THREE.Line(traceGeo, traceMat);
-      scene!.add(traceLine);
-      traceLines.push(traceLine);
-
-      // Via pad di tiap titik belokan PCB
-      [wp1, wp2].forEach((turnPt) => {
-        const turnVia = new THREE.Mesh(viaGeo, viaMat);
-        turnVia.position.set(turnPt.x, 0.009, turnPt.z);
-        scene!.add(turnVia);
-      });
-
-      // 9. Telemetry Transmission Packets (Digital Data Streaks)
-      const packetMeshes: THREE.Mesh[] = [];
-      const packetProgress: number[] = [];
-      const packetCount = s.up ? 2 : 0;
-
-      for (let k = 0; k < packetCount; k++) {
-        const pGeo = new THREE.BoxGeometry(0.12, 0.02, 0.04);
-        const pMat = new THREE.MeshBasicMaterial({
-          color,
-          transparent: true,
-          opacity: 0.95
-        });
-        const pMesh = new THREE.Mesh(pGeo, pMat);
-        pMesh.position.copy(wp0);
-        scene!.add(pMesh);
-        packetMeshes.push(pMesh);
-        packetProgress.push(k / packetCount);
-      }
-
-      blades.push({
-        name: s.name,
-        url: s.url,
-        up: s.up,
-        millis: s.millis,
-        status: s.status,
-        group,
-        body,
-        lens,
-        lensLight,
-        edges,
-        targetY: 0,
-        currentY: 0,
-        basePos: pos.clone(),
-        traceWaypoints: waypoints,
-        packetMeshes,
-        packetProgress,
-        flareIntensity: 0
-      });
+    // Buat Carrier Bot AGV untuk tiap layanan
+    podBays.forEach((pod, bIdx) => {
+      createCarrierBot(pod, bIdx);
     });
   }
 
-  function syncGraph(list: ServiceHealth[]) {
+  function createPod(
+    s: ServiceHealth,
+    cat: 'api' | 'web' | 'infra',
+    bayCode: string,
+    pos: THREE.Vector3,
+    rotY: number
+  ) {
+    const { podWall, podRoof, dark } = themeInfo();
+    const color = s.up ? COLOR_OK : COLOR_DANGER;
+
+    const group = new THREE.Group();
+    group.position.copy(pos);
+    group.rotation.y = rotY;
+
+    let dockPos: THREE.Vector3;
+
+    if (cat === 'infra' && s.name.toLowerCase().includes('database')) {
+      // Bentuk Khusus Database: Silo Tabung Magnetic Storage Berputar
+      const siloGeo = new THREE.CylinderGeometry(0.85, 0.85, 1.4, 20);
+      const siloMat = new THREE.MeshStandardMaterial({
+        color: podWall,
+        metalness: 0.8,
+        roughness: 0.25
+      });
+      const silo = new THREE.Mesh(siloGeo, siloMat);
+      silo.position.y = 0.7;
+      silo.castShadow = true;
+      silo.userData = { isPod: true, name: s.name, bayCode };
+      group.add(silo);
+      interactiveObjects.push(silo);
+
+      // Magnetic data rings di badan silo
+      for (let r = 0; r < 3; r++) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.87, 0.03, 8, 24),
+          new THREE.MeshBasicMaterial({ color: s.up ? COLOR_OK : COLOR_DANGER })
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 0.35 + r * 0.35;
+        group.add(ring);
+      }
+      dockPos = pos.clone().add(new THREE.Vector3(0, 0, -1.2));
+    } else {
+      // Server Pod Rack Modular Standar
+      const pWidth = 1.35;
+      const pHeight = 1.25;
+      const pDepth = 1.0;
+
+      const podBodyGeo = new THREE.BoxGeometry(pWidth, pHeight, pDepth);
+      const podBodyMat = new THREE.MeshStandardMaterial({
+        color: podWall,
+        metalness: 0.6,
+        roughness: 0.4
+      });
+      const podBody = new THREE.Mesh(podBodyGeo, podBodyMat);
+      podBody.position.y = pHeight / 2;
+      podBody.castShadow = true;
+      podBody.receiveShadow = true;
+      podBody.userData = { isPod: true, name: s.name, bayCode };
+      group.add(podBody);
+      interactiveObjects.push(podBody);
+
+      // Atap Rack
+      const roof = new THREE.Mesh(
+        new THREE.BoxGeometry(pWidth + 0.1, 0.1, pDepth + 0.1),
+        new THREE.MeshStandardMaterial({ color: podRoof, roughness: 0.6 })
+      );
+      roof.position.y = pHeight + 0.05;
+      group.add(roof);
+
+      // Intake Slot / Ventilasi
+      const slotGeo = new THREE.BoxGeometry(pWidth * 0.75, 0.45, 0.02);
+      const slotMat = new THREE.MeshBasicMaterial({ color: 0x11100e });
+      const slot = new THREE.Mesh(slotGeo, slotMat);
+      slot.position.set(0, 0.55, pDepth / 2 + 0.01);
+      group.add(slot);
+
+      // Arah dock bot di depan pod (berdasarkan rotasi)
+      const forwardOffset = new THREE.Vector3(0, 0, pDepth / 2 + 0.8).applyAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        rotY
+      );
+      dockPos = pos.clone().add(forwardOffset);
+    }
+
+    // Optical Status Beacon di atap pod
+    const beaconGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.15, 12);
+    const beaconMat = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: s.up ? 1.0 : 0.4,
+      roughness: 0.1
+    });
+    const beacon = new THREE.Mesh(beaconGeo, beaconMat);
+    beacon.position.set(0, 1.4, 0);
+    group.add(beacon);
+
+    let beaconLight: THREE.PointLight | null = null;
+    if (s.up) {
+      beaconLight = new THREE.PointLight(color.getHex(), 0.7, 2.5);
+      beaconLight.position.set(0, 1.5, 0);
+      group.add(beaconLight);
+    }
+
+    // Hazard barricade jika pod DOWN
+    let hazardMesh: THREE.Mesh | null = null;
+    if (!s.up) {
+      const hazGeo = new THREE.BoxGeometry(1.2, 0.35, 0.06);
+      const hazMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+      hazardMesh = new THREE.Mesh(hazGeo, hazMat);
+      hazardMesh.position.set(0, 0.2, 0.8);
+      group.add(hazardMesh);
+    }
+
+    // Plang kode bay (A-01, W-01, dll)
+    const sign = makeDioramaSign(bayCode, s.up ? '#22c55e' : '#f87171');
+    sign.position.set(0, 1.75, 0);
+    group.add(sign);
+
+    // Parkir docking pad di lantai dengan garis kuning
+    const pad = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.4, 1.1),
+      new THREE.MeshBasicMaterial({ color: 0x2e2a24 })
+    );
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.set(0, 0.004, 0.8);
+    group.add(pad);
+
+    scene!.add(group);
+
+    podBays.push({
+      name: s.name,
+      url: s.url,
+      up: s.up,
+      millis: s.millis,
+      status: s.status,
+      category: cat,
+      bayCode,
+      podGroup: group,
+      dockPosition: dockPos,
+      beaconMesh: beacon,
+      beaconLight,
+      hazardMesh
+    });
+  }
+
+  /**
+   * Autonomous Guided Vehicle (AGV Carrier Bot).
+   */
+  function createCarrierBot(pod: PodBay, idx: number) {
+    const group = new THREE.Group();
+    const botColor = pod.up ? 0xe4683f : 0x888277;
+
+    // Sasis robot AGV rendah
+    const chassis = new THREE.Mesh(
+      new THREE.BoxGeometry(0.48, 0.14, 0.65),
+      new THREE.MeshStandardMaterial({ color: 0x1c1917, metalness: 0.7, roughness: 0.3 })
+    );
+    chassis.position.y = 0.07;
+    chassis.castShadow = true;
+    chassis.userData = { isBot: true, botId: `BOT-${pod.bayCode}` };
+    group.add(chassis);
+    interactiveObjects.push(chassis);
+
+    // Bumper samping aksen
+    const bumper = new THREE.Mesh(
+      new THREE.BoxGeometry(0.5, 0.06, 0.67),
+      new THREE.MeshBasicMaterial({ color: botColor })
+    );
+    bumper.position.y = 0.06;
+    group.add(bumper);
+
+    // Telemetry Cargo Box (Kubus muatan data berkilau)
+    const cargoGeo = new THREE.BoxGeometry(0.32, 0.22, 0.32);
+    const cargoMat = new THREE.MeshStandardMaterial({
+      color: pod.up ? COLOR_OK : COLOR_DANGER,
+      emissive: pod.up ? COLOR_OK : COLOR_DANGER,
+      emissiveIntensity: 0.85
+    });
+    const cargo = new THREE.Mesh(cargoGeo, cargoMat);
+    cargo.position.y = 0.24;
+    group.add(cargo);
+
+    // Lampu depan LED (Headlight)
+    const headlight = new THREE.PointLight(0xfff8d6, 0.8, 3);
+    headlight.position.set(0, 0.12, 0.35);
+    group.add(headlight);
+
+    // Hub departure point
+    const startPos = new THREE.Vector3(0, 0, -2.8);
+    const endPos = pod.dockPosition.clone();
+    group.position.copy(startPos);
+
+    scene!.add(group);
+
+    // Offset progress awal agar bot tersebar merata di jalanan
+    const initialProgress = (idx * 0.18) % 1.0;
+    const initialSpeed = 0.14 / Math.max(0.4, (pod.millis || 150) / 200);
+
+    carrierBots.push({
+      id: `BOT-${pod.bayCode}`,
+      targetPodName: pod.name,
+      group,
+      cargoMesh: cargo,
+      headlight,
+      state: 'to_pod',
+      progress: initialProgress,
+      speed: initialSpeed,
+      timer: 0,
+      startPos,
+      endPos
+    });
+  }
+
+  function syncFacility(list: ServiceHealth[]) {
     const same =
-      list.length === blades.length && list.every((s, i) => blades[i] && blades[i].name === s.name);
+      list.length === podBays.length &&
+      list.every((s, i) => podBays[i] && podBays[i].name === s.name);
     if (!same) {
-      buildGraph(list);
+      buildFacilityUnits(list);
       return;
     }
 
     list.forEach((s, i) => {
-      const b = blades[i];
-      b.up = s.up;
-      b.millis = s.millis;
-      b.status = s.status;
+      const p = podBays[i];
+      p.up = s.up;
+      p.millis = s.millis;
+      p.status = s.status;
       const color = s.up ? COLOR_OK : COLOR_DANGER;
 
-      const bodyMat = b.body.material as THREE.MeshStandardMaterial;
-      bodyMat.emissive.copy(color);
-      bodyMat.emissiveIntensity = s.up ? 0.08 : 0.24;
+      const bmat = p.beaconMesh.material as THREE.MeshStandardMaterial;
+      bmat.color.copy(color);
+      bmat.emissive.copy(color);
+      bmat.emissiveIntensity = s.up ? 1.0 : 0.4;
 
-      const lensMat = b.lens.material as THREE.MeshStandardMaterial;
-      lensMat.color.copy(color);
-      lensMat.emissive.copy(color);
-      lensMat.emissiveIntensity = s.up ? 0.95 : 0.5;
-
-      if (b.lensLight) {
-        b.lensLight.color.copy(color);
-        b.lensLight.visible = s.up;
+      if (p.beaconLight) {
+        p.beaconLight.color.copy(color);
+        p.beaconLight.visible = s.up;
       }
 
-      const edgeMat = b.edges.material as THREE.LineBasicMaterial;
-      edgeMat.color.copy(color);
-
-      const trace = traceLines[i];
-      if (trace) {
-        (trace.material as THREE.LineBasicMaterial).color.copy(color);
+      if (p.hazardMesh) {
+        p.hazardMesh.visible = !s.up;
       }
 
-      b.packetMeshes.forEach((p) => {
-        p.visible = s.up;
-        (p.material as THREE.MeshBasicMaterial).color.copy(color);
-      });
+      const bot = carrierBots.find((b) => b.targetPodName === p.name);
+      if (bot) {
+        const cmat = bot.cargoMesh.material as THREE.MeshStandardMaterial;
+        cmat.color.copy(color);
+        cmat.emissive.copy(color);
+      }
     });
   }
 
-  /**
-   * Update indikator LED fisik Core berdasarkan metrik Host sesungguhnya.
-   */
-  function updateHostIndicators(h: HostMetrics | null) {
+  function updateHostMetrics(h: HostMetrics | null) {
     if (!h) return;
 
-    // CPU Meter: Skala 0 s/d 2.0+
+    // CPU (0 - 2.0+)
     const cpuRatio = Math.min(1.0, h.load1 / 2.0);
-    const cpuActiveCount = Math.round(cpuRatio * cpuSegments.length);
-    cpuSegments.forEach((seg, idx) => {
-      const active = idx < cpuActiveCount;
+    const cpuCount = Math.round(cpuRatio * cpuSegments.length);
+    cpuSegments.forEach((seg, i) => {
+      const active = i < cpuCount;
       const mat = seg.material as THREE.MeshStandardMaterial;
       if (active) {
         const col = cpuRatio > 0.85 ? COLOR_DANGER : COLOR_ACCENT;
+        mat.color.copy(col);
+        mat.emissive.copy(col);
+        mat.emissiveIntensity = 0.9;
+      } else {
+        mat.color.copy(COLOR_INACTIVE);
+        mat.emissive.copy(COLOR_INACTIVE);
+        mat.emissiveIntensity = 0.05;
+      }
+    });
+
+    // RAM (0 - 100%)
+    const memRatio = h.memTotalKb ? (h.memTotalKb - h.memAvailableKb) / h.memTotalKb : 0;
+    const memCount = Math.round(memRatio * memSegments.length);
+    memSegments.forEach((seg, i) => {
+      const active = i < memCount;
+      const mat = seg.material as THREE.MeshStandardMaterial;
+      if (active) {
+        const col = memRatio > 0.88 ? COLOR_DANGER : COLOR_OK;
         mat.color.copy(col);
         mat.emissive.copy(col);
         mat.emissiveIntensity = 0.85;
@@ -789,136 +907,139 @@
       }
     });
 
-    // RAM Meter: 0 s/d 100%
-    const memRatio = h.memTotalKb ? (h.memTotalKb - h.memAvailableKb) / h.memTotalKb : 0;
-    const memActiveCount = Math.round(memRatio * memSegments.length);
-    memSegments.forEach((seg, idx) => {
-      const active = idx < memActiveCount;
-      const mat = seg.material as THREE.MeshStandardMaterial;
-      if (active) {
-        const col = memRatio > 0.88 ? COLOR_DANGER : COLOR_OK;
-        mat.color.copy(col);
-        mat.emissive.copy(col);
-        mat.emissiveIntensity = 0.8;
-      } else {
-        mat.color.copy(COLOR_INACTIVE);
-        mat.emissive.copy(COLOR_INACTIVE);
-        mat.emissiveIntensity = 0.05;
-      }
-    });
-
-    // Disk Meter: 0 s/d 100%
+    // Disk (0 - 100%)
     const diskRatio = h.diskTotalBytes
       ? (h.diskTotalBytes - h.diskFreeBytes) / h.diskTotalBytes
       : 0;
-    const diskActiveCount = Math.round(diskRatio * diskSegments.length);
-    diskSegments.forEach((seg, idx) => {
-      const active = idx < diskActiveCount;
+    const diskCount = Math.round(diskRatio * diskSegments.length);
+    diskSegments.forEach((seg, i) => {
+      const active = i < diskCount;
       const mat = seg.material as THREE.MeshStandardMaterial;
       if (active) {
         const col = diskRatio > 0.85 ? COLOR_DANGER : COLOR_OK;
         mat.color.copy(col);
         mat.emissive.copy(col);
-        mat.emissiveIntensity = 0.8;
+        mat.emissiveIntensity = 0.85;
       } else {
         mat.color.copy(COLOR_INACTIVE);
         mat.emissive.copy(COLOR_INACTIVE);
         mat.emissiveIntensity = 0.05;
       }
     });
-  }
-
-  function evaluatePolyline(wps: THREE.Vector3[], t: number): THREE.Vector3 {
-    if (wps.length < 2) return wps[0].clone();
-    const segments = wps.length - 1;
-    const scaled = t * segments;
-    const index = Math.min(Math.floor(scaled), segments - 1);
-    const subT = scaled - index;
-    return new THREE.Vector3().lerpVectors(wps[index], wps[index + 1], subT);
-  }
-
-  function latencyRating(ms: number): 'fast' | 'nominal' | 'slow' {
-    if (ms <= 160) return 'fast';
-    if (ms <= 300) return 'nominal';
-    return 'slow';
   }
 
   function animate() {
     if (!running || !renderer || !scene || !camera) return;
     raf = requestAnimationFrame(animate);
     const now = performance.now() / 1000;
+    const dt = 0.016;
 
-    // 1. Interpolasi Kamera Halus (Smooth Orbit & Presets)
+    // 1. Interpolasi Halus Kamera
     camCurrentPos.lerp(camTargetPos, 0.06);
     camCurrentLook.lerp(camTargetLook, 0.06);
     camera.position.copy(camCurrentPos);
     camera.lookAt(camCurrentLook);
 
-    // 2. Putaran Kipas Pendingin (RPM proporsional dengan Load CPU)
-    if (coolingFanRotor) {
-      const load = host?.load1 ?? 0.5;
-      const fanSpeed = 0.08 + Math.min(0.25, load * 0.1);
-      coolingFanRotor.rotation.y += fanSpeed;
+    // 2. Putaran Radar Antena di Central Hub
+    if (radarAntenna) {
+      radarAntenna.rotation.y += 0.025;
     }
 
-    // 3. Heartbeat Host Beacon
-    if (coreBeacon) {
-      const beat = 0.55 + Math.sin(now * 3.0) * 0.45;
-      (coreBeacon.material as THREE.MeshStandardMaterial).emissiveIntensity = beat;
-    }
+    // 3. Simulasi Pergerakan Autonomous Carrier Bots (AGV Shuttles)
+    carrierBots.forEach((bot) => {
+      const targetPod = podBays.find((p) => p.name === bot.targetPodName);
 
-    // 4. Animasi Blades & Aliran Pulsa Data Telemetri
-    blades.forEach((b) => {
-      // Elevasi pneumatik saat di-hover atau di-inspect
-      b.currentY += (b.targetY - b.currentY) * 0.16;
-      b.group.position.y = b.basePos.y + b.currentY;
+      if (bot.state === 'to_pod') {
+        bot.progress += dt * bot.speed;
+        if (bot.progress >= 1.0) {
+          bot.progress = 1.0;
+          bot.state = 'unloading';
+          bot.timer = 0;
+        }
+        // Jalanan L-shape (North Avenue -> Cross Street -> Dock)
+        const midZ = bot.endPos.z;
+        const current = new THREE.Vector3();
+        if (bot.progress < 0.5) {
+          // Fase 1: Keluar dari Hub menyusuri Avenue Z
+          const subT = bot.progress / 0.5;
+          current.lerpVectors(bot.startPos, new THREE.Vector3(0, 0, midZ), subT);
+          bot.group.rotation.y = bot.endPos.z > bot.startPos.z ? 0 : Math.PI;
+        } else {
+          // Fase 2: Belok ke arah dermaga Pod X
+          const subT = (bot.progress - 0.5) / 0.5;
+          current.lerpVectors(new THREE.Vector3(0, 0, midZ), bot.endPos, subT);
+          bot.group.rotation.y = bot.endPos.x > 0 ? Math.PI / 2 : -Math.PI / 2;
+        }
+        bot.group.position.copy(current);
+        bot.cargoMesh.visible = true;
+      } else if (bot.state === 'unloading') {
+        // Berhenti di dock bay, loading/unloading cargo
+        bot.timer += dt;
+        // Animasi bongkar muat: cargo sedikit terangkat ke intake pod
+        bot.cargoMesh.position.y = 0.24 + Math.sin(bot.timer * 4) * 0.12;
 
-      if (!b.up) return;
-
-      // Flare decay
-      if (b.flareIntensity > 0) {
-        b.flareIntensity = Math.max(0, b.flareIntensity - 0.04);
+        if (bot.timer > 1.2) {
+          bot.state = 'to_hub';
+          bot.progress = 0;
+        }
+      } else if (bot.state === 'to_hub') {
+        bot.progress += dt * bot.speed;
+        if (bot.progress >= 1.0) {
+          bot.progress = 1.0;
+          bot.state = 'idle';
+          bot.timer = 0;
+        }
+        // Jalur kembali ke hub
+        const midZ = bot.endPos.z;
+        const current = new THREE.Vector3();
+        if (bot.progress < 0.5) {
+          const subT = bot.progress / 0.5;
+          current.lerpVectors(bot.endPos, new THREE.Vector3(0, 0, midZ), subT);
+          bot.group.rotation.y = bot.endPos.x > 0 ? -Math.PI / 2 : Math.PI / 2;
+        } else {
+          const subT = (bot.progress - 0.5) / 0.5;
+          current.lerpVectors(new THREE.Vector3(0, 0, midZ), bot.startPos, subT);
+          bot.group.rotation.y = Math.PI;
+        }
+        bot.group.position.copy(current);
+        // Muatan kosong saat kembali
+        bot.cargoMesh.visible = false;
+      } else if (bot.state === 'idle') {
+        bot.timer += dt;
+        if (bot.timer > 0.8 && targetPod?.up) {
+          bot.state = 'to_pod';
+          bot.progress = 0;
+        }
       }
 
-      // Lens glow micro-pulse
-      const pulse = 0.8 + Math.sin(now * 3.2 + b.basePos.x) * 0.2 + b.flareIntensity * 1.2;
-      (b.lens.material as THREE.MeshStandardMaterial).emissiveIntensity = pulse;
-      if (b.lensLight) b.lensLight.intensity = pulse * 0.9;
-
-      // Perjalanan packet di atas jalur orthogonal
-      const speed = isTransmitting ? 1.6 : 0.4 / Math.max(0.4, (b.millis || 150) / 250);
-      b.packetMeshes.forEach((mesh, pIdx) => {
-        b.packetProgress[pIdx] = (b.packetProgress[pIdx] + 0.007 * speed) % 1.0;
-        const pt = evaluatePolyline(b.traceWaypoints, b.packetProgress[pIdx]);
-        mesh.position.copy(pt);
-
-        const p = b.packetProgress[pIdx];
-        const alpha = Math.sin(p * Math.PI);
-        (mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0.12, alpha * 0.98);
-      });
+      // Jika bot ini sedang disorot/ditracking kamera
+      if (trackedBotId === bot.id) {
+        camTargetLook.copy(bot.group.position).add(new THREE.Vector3(0, 0.4, 0));
+        camTargetPos.copy(bot.group.position).add(new THREE.Vector3(3.5, 3.0, 3.5));
+      }
     });
 
-    // 5. Update HUD Screen Coordinates
-    if (hovered && canvasEl) {
+    // 4. Update HUD Screen Coordinates jika ada target aktif
+    if (inspection && canvasEl) {
       const targetPos = new THREE.Vector3();
-      if (hovered.type === 'core') {
-        targetPos.set(0, 0.85, 0);
+      if (inspection.type === 'hub') {
+        targetPos.set(0, 2.0, -4.5);
       } else {
-        const found = blades.find((x) => x.name === (hovered as { name: string }).name);
-        if (found) targetPos.copy(found.group.position).add(new THREE.Vector3(0, 1.1, 0));
+        const found = podBays.find((x) => x.name === (inspection as { name: string }).name);
+        if (found) targetPos.copy(found.podGroup.position).add(new THREE.Vector3(0, 1.8, 0));
       }
       const projected = targetPos.project(camera);
       const rect = canvasEl.getBoundingClientRect();
       const sx = ((projected.x + 1) / 2) * rect.width;
       const sy = ((-projected.y + 1) / 2) * rect.height;
-      hudPos = { x: sx, y: sy };
+      hudCoords = { x: sx, y: sy };
     }
 
     renderer.render(scene, camera);
   }
 
   function handlePointerDown(e: MouseEvent) {
-    if (e.button !== 0) return; // Hanya tombol kiri mouse
+    if (e.button !== 0) return;
     isDragging = true;
     previousMousePosition = { x: e.clientX, y: e.clientY };
   }
@@ -930,11 +1051,10 @@
       const deltaX = e.clientX - previousMousePosition.x;
       const deltaY = e.clientY - previousMousePosition.y;
 
-      // Update orbital angles
       orbitSpherical.theta -= deltaX * 0.006;
       orbitSpherical.phi = Math.max(
-        0.2,
-        Math.min(Math.PI / 2.05, orbitSpherical.phi - deltaY * 0.006)
+        0.25,
+        Math.min(Math.PI / 2.1, orbitSpherical.phi - deltaY * 0.006)
       );
 
       const newOffset = new THREE.Vector3().setFromSpherical(orbitSpherical);
@@ -945,65 +1065,8 @@
     }
 
     const rect = canvasEl.getBoundingClientRect();
-    const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    const ny = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
-
-    pointer.x = nx;
-    pointer.y = ny;
-
-    // Raycast untuk mendeteksi hover pada Core atau Blades
-    raycaster.setFromCamera(pointer, camera);
-    const intersects = raycaster.intersectObjects(interactiveObjects, false);
-
-    if (intersects.length > 0) {
-      const hit = intersects[0].object;
-      if (hit.userData.isCore) {
-        blades.forEach((b) => {
-          if (b.name !== inspecting) b.targetY = 0;
-        });
-        const memText = host?.memTotalKb
-          ? `${Math.round(((host.memTotalKb - host.memAvailableKb) / host.memTotalKb) * 100)}%`
-          : 'N/A';
-        const diskText = host?.diskTotalBytes
-          ? `${Math.round(((host.diskTotalBytes - host.diskFreeBytes) / host.diskTotalBytes) * 100)}%`
-          : 'N/A';
-
-        hovered = {
-          type: 'core',
-          load: host?.load1.toFixed(2) ?? '0.00',
-          mem: memText,
-          disk: diskText
-        };
-        return;
-      }
-
-      if (hit.userData.bladeIndex !== undefined) {
-        const idx = hit.userData.bladeIndex as number;
-        blades.forEach((b, i) => {
-          if (b.name !== inspecting) {
-            b.targetY = i === idx ? 0.12 : 0;
-          }
-        });
-        const b = blades[idx];
-        hovered = {
-          type: 'node',
-          name: b.name,
-          up: b.up,
-          millis: b.millis,
-          url: b.url,
-          status: b.status,
-          rating: latencyRating(b.millis)
-        };
-        return;
-      }
-    }
-
-    // Jika tidak hovering objek apapun dan tidak ada node yang dikunci (inspecting)
-    if (!inspecting) {
-      blades.forEach((b) => (b.targetY = 0));
-      hovered = null;
-      hudPos = null;
-    }
+    pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
   }
 
   function handlePointerUp() {
@@ -1013,54 +1076,113 @@
   function handleClick(e: MouseEvent) {
     if (!canvasEl || !camera) return;
     raycaster.setFromCamera(pointer, camera);
-    const intersects = raycaster.intersectObjects(interactiveObjects, false);
+    const intersects = raycaster.intersectObjects(interactiveObjects, true);
 
     if (intersects.length > 0) {
-      const hit = intersects[0].object;
-      if (hit.userData.bladeIndex !== undefined) {
-        const idx = hit.userData.bladeIndex as number;
-        const b = blades[idx];
+      let hit: THREE.Object3D | null = intersects[0].object;
+      while (
+        hit &&
+        !hit.userData.isPod &&
+        !hit.userData.isHub &&
+        !hit.userData.isBot &&
+        hit.parent
+      ) {
+        hit = hit.parent;
+      }
 
-        if (inspecting === b.name) {
-          inspecting = null;
-          b.targetY = 0;
-        } else {
-          inspecting = b.name;
-          blades.forEach((other, oi) => {
-            other.targetY = oi === idx ? 0.18 : 0;
-          });
-          // Focus kamera secara halus ke arah blade
-          camTargetLook.copy(b.group.position).setY(0.5);
+      if (!hit) return;
+
+      if (hit.userData.isHub) {
+        selectedPodId = null;
+        trackedBotId = null;
+        camTargetLook.set(0, 1.0, -4.5);
+        camTargetPos.set(0, 4.5, 0.5);
+
+        if (inspectionSpotlight) {
+          inspectionSpotlight.position.set(0, 6, -4.5);
+          inspectionSpotlight.target.position.set(0, 0.9, -4.5);
+          inspectionSpotlight.intensity = 2.5;
+        }
+
+        const memText = host?.memTotalKb
+          ? `${Math.round(((host.memTotalKb - host.memAvailableKb) / host.memTotalKb) * 100)}%`
+          : 'N/A';
+        const diskText = host?.diskTotalBytes
+          ? `${Math.round(((host.diskTotalBytes - host.diskFreeBytes) / host.diskTotalBytes) * 100)}%`
+          : 'N/A';
+
+        inspection = {
+          type: 'hub',
+          name: 'CENTRAL COMMAND HUB',
+          load: host?.load1.toFixed(2) ?? '0.00',
+          mem: memText,
+          disk: diskText
+        };
+        return;
+      }
+
+      if (hit.userData.isPod) {
+        const podName = hit.userData.name as string;
+        selectedPodId = podName;
+        trackedBotId = null;
+        const p = podBays.find((x) => x.name === podName);
+        if (p) {
+          // Sorot lampu spotlight langsung ke pod
+          if (inspectionSpotlight) {
+            inspectionSpotlight.position.copy(p.podGroup.position).add(new THREE.Vector3(0, 5, 0));
+            inspectionSpotlight.target.position.copy(p.podGroup.position);
+            inspectionSpotlight.intensity = 3.2;
+          }
+
+          // Arahkan kamera sinematik ke pod
+          camTargetLook.copy(p.podGroup.position).add(new THREE.Vector3(0, 0.6, 0));
+          camTargetPos.copy(p.podGroup.position).add(new THREE.Vector3(3.2, 3.2, 3.2));
+
+          const bot = carrierBots.find((b) => b.targetPodName === p.name);
+          const botStateText =
+            bot?.state === 'to_pod'
+              ? 'AGV EN ROUTE'
+              : bot?.state === 'unloading'
+                ? 'DOCKING // SYNCING'
+                : bot?.state === 'to_hub'
+                  ? 'RETURNING TO HUB'
+                  : 'STANDBY';
+
+          inspection = {
+            type: 'pod',
+            name: p.name,
+            bay: p.bayCode,
+            category: p.category.toUpperCase(),
+            up: p.up,
+            millis: p.millis,
+            url: p.url,
+            status: p.status,
+            botState: botStateText
+          };
         }
         return;
       }
-    } else {
-      // Klik di luar membatalkan lock inspeksi
-      inspecting = null;
-      setCameraPreset(activePreset);
-      blades.forEach((b) => (b.targetY = 0));
-      hovered = null;
-      hudPos = null;
-    }
-  }
 
-  function handlePointerLeave() {
-    isDragging = false;
-    if (!inspecting) {
-      blades.forEach((b) => (b.targetY = 0));
-      hovered = null;
-      hudPos = null;
+      if (hit.userData.isBot) {
+        const botId = hit.userData.botId as string;
+        trackedBotId = botId;
+        return;
+      }
+    } else {
+      // Klik di luar membatalkan seleksi dan mereset spotlight
+      selectedPodId = null;
+      trackedBotId = null;
+      inspection = null;
+      hudCoords = null;
+      if (inspectionSpotlight) inspectionSpotlight.intensity = 0;
+      setPreset(activePreset);
     }
   }
 
   function handleKeyDown(e: KeyboardEvent) {
-    if (e.key === '1') setCameraPreset('iso');
-    if (e.key === '2') setCameraPreset('front');
-    if (e.key === '3') setCameraPreset('top');
-    if (e.code === 'Space') {
-      e.preventDefault();
-      triggerPingBurst();
-    }
+    if (e.key === '1') setPreset('diorama');
+    if (e.key === '2') setPreset('yard');
+    if (e.key === '3') setPreset('street');
   }
 
   function resize() {
@@ -1081,8 +1203,8 @@
 
     try {
       buildScene();
-      syncGraph(services);
-      updateHostIndicators(host);
+      syncFacility(services);
+      updateHostMetrics(host);
       resize();
     } catch (e) {
       sceneError = e instanceof Error ? e.message : String(e);
@@ -1098,9 +1220,7 @@
 
     const onWindowResize = () => resize();
     window.addEventListener('resize', onWindowResize);
-    window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('pointerup', handlePointerUp);
-
     const ro = new ResizeObserver(() => resize());
     if (canvasEl?.parentElement) ro.observe(canvasEl.parentElement);
 
@@ -1123,8 +1243,8 @@
         scene.background = bg;
         (scene.fog as THREE.Fog).color.copy(bg);
         buildScene();
-        buildGraph(services);
-        updateHostIndicators(host);
+        buildFacilityUnits(services);
+        updateHostMetrics(host);
       }
     });
     themeObs.observe(document.documentElement, {
@@ -1134,7 +1254,6 @@
 
     return () => {
       window.removeEventListener('resize', onWindowResize);
-      window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('pointerup', handlePointerUp);
       document.removeEventListener('visibilitychange', onVis);
       ro.disconnect();
@@ -1144,24 +1263,23 @@
 
   $effect(() => {
     const list = services;
-    if (scene) syncGraph(list);
+    if (scene) syncFacility(list);
   });
 
   $effect(() => {
     const h = host;
-    if (scene) updateHostIndicators(h);
+    if (scene) updateHostMetrics(h);
   });
 
   onDestroy(() => {
     running = false;
     cancelAnimationFrame(raf);
-    clearGraph();
+    clearFacility();
     if (scene) {
       scene.traverse((o: THREE.Object3D) => {
         if ((o as THREE.Sprite).isSprite) {
-          const sm = (o as THREE.Sprite).material;
-          sm.map?.dispose();
-          sm.dispose();
+          (o as THREE.Sprite).material.map?.dispose();
+          (o as THREE.Sprite).material.dispose();
           return;
         }
         const m = o as THREE.Mesh;
@@ -1181,132 +1299,130 @@
 <div
   class="scene-container"
   bind:this={containerEl}
-  role="region"
+  role="application"
   tabindex="0"
   aria-label={t('server.title')}
   onpointerdown={handlePointerDown}
   onpointermove={handlePointerMove}
-  onpointerleave={handlePointerLeave}
   onclick={handleClick}
   onkeydown={handleKeyDown}
 >
   <canvas bind:this={canvasEl} aria-hidden="true"></canvas>
 
-  <!-- Technical Telemetry Instrument Controls Toolbar -->
-  <div class="scene-toolbar" role="toolbar" aria-label="Kontrol 3D Scene">
+  <!-- Diorama View Angle Selector -->
+  <div class="scene-toolbar" role="toolbar" aria-label="Sudut Pandang Diorama">
     <div class="preset-group">
       <button
         type="button"
         class="tb-btn"
-        class:active={activePreset === 'iso'}
+        class:active={activePreset === 'diorama'}
         onclick={(e) => {
           e.stopPropagation();
-          setCameraPreset('iso');
+          setPreset('diorama');
         }}
-        title="Sudut Isometrik 45°"
+        title="Sudut Pandang Isometrik Diorama"
       >
-        ISO 45°
+        DIORAMA ISO
       </button>
       <button
         type="button"
         class="tb-btn"
-        class:active={activePreset === 'front'}
+        class:active={activePreset === 'yard'}
         onclick={(e) => {
           e.stopPropagation();
-          setCameraPreset('front');
+          setPreset('yard');
         }}
-        title="Tampak Depan Rack"
+        title="Tampak Atas Lapangan Fasilitas"
       >
-        FRONT
+        YARD TOP
       </button>
       <button
         type="button"
         class="tb-btn"
-        class:active={activePreset === 'top'}
+        class:active={activePreset === 'street'}
         onclick={(e) => {
           e.stopPropagation();
-          setCameraPreset('top');
+          setPreset('street');
         }}
-        title="Tampak Atas PCB Blueprint"
+        title="Sudut Pandang Jalanan Bot AGV"
       >
-        TOP PCB
+        STREET VIEW
       </button>
     </div>
 
-    <button
-      type="button"
-      class="tb-btn ping-btn"
-      class:active={isTransmitting}
-      onclick={(e) => {
-        e.stopPropagation();
-        triggerPingBurst();
-      }}
-      title="Kirim pulsa transmisi data (Space)"
-    >
-      TRANSMIT ⚡
-    </button>
+    {#if selectedPodId || trackedBotId}
+      <button
+        type="button"
+        class="tb-btn reset-btn"
+        onclick={(e) => {
+          e.stopPropagation();
+          setPreset(activePreset);
+        }}
+        title="Lepaskan sorotan dan kembalikan kamera"
+      >
+        RESET FOCUS ✕
+      </button>
+    {/if}
   </div>
 
-  <!-- Telemetry Coordinate & Status Watermark -->
+  <!-- Telemetry Coordinate & Activity Stamp -->
   <div class="scene-telemetry-stamp" aria-hidden="true">
-    <span class="coord-tag">CH-01 // QUADLET-PODMAN</span>
-    <span class="coord-sub">CLK: 1000ms · ORBIT: ACTIVE</span>
+    <span class="coord-tag">FACILITY // DIORAMA_ZONE_01</span>
+    <span class="coord-sub">
+      FLEET: {carrierBots.length} AGV BOTS · BAYS: {podBays.length} ACTIVE
+    </span>
   </div>
 
-  <!-- Technical Telemetry HUD Overlay (Crisp DOM Projection) -->
-  {#if hovered && hudPos}
+  <!-- Interactive Bay Inspection HUD (Crisp Projected Telemetry Callout) -->
+  {#if inspection && hudCoords}
     <div
       class="telemetry-hud"
-      style="left: {hudPos.x}px; top: {hudPos.y}px;"
+      style="left: {hudCoords.x}px; top: {hudCoords.y}px;"
       role="tooltip"
       aria-live="polite"
     >
-      <div class="hud-frame" class:locked={inspecting !== null}>
-        <div class="hud-reticle"></div>
-        {#if hovered.type === 'core'}
+      <div class="hud-frame">
+        {#if inspection.type === 'hub'}
           <div class="hud-header">
-            <span class="hud-badge accent">SYS // HOST</span>
-            <span class="hud-name">CENTRAL GATEWAY</span>
+            <span class="hud-badge accent">COMMAND // HQ</span>
+            <span class="hud-name">{inspection.name}</span>
           </div>
           <div class="hud-grid">
             <div class="hud-col">
               <span class="hud-label">CPU LOAD</span>
-              <span class="hud-val">{hovered.load}</span>
+              <span class="hud-val">{inspection.load}</span>
             </div>
             <div class="hud-col">
-              <span class="hud-label">MEM RAM</span>
-              <span class="hud-val">{hovered.mem}</span>
+              <span class="hud-label">RAM POOL</span>
+              <span class="hud-val">{inspection.mem}</span>
             </div>
             <div class="hud-col">
               <span class="hud-label">DISK POOL</span>
-              <span class="hud-val">{hovered.disk}</span>
+              <span class="hud-val">{inspection.disk}</span>
             </div>
           </div>
         {:else}
           <div class="hud-header">
-            <span class="hud-badge" class:ok={hovered.up} class:danger={!hovered.up}>
-              {hovered.up ? 'ONLINE // 200' : 'ALERT // DOWN'}
+            <span class="hud-badge" class:ok={inspection.up} class:danger={!inspection.up}>
+              {inspection.up ? 'ONLINE // 200' : 'ALERT // DOWN'}
             </span>
-            <span class="hud-name">{hovered.name}</span>
-            {#if inspecting === hovered.name}
-              <span class="locked-badge">LOCKED</span>
-            {/if}
+            <span class="hud-name">{inspection.name}</span>
+            <span class="bay-tag">{inspection.bay}</span>
           </div>
           <div class="hud-metrics">
-            <div class="hud-col">
-              <div class="latency-line">
-                <span class="hud-label">LATENCY RTT</span>
-                <span class="grade-tag {hovered.rating}">
-                  {hovered.rating.toUpperCase()}
-                </span>
-              </div>
-              <span class="hud-val" class:ok={hovered.up} class:danger={!hovered.up}>
-                {hovered.millis ? `${hovered.millis} ms` : '—'}
+            <div class="hud-row">
+              <span class="hud-label">BOT ACTIVITY</span>
+              <span class="bot-state-tag">{inspection.botState}</span>
+            </div>
+            <div class="hud-row">
+              <span class="hud-label">LATENCY RTT</span>
+              <span class="hud-val" class:ok={inspection.up} class:danger={!inspection.up}>
+                {inspection.millis ? `${inspection.millis} ms` : '—'}
               </span>
             </div>
             <div class="hud-col url-col">
-              <span class="hud-label">TARGET ENDPOINT</span>
-              <span class="hud-url" title={hovered.url}>{hovered.url}</span>
+              <span class="hud-label">SERVICE ENDPOINT</span>
+              <span class="hud-url" title={inspection.url}>{inspection.url}</span>
             </div>
           </div>
         {/if}
@@ -1330,7 +1446,7 @@
     position: relative;
     width: 100%;
     aspect-ratio: 21 / 9;
-    max-height: 40vh;
+    max-height: 42vh;
     background: var(--canvas);
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
@@ -1350,7 +1466,7 @@
     height: 100%;
   }
 
-  /* Toolbar Kontrol 3D Scene */
+  /* Toolbar Kontrol Diorama */
   .scene-toolbar {
     position: absolute;
     top: 10px;
@@ -1363,7 +1479,7 @@
 
   .preset-group {
     display: flex;
-    background: rgba(18, 16, 14, 0.82);
+    background: rgba(18, 16, 14, 0.85);
     backdrop-filter: blur(8px);
     border: 1px solid var(--line-strong, #36322b);
     border-radius: var(--radius-sm, 4px);
@@ -1378,7 +1494,7 @@
     font-weight: 700;
     font-family: var(--font-mono, monospace);
     letter-spacing: 0.05em;
-    padding: 0.22rem 0.5rem;
+    padding: 0.24rem 0.55rem;
     border-radius: 2px;
     cursor: pointer;
     min-height: 22px;
@@ -1395,21 +1511,16 @@
     background: var(--accent, #b23a1a);
   }
 
-  .ping-btn {
-    background: rgba(18, 16, 14, 0.82);
+  .reset-btn {
+    background: rgba(18, 16, 14, 0.85);
     backdrop-filter: blur(8px);
-    border: 1px solid var(--line-strong, #36322b);
+    border: 1px solid var(--accent, #b23a1a);
     border-radius: var(--radius-sm, 4px);
     color: #e4683f;
   }
-  .ping-btn:hover {
+  .reset-btn:hover {
     background: var(--accent, #b23a1a);
     color: #fff;
-  }
-  .ping-btn.active {
-    background: #ff5722;
-    color: #fff;
-    box-shadow: 0 0 12px rgba(255, 87, 34, 0.6);
   }
 
   /* Telemetry Coordinate Stamp */
@@ -1429,14 +1540,14 @@
     letter-spacing: 0.08em;
     font-weight: 700;
     color: var(--text-muted);
-    opacity: 0.8;
+    opacity: 0.85;
   }
   .coord-sub {
     font-family: var(--font-mono, monospace);
     font-size: 0.55rem;
     letter-spacing: 0.06em;
     color: var(--text-muted);
-    opacity: 0.6;
+    opacity: 0.65;
   }
 
   /* Reticle pembatas teknis di pojok scene */
@@ -1476,7 +1587,7 @@
   /* Telemetry DOM HUD Overlay */
   .telemetry-hud {
     position: absolute;
-    transform: translate(-50%, -115%);
+    transform: translate(-50%, -120%);
     pointer-events: none;
     z-index: 20;
     animation: hud-appear 0.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -1485,11 +1596,11 @@
   @keyframes hud-appear {
     from {
       opacity: 0;
-      transform: translate(-50%, -105%) scale(0.96);
+      transform: translate(-50%, -110%) scale(0.96);
     }
     to {
       opacity: 1;
-      transform: translate(-50%, -115%) scale(1);
+      transform: translate(-50%, -120%) scale(1);
     }
   }
 
@@ -1500,13 +1611,8 @@
     border-radius: var(--radius-sm, 4px);
     padding: 0.55rem 0.8rem;
     color: #edeae2;
-    min-width: 200px;
+    min-width: 210px;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-    transition: border-color 0.2s ease;
-  }
-  .hud-frame.locked {
-    border-color: var(--accent, #b23a1a);
-    box-shadow: 0 0 16px rgba(178, 58, 26, 0.35);
   }
 
   .hud-header {
@@ -1540,12 +1646,12 @@
     color: #fff;
   }
 
-  .locked-badge {
+  .bay-tag {
     margin-left: auto;
-    font-size: 0.55rem;
+    font-size: 0.58rem;
     font-family: var(--font-mono, monospace);
-    background: var(--accent, #b23a1a);
-    color: #fff;
+    background: #27241f;
+    color: #ded9cd;
     padding: 1px 4px;
     border-radius: 2px;
     font-weight: 700;
@@ -1570,30 +1676,20 @@
     gap: 0.3rem;
   }
 
-  .latency-line {
+  .hud-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
   }
 
-  .grade-tag {
-    font-size: 0.52rem;
+  .bot-state-tag {
+    font-size: 0.55rem;
     font-family: var(--font-mono, monospace);
     font-weight: 700;
-    padding: 1px 3px;
-    border-radius: 2px;
-  }
-  .grade-tag.fast {
-    background: #173824;
-    color: #4ade80;
-  }
-  .grade-tag.nominal {
-    background: #3d3016;
+    background: #332d20;
     color: #fbbf24;
-  }
-  .grade-tag.slow {
-    background: #3d1c19;
-    color: #f87171;
+    padding: 1px 4px;
+    border-radius: 2px;
   }
 
   .hud-col {
@@ -1601,7 +1697,7 @@
     flex-direction: column;
   }
   .hud-col.url-col {
-    max-width: 230px;
+    max-width: 240px;
   }
 
   .hud-label {
