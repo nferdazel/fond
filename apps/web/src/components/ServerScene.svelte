@@ -2,15 +2,14 @@
   /**
    * Fond 2D Operational Topology & Real-Time Traffic Flow Canvas
    *
-   * Design & Aesthetics:
-   * - Editorial-Industrial Instrument (Swiss / precision control panel).
-   * - Pure, lightweight 2D Canvas animation: 60 FPS flat, <1% CPU, 0MB WebGL textures.
-   * - Real-time animated data packets streaming along multi-lane circuit traces between
-   *   the Central Gateway HQ and satellite services.
-   * - Packet speed, density, and pulse frequency directly reflect live telemetry latency
-   *   and host load.
-   * - Interactive node inspection: hover reticle, click-to-inspect telemetry card.
-   * - English-first i18n support, respecting dark/light theme and reduced motion.
+   * Viewfinder & Navigation Features:
+   * - Grand Bird's-Eye Viewfinder by default (0.72x expansive schematic overview).
+   * - Smooth Camera Pan & Zoom: Mouse wheel zooming (0.4x to 2.4x) and canvas dragging.
+   * - Click-to-Focus: Clicking any node smoothly zooms and pans the camera into that node.
+   * - Industrial Viewfinder Overlay: Optical reticle, crosshair ticks, coordinate telemetry.
+   * - Real-time animated data packets streaming along multi-lane circuit traces.
+   * - Packet speed and pulse frequency dynamically driven by actual latency and host load.
+   * - 60 FPS flat, <1% CPU, 0MB WebGL textures.
    */
   import { onMount, onDestroy } from 'svelte';
   import type { HostMetrics, ServiceHealth } from '$lib/types';
@@ -30,7 +29,7 @@
   interface FlowPacket {
     id: number;
     nodeIdx: number;
-    t: number; // 0 to 1 along curve
+    t: number;
     speed: number;
     inbound: boolean;
     color: string;
@@ -51,6 +50,20 @@
     height: number;
     isHq: boolean;
   }
+
+  // Viewfinder Camera State
+  const DEFAULT_ZOOM = 0.74;
+  let viewZoom = $state(DEFAULT_ZOOM);
+  let viewTargetZoom = DEFAULT_ZOOM;
+  let viewPanX = $state(0);
+  let viewPanY = $state(0);
+  let viewTargetPanX = 0;
+  let viewTargetPanY = 0;
+
+  let isDragging = false;
+  let dragStart = { x: 0, y: 0 };
+  let panStart = { x: 0, y: 0 };
+  let hasDragged = false;
 
   let hoveredNodeId = $state<string | null>(null);
   let selectedNode = $state<LayoutNode | null>(null);
@@ -90,22 +103,24 @@
       typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark';
     return {
       dark: isDocDark,
-      bg: isDocDark ? '#141311' : '#f4f1ea',
-      surface: isDocDark ? '#1c1a17' : '#fffdf8',
-      surface2: isDocDark ? '#242119' : '#ece8df',
-      line: isDocDark ? '#2e2b26' : '#d8d2c4',
-      lineSubtle: isDocDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
-      text: isDocDark ? '#f4f1ea' : '#141311',
-      textMuted: isDocDark ? '#a8a29a' : '#5f5c55',
-      accent: isDocDark ? '#e4683f' : '#b23a1a',
-      accentGlow: isDocDark ? 'rgba(228, 104, 63, 0.25)' : 'rgba(178, 58, 26, 0.18)',
-      ok: isDocDark ? '#4ade80' : '#1f7a4d',
-      okGlow: isDocDark ? 'rgba(74, 222, 128, 0.25)' : 'rgba(31, 122, 77, 0.18)',
-      err: isDocDark ? '#f87171' : '#a5271f',
-      errGlow: isDocDark ? 'rgba(248, 113, 113, 0.25)' : 'rgba(165, 39, 31, 0.18)'
+      bg: isDocDark ? '#101216' : '#f5f3ec',
+      surface: isDocDark ? '#1c222c' : '#ffffff',
+      surface2: isDocDark ? '#272f3d' : '#f1ede4',
+      line: isDocDark ? '#374151' : '#cbd5e1',
+      lineSubtle: isDocDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
+      text: isDocDark ? '#ffffff' : '#0f172a',
+      textMuted: isDocDark ? '#cbd5e1' : '#334155',
+      textDim: isDocDark ? '#94a3b8' : '#64748b',
+      accent: isDocDark ? '#f97316' : '#c2410c',
+      accentGlow: isDocDark ? 'rgba(249, 115, 22, 0.3)' : 'rgba(194, 65, 12, 0.2)',
+      ok: isDocDark ? '#22c55e' : '#15803d',
+      okGlow: isDocDark ? 'rgba(34, 197, 94, 0.3)' : 'rgba(21, 128, 61, 0.2)',
+      err: isDocDark ? '#ef4444' : '#b91c1c',
+      errGlow: isDocDark ? 'rgba(239, 68, 68, 0.3)' : 'rgba(185, 28, 28, 0.2)'
     };
   }
 
+  // Generous, expansive canonical layout coordinates
   function getNodes(w: number, h: number): LayoutNode[] {
     const cx = w / 2;
     const cy = h / 2;
@@ -122,18 +137,16 @@
       status: 200,
       x: cx,
       y: cy,
-      width: Math.min(150, w * 0.28),
-      height: 52,
+      width: 164,
+      height: 54,
       isHq: true
     });
 
-    // 2. Satellite App Nodes arranged in an elliptical orbit
+    // 2. Satellite App Nodes arranged in a grand, spacious orbit
     const satCount = 5;
-    const isNarrow = w < 580;
-    const rx = isNarrow ? w * 0.38 : Math.min(270, w * 0.36);
-    const ry = isNarrow ? h * 0.35 : Math.min(145, h * 0.33);
+    const rx = 370; // wide orbital horizontal radius
+    const ry = 205; // wide orbital vertical radius
 
-    // Offsets angles slightly so top/bottom nodes are well positioned
     const startAngle = -Math.PI / 2; // top center
     for (let i = 0; i < satCount; i++) {
       const angle = startAngle + (i / satCount) * Math.PI * 2;
@@ -160,8 +173,8 @@
         status,
         x: nx,
         y: ny,
-        width: isNarrow ? 116 : 142,
-        height: 44,
+        width: 148,
+        height: 46,
         isHq: false
       });
     }
@@ -191,7 +204,6 @@
     const my = (p0.y + p1.y) / 2;
     const dx = p1.x - p0.x;
     const dy = p1.y - p0.y;
-    // Perpendicular normal vector
     return {
       x: mx - dy * offsetMultiplier,
       y: my + dx * offsetMultiplier
@@ -205,6 +217,11 @@
     const now = time / 1000;
     const dt = lastFrameTime === 0 ? 0.016 : Math.min(0.05, Math.max(0.005, now - lastFrameTime));
     lastFrameTime = now;
+
+    // Smooth Camera Lerp
+    viewZoom += (viewTargetZoom - viewZoom) * 0.12;
+    viewPanX += (viewTargetPanX - viewPanX) * 0.12;
+    viewPanY += (viewTargetPanY - viewPanY) * 0.12;
 
     const ctx = canvasEl.getContext('2d');
     if (!ctx) return;
@@ -226,48 +243,63 @@
     ctx.scale(dpr, dpr);
 
     const colors = getThemeColors();
+
+    // 1. Technical Background Canvas (Global)
+    ctx.fillStyle = colors.bg;
+    ctx.fillRect(0, 0, width, height);
+
+    // Coordinate Grid (Fixed World Background)
+    ctx.save();
+    // Apply Viewfinder Transform around canvas center
+    const cx = width / 2;
+    const cy = height / 2;
+
+    ctx.translate(cx, cy);
+    ctx.scale(viewZoom, viewZoom);
+    ctx.translate(-cx + viewPanX, -cy + viewPanY);
+
     const nodes = getNodes(width, height);
     const hqNode = nodes[0];
     const satellites = nodes.slice(1);
 
-    // 1. Technical Background Canvas
-    ctx.fillStyle = colors.bg;
-    ctx.fillRect(0, 0, width, height);
-
-    // Blueprint grid
+    // Infinite schematic grid
     ctx.strokeStyle = colors.lineSubtle;
     ctx.lineWidth = 1;
-    const gridSize = 28;
+    const gridSize = 32;
+    const minGridX = cx - 1200;
+    const maxGridX = cx + 1200;
+    const minGridY = cy - 800;
+    const maxGridY = cy + 800;
+
     ctx.beginPath();
-    for (let x = 0; x < width; x += gridSize) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, height);
+    for (let x = minGridX; x <= maxGridX; x += gridSize) {
+      ctx.moveTo(x, minGridY);
+      ctx.lineTo(x, maxGridY);
     }
-    for (let y = 0; y < height; y += gridSize) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
+    for (let y = minGridY; y <= maxGridY; y += gridSize) {
+      ctx.moveTo(minGridX, y);
+      ctx.lineTo(maxGridX, y);
     }
     ctx.stroke();
 
-    // Corner Instrument Markings
-    ctx.fillStyle = colors.textMuted;
-    ctx.font = '9px monospace';
-    ctx.textBaseline = 'top';
-    ctx.fillText('SYS.TOPOLOGY.2D // HIGH-PRECISION FLOW INSTRUMENT', 14, 12);
-    ctx.textAlign = 'right';
-    const liveLoad = host?.load1 ? `LOAD: ${host.load1.toFixed(2)}` : 'IDLE';
-    ctx.fillText(`STATUS: REALTIME SSE · ${liveLoad}`, width - 14, 12);
-    ctx.textAlign = 'left';
-
     // 2. Pulse Radar Ring at Gateway
-    radarPulse = (radarPulse + dt * 0.45) % 1;
-    const maxRadius = Math.max(width, height) * 0.45;
-    const pulseRad = 38 + radarPulse * (maxRadius - 38);
+    radarPulse = (radarPulse + dt * 0.35) % 1;
+    const maxRadius = 520;
+    const pulseRad = 48 + radarPulse * (maxRadius - 48);
     ctx.strokeStyle = colors.accentGlow;
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.arc(hqNode.x, hqNode.y, pulseRad, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Outer Orbital Reference Ring
+    ctx.strokeStyle = colors.lineSubtle;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 370, 205, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
 
     // 3. Render Circuit Traces (Gateway -> Satellite)
     satellites.forEach((sat, idx) => {
@@ -276,10 +308,10 @@
       const ctrl = getCurveControlPoint(p0, p1, (idx % 2 === 0 ? 1 : -1) * 0.12);
 
       // Base trace line
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.6;
       if (!sat.up) {
         ctx.strokeStyle = colors.err;
-        ctx.setLineDash([4, 4]);
+        ctx.setLineDash([5, 5]);
       } else {
         ctx.strokeStyle = colors.line;
         ctx.setLineDash([]);
@@ -304,10 +336,10 @@
           id: nextPacketId++,
           nodeIdx: idx,
           t: 0,
-          speed: (0.42 + Math.random() * 0.25) * latencyFactor,
+          speed: (0.32 + Math.random() * 0.22) * latencyFactor,
           inbound: isInbound,
           color: isInbound ? colors.ok : colors.accent,
-          size: isInbound ? 3.2 : 3.6
+          size: isInbound ? 3.4 : 3.8
         });
       });
     }
@@ -337,7 +369,7 @@
       );
 
       const pt = evaluateBezier(p0, ctrl, p1, pkt.t);
-      const trailPt = evaluateBezier(p0, ctrl, p1, Math.max(0, pkt.t - 0.06));
+      const trailPt = evaluateBezier(p0, ctrl, p1, Math.max(0, pkt.t - 0.05));
 
       // Packet Glowing Trail
       ctx.strokeStyle = pkt.color;
@@ -385,7 +417,7 @@
       if (isHovered || isSelected) {
         ctx.strokeStyle = colors.accent;
         ctx.lineWidth = 1.5;
-        const bLen = 5;
+        const bLen = 6;
         // Top-left
         ctx.beginPath();
         ctx.moveTo(rx - 3, ry + bLen);
@@ -416,7 +448,7 @@
       const dotColor = sat.up ? colors.ok : colors.err;
       ctx.fillStyle = dotColor;
       ctx.beginPath();
-      ctx.arc(rx + 12, ry + 14, 3.5, 0, Math.PI * 2);
+      ctx.arc(rx + 14, ry + 15, 3.5, 0, Math.PI * 2);
       ctx.fill();
 
       // Pulsing halo for live status
@@ -425,22 +457,22 @@
         ctx.strokeStyle = colors.okGlow;
         ctx.lineWidth = 1 + pulse * 1.5;
         ctx.beginPath();
-        ctx.arc(rx + 12, ry + 14, 4 + pulse * 3, 0, Math.PI * 2);
+        ctx.arc(rx + 14, ry + 15, 4 + pulse * 3, 0, Math.PI * 2);
         ctx.stroke();
       }
 
       // Node Name (Industrial Uppercase)
       ctx.fillStyle = colors.text;
-      ctx.font = 'bold 10px monospace';
+      ctx.font = 'bold 11px monospace';
       ctx.textBaseline = 'middle';
-      const maxTextW = sat.width - 26;
-      ctx.fillText(sat.name, rx + 22, ry + 14, maxTextW);
+      const maxTextW = sat.width - 28;
+      ctx.fillText(sat.name, rx + 24, ry + 15, maxTextW);
 
       // Latency & Code Tag
       ctx.fillStyle = colors.textMuted;
-      ctx.font = '9px monospace';
+      ctx.font = '600 10px monospace';
       const statusText = sat.up ? `${sat.millis}ms · 200 OK` : 'OFFLINE · ERR';
-      ctx.fillText(statusText, rx + 12, ry + 30);
+      ctx.fillText(statusText, rx + 14, ry + 32);
     });
 
     // 6. Draw Central Gateway HQ Node
@@ -460,13 +492,13 @@
         10,
         hqNode.x,
         hqNode.y,
-        hqNode.width * 0.7
+        hqNode.width * 0.8
       );
       radGrad.addColorStop(0, colors.accentGlow);
       radGrad.addColorStop(1, 'transparent');
       ctx.fillStyle = radGrad;
       ctx.beginPath();
-      ctx.arc(hqNode.x, hqNode.y, hqNode.width * 0.7, 0, Math.PI * 2);
+      ctx.arc(hqNode.x, hqNode.y, hqNode.width * 0.8, 0, Math.PI * 2);
       ctx.fill();
 
       // Node Box
@@ -479,33 +511,128 @@
       ctx.fill();
       ctx.stroke();
 
-      // Industrial Concentric Reticle
+      // Concentric Reticle
       ctx.strokeStyle = colors.line;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(hqNode.x, hqNode.y, 18, 0, Math.PI * 2);
+      ctx.arc(hqNode.x, hqNode.y, 20, 0, Math.PI * 2);
       ctx.stroke();
 
       // Status indicator dot
       ctx.fillStyle = colors.accent;
       ctx.beginPath();
-      ctx.arc(rx + 14, ry + 16, 4, 0, Math.PI * 2);
+      ctx.arc(rx + 16, ry + 17, 4.5, 0, Math.PI * 2);
       ctx.fill();
 
       // Gateway Title
       ctx.fillStyle = colors.text;
-      ctx.font = 'bold 11px monospace';
+      ctx.font = 'bold 12px monospace';
       ctx.textBaseline = 'middle';
-      ctx.fillText('CENTRAL GATEWAY', rx + 24, ry + 16, hqNode.width - 32);
+      ctx.fillText('CENTRAL GATEWAY', rx + 28, ry + 17, hqNode.width - 36);
 
       // Subtitle with Load
       ctx.fillStyle = colors.textMuted;
-      ctx.font = '9px monospace';
+      ctx.font = '600 10px monospace';
       const hLoad = host?.load1 !== undefined ? host.load1.toFixed(2) : '0.38';
-      ctx.fillText(`HOST CORE · LOAD ${hLoad}`, rx + 14, ry + 36);
+      ctx.fillText(`HOST CORE · LOAD ${hLoad}`, rx + 16, ry + 38);
+    }
+
+    ctx.restore(); // Exit Viewfinder Transform
+
+    // =========================================================================
+    // 7. Viewfinder Optical Reticle & Telemetry Overlay (Fixed Screen Space)
+    // =========================================================================
+
+    // Optical Viewfinder Corner Brackets
+    ctx.strokeStyle = colors.line;
+    ctx.lineWidth = 1.2;
+    const vInset = 16;
+    const vLen = 14;
+
+    // Top-left
+    ctx.beginPath();
+    ctx.moveTo(vInset, vInset + vLen);
+    ctx.lineTo(vInset, vInset);
+    ctx.lineTo(vInset + vLen, vInset);
+    ctx.stroke();
+
+    // Top-right
+    ctx.beginPath();
+    ctx.moveTo(width - vInset - vLen, vInset);
+    ctx.lineTo(width - vInset, vInset);
+    ctx.lineTo(width - vInset, vInset + vLen);
+    ctx.stroke();
+
+    // Bottom-right
+    ctx.beginPath();
+    ctx.moveTo(width - vInset, height - vInset - vLen);
+    ctx.lineTo(width - vInset, height - vInset);
+    ctx.lineTo(width - vInset - vLen, height - vInset);
+    ctx.stroke();
+
+    // Bottom-left
+    ctx.beginPath();
+    ctx.moveTo(vInset + vLen, height - vInset);
+    ctx.lineTo(vInset, height - vInset);
+    ctx.lineTo(vInset, height - vInset - vLen);
+    ctx.stroke();
+
+    // Viewfinder Center Target Crosshair (subtle)
+    ctx.strokeStyle = colors.lineSubtle;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx - 10, cy);
+    ctx.lineTo(cx + 10, cy);
+    ctx.moveTo(cx, cy - 10);
+    ctx.lineTo(cx, cy + 10);
+    ctx.stroke();
+
+    // Corner Telemetry Readout
+    ctx.fillStyle = colors.textMuted;
+    ctx.font = 'bold 10px monospace';
+    ctx.textBaseline = 'top';
+    ctx.fillText('VIEWFINDER // ORBITAL TOPOLOGY', 28, 20);
+
+    ctx.textAlign = 'right';
+    const zoomPct = Math.round(viewZoom * 100);
+    ctx.fillText(`MAGNIFICATION: [ ${zoomPct}% ] · FOV: EXPANSIVE`, width - 28, 20);
+    ctx.textAlign = 'left';
+
+    // Update HUD screen position if node is selected
+    if (selectedNode) {
+      const sx = cx + (selectedNode.x - cx + viewPanX) * viewZoom;
+      const sy = cy + (selectedNode.y - cy + viewPanY) * viewZoom;
+      hudCoords = {
+        x: Math.max(16, Math.min(width - 300, sx - 140)),
+        y: Math.max(
+          16,
+          sy < height / 2
+            ? sy + (selectedNode.height / 2) * viewZoom + 14
+            : sy - (selectedNode.height / 2) * viewZoom - 200
+        )
+      };
     }
 
     ctx.restore();
+  }
+
+  function screenToWorld(sx: number, sy: number) {
+    if (!canvasEl) return { x: sx, y: sy };
+    const rect = canvasEl.getBoundingClientRect();
+    const cx = rect.width / 2;
+    const cy = rect.height / 2;
+    return {
+      x: (sx - cx) / viewZoom + cx - viewPanX,
+      y: (sy - cy) / viewZoom + cy - viewPanY
+    };
+  }
+
+  function handlePointerDown(e: MouseEvent) {
+    if (e.button !== 0) return;
+    isDragging = true;
+    hasDragged = false;
+    dragStart = { x: e.clientX, y: e.clientY };
+    panStart = { x: viewTargetPanX, y: viewTargetPanY };
   }
 
   function handlePointerMove(e: MouseEvent) {
@@ -514,53 +641,90 @@
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
 
+    if (isDragging) {
+      const dx = (e.clientX - dragStart.x) / viewZoom;
+      const dy = (e.clientY - dragStart.y) / viewZoom;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+        hasDragged = true;
+      }
+      viewTargetPanX = panStart.x + dx;
+      viewTargetPanY = panStart.y + dy;
+      canvasEl.style.cursor = 'grabbing';
+      return;
+    }
+
+    // World Hit-Testing
+    const worldPt = screenToWorld(mx, my);
     const nodes = getNodes(rect.width, rect.height);
     const hit = nodes.find(
       (n) =>
-        mx >= n.x - n.width / 2 &&
-        mx <= n.x + n.width / 2 &&
-        my >= n.y - n.height / 2 &&
-        my <= n.y + n.height / 2
+        worldPt.x >= n.x - n.width / 2 &&
+        worldPt.x <= n.x + n.width / 2 &&
+        worldPt.y >= n.y - n.height / 2 &&
+        worldPt.y <= n.y + n.height / 2
     );
 
     hoveredNodeId = hit ? hit.id : null;
-    canvasEl.style.cursor = hit ? 'pointer' : 'default';
+    canvasEl.style.cursor = hit ? 'pointer' : 'grab';
+  }
+
+  function handlePointerUp() {
+    isDragging = false;
+    if (canvasEl) {
+      canvasEl.style.cursor = hoveredNodeId ? 'pointer' : 'grab';
+    }
   }
 
   function handleClick(e: MouseEvent) {
-    if (!canvasEl) return;
+    if (hasDragged || !canvasEl) return;
     const rect = canvasEl.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
 
+    const worldPt = screenToWorld(mx, my);
     const nodes = getNodes(rect.width, rect.height);
     const hit = nodes.find(
       (n) =>
-        mx >= n.x - n.width / 2 &&
-        mx <= n.x + n.width / 2 &&
-        my >= n.y - n.height / 2 &&
-        my <= n.y + n.height / 2
+        worldPt.x >= n.x - n.width / 2 &&
+        worldPt.x <= n.x + n.width / 2 &&
+        worldPt.y >= n.y - n.height / 2 &&
+        worldPt.y <= n.y + n.height / 2
     );
 
     if (hit) {
       selectedNode = hit;
-      hudCoords = {
-        x: Math.max(16, Math.min(rect.width - 290, hit.x - 135)),
-        y: Math.max(
-          16,
-          hit.y < rect.height / 2 ? hit.y + hit.height / 2 + 12 : hit.y - hit.height / 2 - 190
-        )
-      };
+      // Smoothly zoom in and center viewfinder onto the clicked node!
+      viewTargetZoom = 1.25;
+      viewTargetPanX = rect.width / 2 - hit.x;
+      viewTargetPanY = rect.height / 2 - hit.y;
     } else {
       selectedNode = null;
       hudCoords = null;
     }
   }
 
+  function handleWheel(e: WheelEvent) {
+    e.preventDefault();
+    const factor = e.deltaY > 0 ? 0.9 : 1.1;
+    viewTargetZoom = Math.max(0.42, Math.min(2.4, viewTargetZoom * factor));
+  }
+
+  function zoomStep(inDirection: boolean) {
+    const factor = inDirection ? 1.2 : 0.82;
+    viewTargetZoom = Math.max(0.42, Math.min(2.4, viewTargetZoom * factor));
+  }
+
+  function resetViewfinder() {
+    selectedNode = null;
+    hudCoords = null;
+    viewTargetZoom = DEFAULT_ZOOM;
+    viewTargetPanX = 0;
+    viewTargetPanY = 0;
+  }
+
   function handleKeyDown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
-      selectedNode = null;
-      hudCoords = null;
+      resetViewfinder();
     }
   }
 
@@ -568,6 +732,9 @@
     running = true;
     lastFrameTime = 0;
     raf = requestAnimationFrame(render);
+
+    containerEl?.addEventListener('wheel', handleWheel, { passive: false });
+    window.addEventListener('pointerup', handlePointerUp);
 
     const onVis = () => {
       if (document.visibilityState === 'visible' && !running) {
@@ -584,6 +751,8 @@
     return () => {
       running = false;
       cancelAnimationFrame(raf);
+      containerEl?.removeEventListener('wheel', handleWheel);
+      window.removeEventListener('pointerup', handlePointerUp);
       document.removeEventListener('visibilitychange', onVis);
     };
   });
@@ -601,22 +770,56 @@
   role="region"
   tabindex="-1"
   aria-label="Server 2D Operations Map"
+  onpointerdown={handlePointerDown}
   onpointermove={handlePointerMove}
   onclick={handleClick}
   onkeydown={handleKeyDown}
 >
   <canvas bind:this={canvasEl} aria-hidden="true"></canvas>
 
-  <!-- Technical Toolbar Header Overlay -->
-  <div class="canvas-header-overlay" aria-hidden="true">
-    <div class="indicator-group">
-      <span class="live-pulse"></span>
-      <span class="meta-tag">TOPOLOGY FLOW // LIVE 60 FPS</span>
+  <!-- Precision Viewfinder Controls Toolbar -->
+  <div class="viewfinder-toolbar" role="toolbar" aria-label="Viewfinder Controls">
+    <div class="zoom-controls">
+      <button
+        type="button"
+        class="vf-btn icon"
+        onclick={(e) => {
+          e.stopPropagation();
+          zoomStep(false);
+        }}
+        title="Zoom Out (Farther)">−</button
+      >
+
+      <span class="zoom-display">{Math.round(viewZoom * 100)}%</span>
+
+      <button
+        type="button"
+        class="vf-btn icon"
+        onclick={(e) => {
+          e.stopPropagation();
+          zoomStep(true);
+        }}
+        title="Zoom In">+</button
+      >
     </div>
-    <div class="legend-row">
-      <span class="legend-chip"><span class="dot ok"></span>{t('server.up')}</span>
-      <span class="legend-chip"><span class="dot err"></span>{t('server.down')}</span>
-      <span class="legend-chip"><span class="dot accent"></span>TRAFFIC BUS</span>
+
+    <button
+      type="button"
+      class="vf-btn overview"
+      class:active={Math.abs(viewZoom - DEFAULT_ZOOM) < 0.05 &&
+        Math.abs(viewPanX) < 5 &&
+        Math.abs(viewPanY) < 5}
+      onclick={(e) => {
+        e.stopPropagation();
+        resetViewfinder();
+      }}
+      title="Reset to Grand Panoramic Overview"
+    >
+      ⟲ {t('server.scene.cityOverview').toUpperCase()}
+    </button>
+
+    <div class="viewfinder-hint">
+      <span class="nav-hint">DRAG TO PAN · SCROLL TO ZOOM</span>
     </div>
   </div>
 
@@ -638,8 +841,7 @@
           class="hud-close"
           onclick={(e) => {
             e.stopPropagation();
-            selectedNode = null;
-            hudCoords = null;
+            resetViewfinder();
           }}
           aria-label={t('common.close')}>×</button
         >
@@ -691,13 +893,18 @@
   .scene-container {
     position: relative;
     width: 100%;
-    height: 440px;
+    height: 520px;
     background: var(--canvas, #141311);
     border: 1px solid var(--line, #2e2b26);
     border-radius: 4px;
     overflow: hidden;
     user-select: none;
     outline: none;
+    cursor: grab;
+  }
+
+  .scene-container:active {
+    cursor: grabbing;
   }
 
   canvas {
@@ -706,105 +913,105 @@
     display: block;
   }
 
-  .canvas-header-overlay {
+  /* Precision Viewfinder Controls Toolbar */
+  .viewfinder-toolbar {
     position: absolute;
-    top: 10px;
-    left: 12px;
-    right: 12px;
+    bottom: 14px;
+    left: 14px;
+    right: 14px;
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    pointer-events: none;
-    font-family: monospace;
+    gap: 10px;
+    background: var(--surface);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--line);
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    pointer-events: auto;
+    z-index: 10;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  }
+
+  .zoom-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--surface-2);
+    padding: 2px 4px;
+    border-radius: 3px;
+    border: 1px solid var(--line);
+  }
+
+  .zoom-display {
+    min-width: 42px;
+    text-align: center;
+    font-weight: 700;
+    color: var(--text);
+    font-size: 11px;
+    letter-spacing: 0.02em;
+  }
+
+  .vf-btn {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--line);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    font-family: inherit;
+  }
+
+  .vf-btn.icon {
+    padding: 2px 8px;
+    font-size: 13px;
+    line-height: 1.1;
+  }
+
+  .vf-btn:hover {
+    background: var(--surface-2);
+    border-color: var(--accent);
+  }
+
+  .vf-btn.overview {
+    letter-spacing: 0.03em;
+  }
+
+  .vf-btn.overview.active {
+    background: var(--accent);
+    color: var(--accent-contrast, #ffffff);
+    border-color: var(--accent);
+  }
+
+  .viewfinder-hint {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+  }
+
+  .nav-hint {
     font-size: 10px;
+    color: var(--text-muted);
+    font-weight: 600;
     letter-spacing: 0.04em;
-    z-index: 5;
-  }
-
-  .indicator-group {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    background: rgba(20, 19, 17, 0.75);
-    backdrop-filter: blur(8px);
-    padding: 3px 8px;
-    border-radius: 3px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-  }
-
-  .live-pulse {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: #22c55e;
-    box-shadow: 0 0 8px #22c55e;
-    animation: pulse 1.8s infinite;
-  }
-
-  @keyframes pulse {
-    0%,
-    100% {
-      opacity: 1;
-      transform: scale(1);
-    }
-    50% {
-      opacity: 0.4;
-      transform: scale(0.85);
-    }
-  }
-
-  .meta-tag {
-    color: var(--text-muted, #a8a29a);
-    font-weight: 600;
-  }
-
-  .legend-row {
-    display: flex;
-    gap: 8px;
-    background: rgba(20, 19, 17, 0.75);
-    backdrop-filter: blur(8px);
-    padding: 3px 8px;
-    border-radius: 3px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-  }
-
-  .legend-chip {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 9px;
-    font-weight: 600;
-    color: var(--text-muted, #a8a29a);
-    text-transform: uppercase;
-  }
-
-  .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-  }
-
-  .dot.ok {
-    background: #22c55e;
-  }
-  .dot.err {
-    background: #ef4444;
-  }
-  .dot.accent {
-    background: #e4683f;
+    font-family: var(--font-mono);
   }
 
   /* Interactive Inspection HUD */
   .inspect-hud {
     position: absolute;
-    width: 280px;
-    background: rgba(24, 22, 19, 0.95);
+    width: 290px;
+    background: var(--surface);
     backdrop-filter: blur(14px);
-    border: 1px solid var(--accent, #e4683f);
-    border-radius: 4px;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-sm);
     padding: 12px 14px;
-    color: var(--text, #f4f1ea);
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+    color: var(--text);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
     pointer-events: auto;
     z-index: 20;
     font-family: inherit;
@@ -827,7 +1034,7 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 8px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid var(--line);
     padding-bottom: 6px;
   }
 
@@ -836,25 +1043,26 @@
     font-weight: 700;
     padding: 2px 6px;
     border-radius: 2px;
-    font-family: monospace;
+    font-family: var(--font-mono);
   }
 
   .hud-badge.ok {
-    background: rgba(34, 197, 94, 0.18);
-    color: #4ade80;
-    border: 1px solid rgba(34, 197, 94, 0.4);
+    background: var(--ok-soft, rgba(34, 197, 94, 0.18));
+    color: var(--ok, #22c55e);
+    border: 1px solid var(--ok);
   }
 
   .hud-badge.err {
-    background: rgba(239, 68, 68, 0.18);
-    color: #f87171;
-    border: 1px solid rgba(239, 68, 68, 0.4);
+    background: var(--danger-soft, rgba(239, 68, 68, 0.18));
+    color: var(--danger, #ef4444);
+    border: 1px solid var(--danger);
   }
 
   .hud-title {
     font-size: 11px;
     font-weight: 700;
-    font-family: monospace;
+    font-family: var(--font-mono);
+    color: var(--text);
     flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -865,7 +1073,7 @@
   .hud-close {
     background: none;
     border: none;
-    color: var(--text-muted, #a8a29a);
+    color: var(--text-muted);
     font-size: 16px;
     line-height: 1;
     cursor: pointer;
@@ -873,7 +1081,7 @@
   }
 
   .hud-close:hover {
-    color: var(--text, #f4f1ea);
+    color: var(--text);
   }
 
   .hud-body {
@@ -891,20 +1099,22 @@
   }
 
   .hud-label {
-    color: var(--text-muted, #a8a29a);
+    color: var(--text-muted);
     font-size: 10px;
-    font-family: monospace;
+    font-family: var(--font-mono);
     text-transform: uppercase;
+    font-weight: 600;
   }
 
   .hud-val {
-    font-weight: 600;
-    font-family: monospace;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    color: var(--text);
     text-align: right;
   }
 
   .hud-val.bold {
-    color: var(--accent, #e4683f);
+    color: var(--accent);
     font-weight: 700;
   }
 
@@ -914,20 +1124,20 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: #93c5fd;
+    color: var(--accent);
   }
 
   .hud-divider {
     height: 1px;
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--line);
     margin: 3px 0;
   }
 
   @media (max-width: 640px) {
     .scene-container {
-      height: 380px;
+      height: 420px;
     }
-    .legend-row {
+    .viewfinder-hint {
       display: none;
     }
   }

@@ -25,6 +25,19 @@
   let error = $state('');
   let live = $state(false);
   let lastRefresh = $state<string>('');
+  let clientRtt = $state<number | null>(null);
+
+  async function measureClientRtt() {
+    const t0 = performance.now();
+    try {
+      const res = await fetch('/api/ping', { cache: 'no-store' });
+      if (res.ok) {
+        clientRtt = Math.round(performance.now() - t0);
+      }
+    } catch {
+      // Abaikan bila offline
+    }
+  }
 
   // Riwayat metrik (realtime graph).
   let loads = $state<number[]>(cachedStatus?.host ? [cachedStatus.host.load1] : []);
@@ -92,6 +105,9 @@
 
   onMount(() => {
     load(cachedStatus !== undefined || cachedMonitors !== undefined);
+    measureClientRtt();
+    const rttTimer = setInterval(measureClientRtt, 12000);
+
     closeStream = serverApi.openStream(
       (m) => {
         services = m.services;
@@ -100,7 +116,10 @@
       },
       () => (live = false)
     );
-    return () => closeStream?.();
+    return () => {
+      clearInterval(rttTimer);
+      closeStream?.();
+    };
   });
 
   function gb(bytes: number): string {
@@ -173,10 +192,15 @@
   <div class="page">
     <!-- Baris status & ringkas -->
     <div class="bar">
-      <span class="stamp">
+      <div class="stamp">
         <span class="dot" class:live class:dead={!live} aria-hidden="true"></span>
-        {live ? t('server.live') : t('server.disconnected')} · {lastRefresh}
-      </span>
+        <span>{live ? t('server.live') : t('server.disconnected')} · {lastRefresh}</span>
+        {#if clientRtt !== null}
+          <span class="client-rtt-tag" title="Round Trip Time nyata dari browser Anda ke server">
+            ⚡ Client RTT: <strong>{clientRtt}ms</strong>
+          </span>
+        {/if}
+      </div>
       <span class="summary-ok">
         {t('server.servicesUp', { up: upCount, total: monitors.length })}
       </span>
@@ -382,11 +406,12 @@
     list-style: none;
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-3);
-    margin: 2px 0 0;
+    gap: var(--space-4);
+    margin: 4px 0 0;
     padding: 0;
-    color: var(--text-muted);
-    font-size: 0.74rem;
+    color: var(--text);
+    font-size: 0.8rem;
+    font-weight: 600;
   }
   .legend li {
     display: inline-flex;
@@ -428,9 +453,26 @@
   .stamp {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.5rem;
     color: var(--text-muted);
     font-size: 0.85rem;
+    flex-wrap: wrap;
+  }
+  .client-rtt-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    font-size: 0.74rem;
+    font-family: var(--font-mono);
+    color: var(--text);
+  }
+  .client-rtt-tag strong {
+    color: var(--ok);
+    font-weight: 700;
   }
   .dot {
     width: 0.5rem;
