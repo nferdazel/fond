@@ -142,6 +142,14 @@
     bayCode: string;
     podGroup: THREE.Group;
     dockPosition: THREE.Vector3;
+    stagingPosition: THREE.Vector3;
+    dockHeading: number;
+    inboundP0: THREE.Vector3;
+    inboundP1: THREE.Vector3;
+    inboundP2: THREE.Vector3;
+    outboundP0: THREE.Vector3;
+    outboundP1: THREE.Vector3;
+    outboundP2: THREE.Vector3;
     beaconMesh: THREE.Mesh;
     beaconLight: THREE.PointLight | null;
     beaconHalo: THREE.Sprite | null;
@@ -178,8 +186,16 @@
     speed: number;
     timer: number;
     pitchAngle: number;
-    startPos: THREE.Vector3;
-    endPos: THREE.Vector3;
+    trailerWorldYaw: number;
+    dockHeading: number;
+    stagingPos: THREE.Vector3;
+    dockPos: THREE.Vector3;
+    inboundP0: THREE.Vector3;
+    inboundP1: THREE.Vector3;
+    inboundP2: THREE.Vector3;
+    outboundP0: THREE.Vector3;
+    outboundP1: THREE.Vector3;
+    outboundP2: THREE.Vector3;
     lastPos: THREE.Vector3;
   };
 
@@ -696,6 +712,37 @@
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.y = 0.003;
     return mesh;
+  }
+
+  /**
+   * Evaluasi Kurva Bézier Kuadratik 3D untuk Manuver Halus Kendaraan Berat.
+   */
+  function getBezierPoint(
+    p0: THREE.Vector3,
+    p1: THREE.Vector3,
+    p2: THREE.Vector3,
+    t: number
+  ): THREE.Vector3 {
+    const invT = 1 - t;
+    return new THREE.Vector3(
+      invT * invT * p0.x + 2 * invT * t * p1.x + t * t * p2.x,
+      0,
+      invT * invT * p0.z + 2 * invT * t * p1.z + t * t * p2.z
+    );
+  }
+
+  function getBezierTangent(
+    p0: THREE.Vector3,
+    p1: THREE.Vector3,
+    p2: THREE.Vector3,
+    t: number
+  ): THREE.Vector3 {
+    const invT = 1 - t;
+    return new THREE.Vector3(
+      2 * invT * (p1.x - p0.x) + 2 * t * (p2.x - p1.x),
+      0,
+      2 * invT * (p1.z - p0.z) + 2 * t * (p2.z - p1.z)
+    );
   }
 
   // =========================================================================
@@ -1983,11 +2030,48 @@
     pad.position.set(0, 0.005, bD / 2 + 0.8);
     group.add(pad);
 
-    const forwardOffset = new THREE.Vector3(0, 0, bD / 2 + 1.2).applyAxisAngle(
-      new THREE.Vector3(0, 1, 0),
-      rotY
-    );
-    const dockPos = pos.clone().add(forwardOffset);
+    let dockPos: THREE.Vector3;
+    let stagingPos: THREE.Vector3;
+    let dockHeading: number;
+    let inboundP0: THREE.Vector3;
+    let inboundP1: THREE.Vector3;
+    let inboundP2: THREE.Vector3;
+    let outboundP0: THREE.Vector3;
+    let outboundP1: THREE.Vector3;
+    let outboundP2: THREE.Vector3;
+
+    if (cat === 'api') {
+      dockPos = new THREE.Vector3(-3.2, 0, pos.z);
+      stagingPos = new THREE.Vector3(0.4, 0, pos.z);
+      dockHeading = Math.PI / 2;
+      inboundP0 = new THREE.Vector3(-0.4, 0, Math.min(-3.4, pos.z - 2.6));
+      inboundP1 = new THREE.Vector3(-0.4, 0, pos.z);
+      inboundP2 = new THREE.Vector3(0.4, 0, pos.z);
+      outboundP0 = new THREE.Vector3(0.4, 0, pos.z);
+      outboundP1 = new THREE.Vector3(1.2, 0, pos.z);
+      outboundP2 = new THREE.Vector3(0, 0, Math.max(3.4, pos.z + 2.6));
+    } else if (cat === 'web') {
+      dockPos = new THREE.Vector3(3.2, 0, pos.z);
+      stagingPos = new THREE.Vector3(-0.4, 0, pos.z);
+      dockHeading = -Math.PI / 2;
+      inboundP0 = new THREE.Vector3(0.4, 0, Math.min(-3.4, pos.z - 2.6));
+      inboundP1 = new THREE.Vector3(0.4, 0, pos.z);
+      inboundP2 = new THREE.Vector3(-0.4, 0, pos.z);
+      outboundP0 = new THREE.Vector3(-0.4, 0, pos.z);
+      outboundP1 = new THREE.Vector3(-1.2, 0, pos.z);
+      outboundP2 = new THREE.Vector3(0, 0, Math.max(3.4, pos.z + 2.6));
+    } else {
+      dockPos = new THREE.Vector3(pos.x, 0, 2.5);
+      stagingPos = new THREE.Vector3(pos.x, 0, -0.6);
+      dockHeading = Math.PI;
+      const approachX = pos.x > 0 ? pos.x + 1.2 : pos.x - 1.2;
+      inboundP0 = new THREE.Vector3(approachX, 0, 1.2);
+      inboundP1 = new THREE.Vector3(pos.x, 0, 1.2);
+      inboundP2 = new THREE.Vector3(pos.x, 0, -0.6);
+      outboundP0 = new THREE.Vector3(pos.x, 0, -0.6);
+      outboundP1 = new THREE.Vector3(pos.x, 0, -2.0);
+      outboundP2 = new THREE.Vector3(0, 0, -3.5);
+    }
 
     scene!.add(group);
 
@@ -2001,6 +2085,14 @@
       bayCode,
       podGroup: group,
       dockPosition: dockPos,
+      stagingPosition: stagingPos,
+      dockHeading,
+      inboundP0,
+      inboundP1,
+      inboundP2,
+      outboundP0,
+      outboundP1,
+      outboundP2,
       beaconMesh: beacon,
       beaconLight,
       beaconHalo,
@@ -2069,7 +2161,16 @@
     sign.position.set(0, 2.5, 0);
     group.add(sign);
 
-    const dockPos = new THREE.Vector3(pos.x, 0, pos.z - 2.8);
+    const dockPos = new THREE.Vector3(pos.x, 0, 2.5);
+    const stagingPos = new THREE.Vector3(pos.x, 0, -0.6);
+    const dockHeading = Math.PI;
+    const approachX = pos.x > 0 ? pos.x + 1.2 : pos.x - 1.2;
+    const inboundP0 = new THREE.Vector3(approachX, 0, 1.2);
+    const inboundP1 = new THREE.Vector3(pos.x, 0, 1.2);
+    const inboundP2 = new THREE.Vector3(pos.x, 0, -0.6);
+    const outboundP0 = new THREE.Vector3(pos.x, 0, -0.6);
+    const outboundP1 = new THREE.Vector3(pos.x, 0, -2.0);
+    const outboundP2 = new THREE.Vector3(0, 0, -3.5);
 
     scene!.add(group);
 
@@ -2083,6 +2184,14 @@
       bayCode,
       podGroup: group,
       dockPosition: dockPos,
+      stagingPosition: stagingPos,
+      dockHeading,
+      inboundP0,
+      inboundP1,
+      inboundP2,
+      outboundP0,
+      outboundP1,
+      outboundP2,
       beaconMesh: mainSilo,
       beaconLight: null,
       beaconHalo: null,
@@ -2554,12 +2663,14 @@
 
     scene!.add(group);
 
-    const startPos = new THREE.Vector3(0, 0, -3.2);
-    const endPos = pod.dockPosition.clone();
-    group.position.copy(startPos);
-
     const initialProgress = (idx * 0.18) % 1.0;
-    const initialSpeed = 0.12 / Math.max(0.4, (pod.millis || 150) / 220);
+    const initialSpeed = 0.14 / Math.max(0.4, (pod.millis || 150) / 220);
+
+    const startPos = getBezierPoint(pod.inboundP0, pod.inboundP1, pod.inboundP2, initialProgress);
+    const startTan = getBezierTangent(pod.inboundP0, pod.inboundP1, pod.inboundP2, initialProgress);
+    const startHeading = Math.atan2(startTan.x, startTan.z);
+    group.position.copy(startPos);
+    group.rotation.y = startHeading;
 
     carrierBots.push({
       id: `TRUCK-${pod.bayCode}`,
@@ -2586,8 +2697,16 @@
       speed: initialSpeed,
       timer: 0,
       pitchAngle: 0,
-      startPos,
-      endPos,
+      trailerWorldYaw: startHeading,
+      dockHeading: pod.dockHeading,
+      stagingPos: pod.stagingPosition.clone(),
+      dockPos: pod.dockPosition.clone(),
+      inboundP0: pod.inboundP0.clone(),
+      inboundP1: pod.inboundP1.clone(),
+      inboundP2: pod.inboundP2.clone(),
+      outboundP0: pod.outboundP0.clone(),
+      outboundP1: pod.outboundP1.clone(),
+      outboundP2: pod.outboundP2.clone(),
       lastPos: startPos.clone()
     });
   }
@@ -2804,49 +2923,85 @@
           bot.timer = 0;
         }
 
-        const midZ = bot.endPos.z;
-        const current = new THREE.Vector3();
-        let targetRotY = 0;
-        let steerAngle = 0;
+        const P = getBezierPoint(bot.inboundP0, bot.inboundP1, bot.inboundP2, bot.progress);
+        const V = getBezierTangent(bot.inboundP0, bot.inboundP1, bot.inboundP2, bot.progress);
+        const targetHeading = Math.atan2(V.x, V.z);
 
-        if (bot.progress < 0.5) {
-          const subT = bot.progress / 0.5;
-          current.lerpVectors(bot.startPos, new THREE.Vector3(0, 0, midZ), subT);
-          targetRotY = bot.endPos.z > bot.startPos.z ? 0 : Math.PI;
-          steerAngle = 0;
-        } else {
-          const subT = (bot.progress - 0.5) / 0.5;
-          current.lerpVectors(new THREE.Vector3(0, 0, midZ), bot.endPos, subT);
-          targetRotY = bot.endPos.x > 0 ? Math.PI / 2 : -Math.PI / 2;
-          steerAngle = bot.endPos.x > 0 ? 0.38 : -0.38;
-        }
+        bot.group.position.copy(P);
 
-        bot.group.position.copy(current);
-        bot.tractorGroup.rotation.y = THREE.MathUtils.lerp(
-          bot.tractorGroup.rotation.y,
-          targetRotY,
-          0.18
+        // Rotasi bodi traktor ke arah vektor tangen kurva secara halus
+        const headingDiff = Math.atan2(
+          Math.sin(targetHeading - bot.group.rotation.y),
+          Math.cos(targetHeading - bot.group.rotation.y)
         );
-        bot.trailerGroup.rotation.y = THREE.MathUtils.lerp(bot.trailerGroup.rotation.y, 0, 0.12);
-        bot.frontSteerGroup.rotation.y = steerAngle;
+        bot.group.rotation.y += headingDiff * 0.18;
+        bot.tractorGroup.rotation.y = 0;
+
+        // Roda depan membelok halus mengikuti kurvatur jalur di depan (lookahead preview)
+        const nextT = Math.min(1.0, bot.progress + 0.08);
+        const nextV = getBezierTangent(bot.inboundP0, bot.inboundP1, bot.inboundP2, nextT);
+        const nextHeading = Math.atan2(nextV.x, nextV.z);
+        const steerDiff = Math.atan2(
+          Math.sin(nextHeading - bot.group.rotation.y),
+          Math.cos(nextHeading - bot.group.rotation.y)
+        );
+        bot.frontSteerGroup.rotation.y = THREE.MathUtils.clamp(steerDiff * 2.2, -0.42, 0.42);
+
+        // Artikulasi gandengan trailer mengikuti jejak traktor secara fisik (trailing lag)
+        const trailDiff = Math.atan2(
+          Math.sin(bot.group.rotation.y - bot.trailerWorldYaw),
+          Math.cos(bot.group.rotation.y - bot.trailerWorldYaw)
+        );
+        bot.trailerWorldYaw += trailDiff * Math.min(1.0, dt * bot.speed * 4.8);
+        const articulation = Math.atan2(
+          Math.sin(bot.trailerWorldYaw - bot.group.rotation.y),
+          Math.cos(bot.trailerWorldYaw - bot.group.rotation.y)
+        );
+        bot.trailerGroup.rotation.y = THREE.MathUtils.clamp(articulation, -0.55, 0.55);
         bot.tractorGroup.rotation.x = THREE.MathUtils.lerp(bot.tractorGroup.rotation.x, 0, 0.1);
       } else if (bot.state === 'reverse_docking') {
         bot.timer += dt;
+        const tRev = Math.min(1.0, bot.timer / 1.8);
+        const ease = 1 - Math.pow(1 - tRev, 2);
+
+        // Mundur perlahan dari posisi staging masuk ke dermaga
+        bot.group.position.lerpVectors(bot.stagingPos, bot.dockPos, ease);
+
+        const headingDiff = Math.atan2(
+          Math.sin(bot.dockHeading - bot.group.rotation.y),
+          Math.cos(bot.dockHeading - bot.group.rotation.y)
+        );
+        bot.group.rotation.y += headingDiff * 0.2;
+        bot.trailerWorldYaw = bot.group.rotation.y;
+        bot.trailerGroup.rotation.y = THREE.MathUtils.lerp(bot.trailerGroup.rotation.y, 0, 0.2);
+        bot.frontSteerGroup.rotation.y = THREE.MathUtils.lerp(
+          bot.frontSteerGroup.rotation.y,
+          0,
+          0.2
+        );
+
+        // Lampu mundur putih & lampu hazard amber aktif saat mundur
         bot.reverseLight.intensity = isNightOps ? 3.0 : 1.2;
         bot.reverseLenses.forEach(
           (l) => ((l.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.2)
         );
-        const flashHazard = Math.sin(now * 10) > 0 ? 1.2 : 0.1;
+        const flashHazard = Math.sin(now * 12) > 0 ? 1.4 : 0.1;
         bot.hazardLenses.forEach(
           (l) => ((l.material as THREE.MeshStandardMaterial).emissiveIntensity = flashHazard)
         );
 
-        bot.pitchAngle = -0.02 * Math.sin(Math.min(Math.PI, bot.timer * 3));
+        // Hentakan suspensi pneumatik saat trailer merapat ke bumper dermaga
+        if (tRev > 0.88) {
+          bot.pitchAngle = -0.02 * Math.sin((tRev - 0.88) * 8 * Math.PI);
+        } else {
+          bot.pitchAngle = 0;
+        }
         bot.tractorGroup.rotation.x = bot.pitchAngle;
 
-        if (bot.timer > 1.2) {
+        if (tRev >= 1.0) {
           bot.state = 'docked_loading';
           bot.timer = 0;
+          bot.tractorGroup.rotation.x = 0;
         }
       } else if (bot.state === 'docked_loading') {
         bot.timer += dt;
@@ -2858,14 +3013,17 @@
           (l) => ((l.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.1)
         );
         bot.tractorGroup.rotation.x = 0;
+        bot.trailerGroup.rotation.y = 0;
+        bot.frontSteerGroup.rotation.y = 0;
 
+        // Lampu dermaga merah menandakan proses bongkar-muat aktif
         if (targetPod?.dockLightRed && targetPod?.dockLightGreen) {
           (targetPod.dockLightRed.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.2;
           (targetPod.dockLightGreen.material as THREE.MeshStandardMaterial).emissiveIntensity =
             0.15;
         }
 
-        const turnaround = Math.max(1.6, (targetPod?.millis || 150) / 100);
+        const turnaround = Math.max(1.8, (targetPod?.millis || 150) / 90);
         if (bot.timer > turnaround) {
           bot.state = 'dispatch';
           bot.timer = 0;
@@ -2874,7 +3032,9 @@
       } else if (bot.state === 'dispatch') {
         bot.progress += dt * bot.speed;
         bot.headlight.intensity = isNightOps ? 3.8 : 1.4;
+        bot.reverseLight.intensity = 0;
 
+        // Lampu dermaga hijau menandakan bay siap diberangkatkan
         if (targetPod?.dockLightRed && targetPod?.dockLightGreen) {
           (targetPod.dockLightRed.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.15;
           (targetPod.dockLightGreen.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.2;
@@ -2886,43 +3046,72 @@
           bot.timer = 0;
         }
 
-        const midZ = bot.endPos.z;
-        const current = new THREE.Vector3();
-        let targetRotY = 0;
-        let steerAngle = 0;
-
-        if (bot.progress < 0.5) {
-          const subT = bot.progress / 0.5;
-          current.lerpVectors(bot.endPos, new THREE.Vector3(0, 0, midZ), subT);
-          targetRotY = bot.endPos.x > 0 ? -Math.PI / 2 : Math.PI / 2;
-          steerAngle = bot.endPos.x > 0 ? -0.38 : 0.38;
+        // Tahap 1 (0..0.22): Keluar lurus maju dari bay dermaga
+        // Tahap 2 (0.22..1.0): Bermanuver kurva Bézier outbound ke jalan utama
+        if (bot.progress < 0.22) {
+          const subT = bot.progress / 0.22;
+          bot.group.position.lerpVectors(bot.dockPos, bot.stagingPos, subT);
+          bot.group.rotation.y = bot.dockHeading;
+          bot.tractorGroup.rotation.y = 0;
+          bot.trailerGroup.rotation.y = 0;
+          bot.frontSteerGroup.rotation.y = 0;
+          bot.trailerWorldYaw = bot.dockHeading;
         } else {
-          const subT = (bot.progress - 0.5) / 0.5;
-          current.lerpVectors(new THREE.Vector3(0, 0, midZ), bot.startPos, subT);
-          targetRotY = Math.PI;
-          steerAngle = 0;
-        }
+          const subT = (bot.progress - 0.22) / 0.78;
+          const P = getBezierPoint(bot.outboundP0, bot.outboundP1, bot.outboundP2, subT);
+          const V = getBezierTangent(bot.outboundP0, bot.outboundP1, bot.outboundP2, subT);
+          const targetHeading = Math.atan2(V.x, V.z);
 
-        bot.group.position.copy(current);
-        bot.tractorGroup.rotation.y = THREE.MathUtils.lerp(
-          bot.tractorGroup.rotation.y,
-          targetRotY,
-          0.18
-        );
-        bot.trailerGroup.rotation.y = THREE.MathUtils.lerp(bot.trailerGroup.rotation.y, 0, 0.12);
-        bot.frontSteerGroup.rotation.y = steerAngle;
+          bot.group.position.copy(P);
+
+          const headingDiff = Math.atan2(
+            Math.sin(targetHeading - bot.group.rotation.y),
+            Math.cos(targetHeading - bot.group.rotation.y)
+          );
+          bot.group.rotation.y += headingDiff * 0.18;
+          bot.tractorGroup.rotation.y = 0;
+
+          // Roda depan membelok halus mengikuti arah outbound
+          const nextT = Math.min(1.0, subT + 0.08);
+          const nextV = getBezierTangent(bot.outboundP0, bot.outboundP1, bot.outboundP2, nextT);
+          const nextHeading = Math.atan2(nextV.x, nextV.z);
+          const steerDiff = Math.atan2(
+            Math.sin(nextHeading - bot.group.rotation.y),
+            Math.cos(nextHeading - bot.group.rotation.y)
+          );
+          bot.frontSteerGroup.rotation.y = THREE.MathUtils.clamp(steerDiff * 2.2, -0.42, 0.42);
+
+          // Artikulasi trailer outbound
+          const trailDiff = Math.atan2(
+            Math.sin(bot.group.rotation.y - bot.trailerWorldYaw),
+            Math.cos(bot.group.rotation.y - bot.trailerWorldYaw)
+          );
+          bot.trailerWorldYaw += trailDiff * Math.min(1.0, dt * bot.speed * 4.8);
+          const articulation = Math.atan2(
+            Math.sin(bot.trailerWorldYaw - bot.group.rotation.y),
+            Math.cos(bot.trailerWorldYaw - bot.group.rotation.y)
+          );
+          bot.trailerGroup.rotation.y = THREE.MathUtils.clamp(articulation, -0.55, 0.55);
+        }
       } else if (bot.state === 'idle') {
         bot.timer += dt;
         if (bot.timer > 0.8 && targetPod?.up) {
           bot.state = 'transit_to_dock';
           bot.progress = 0;
+          bot.group.position.copy(bot.inboundP0);
+          const initV = getBezierTangent(bot.inboundP0, bot.inboundP1, bot.inboundP2, 0);
+          bot.group.rotation.y = Math.atan2(initV.x, initV.z);
+          bot.trailerWorldYaw = bot.group.rotation.y;
+          bot.trailerGroup.rotation.y = 0;
+          bot.frontSteerGroup.rotation.y = 0;
         }
       }
 
-      // 18 Roda Berputar Fisik Sesuai Jarak Tempuh
+      // 18 Roda Berputar Fisik Sesuai Jarak Tempuh (Maju / Mundur)
       const dist = bot.group.position.distanceTo(prevPos);
       if (dist > 0.0001) {
-        const roll = dist / 0.12;
+        const sign = bot.state === 'reverse_docking' ? -1 : 1;
+        const roll = sign * (dist / 0.12);
         bot.wheels.fl.rotation.x += roll;
         bot.wheels.fr.rotation.x += roll;
         bot.wheels.tractorDuals.forEach((w) => {
