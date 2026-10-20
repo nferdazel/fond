@@ -14,10 +14,13 @@
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
   import Modal from '$components/Modal.svelte';
 
-  let invoices = $state<Invoice[]>([]);
-  let clients = $state<Client[]>([]);
+  const cachedInvoices = invoiceApi.getCached();
+  const cachedClients = clientApi.getCached();
+
+  let invoices = $state<Invoice[]>(cachedInvoices ?? []);
+  let clients = $state<Client[]>(cachedClients ?? []);
   let projects = $state<Project[]>([]);
-  let loading = $state(true);
+  let loading = $state(!cachedInvoices && !cachedClients);
   let error = $state('');
 
   let editingId = $state<number | null>(null);
@@ -48,11 +51,15 @@
     };
   }
 
-  async function load() {
-    loading = true;
+  async function load(quiet = false) {
+    if (!quiet && invoices.length === 0 && clients.length === 0) {
+      loading = true;
+    }
     error = '';
     try {
-      [invoices, clients] = await Promise.all([invoiceApi.list(), clientApi.list()]);
+      const [invs, cls] = await Promise.all([invoiceApi.list(), clientApi.list()]);
+      invoices = invs;
+      clients = cls;
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
@@ -60,7 +67,9 @@
     }
   }
 
-  onMount(load);
+  onMount(() => {
+    load(cachedInvoices !== undefined || cachedClients !== undefined);
+  });
 
   function startCreate() {
     editingId = null;
@@ -166,7 +175,7 @@
         await invoiceApi.update(editingId, form);
       }
       cancel();
-      await load();
+      await load(true);
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
@@ -181,7 +190,7 @@
     error = '';
     try {
       await invoiceApi.remove(inv.id);
-      await load();
+      await load(true);
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
     }
@@ -191,7 +200,7 @@
     error = '';
     try {
       await invoiceApi.updateStatus(inv.id, status);
-      await load();
+      await load(true);
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
     }
@@ -228,7 +237,7 @@
         note: payForm.note || undefined
       });
       payInvoice = null;
-      await load();
+      await load(true);
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {

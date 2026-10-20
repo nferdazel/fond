@@ -13,19 +13,39 @@
 
   const HISTORY = 40; // titik yang disimpan untuk grafik
 
-  let host = $state<HostMetrics | null>(null);
-  let services = $state<ServiceHealth[]>([]);
-  let monitors = $state<MonitorStatus[]>([]);
-  let incidents = $state<Incident[]>([]);
-  let loading = $state(true);
+  const cachedStatus = serverApi.getCached();
+  const cachedMonitors = monitorApi.getCached();
+  const cachedIncidents = monitorApi.getCachedIncidents();
+
+  let host = $state<HostMetrics | null>(cachedStatus?.host ?? null);
+  let services = $state<ServiceHealth[]>(cachedStatus?.services ?? []);
+  let monitors = $state<MonitorStatus[]>(cachedMonitors ?? []);
+  let incidents = $state<Incident[]>(cachedIncidents ?? []);
+  let loading = $state(!cachedStatus && !cachedMonitors);
   let error = $state('');
   let live = $state(false);
   let lastRefresh = $state<string>('');
 
   // Riwayat metrik (realtime graph).
-  let loads = $state<number[]>([]);
-  let memPct = $state<number[]>([]);
-  let diskPct = $state<number[]>([]);
+  let loads = $state<number[]>(cachedStatus?.host ? [cachedStatus.host.load1] : []);
+  let memPct = $state<number[]>(
+    cachedStatus?.host && cachedStatus.host.memTotalKb
+      ? [
+          ((cachedStatus.host.memTotalKb - cachedStatus.host.memAvailableKb) /
+            cachedStatus.host.memTotalKb) *
+            100
+        ]
+      : []
+  );
+  let diskPct = $state<number[]>(
+    cachedStatus?.host && cachedStatus.host.diskTotalBytes
+      ? [
+          ((cachedStatus.host.diskTotalBytes - cachedStatus.host.diskFreeBytes) /
+            cachedStatus.host.diskTotalBytes) *
+            100
+        ]
+      : []
+  );
 
   function push(buf: number[], v: number): number[] {
     const next = buf.concat(v);
@@ -46,8 +66,10 @@
     lastRefresh = new Date().toLocaleTimeString();
   }
 
-  async function load() {
-    loading = true;
+  async function load(quiet = false) {
+    if (!quiet && !host && monitors.length === 0) {
+      loading = true;
+    }
     error = '';
     try {
       const [st, mons, incs] = await Promise.all([
@@ -69,7 +91,7 @@
   let closeStream: (() => void) | null = null;
 
   onMount(() => {
-    load();
+    load(cachedStatus !== undefined || cachedMonitors !== undefined);
     closeStream = serverApi.openStream(
       (m) => {
         services = m.services;

@@ -14,9 +14,12 @@
   import ClientForm from '$components/ClientForm.svelte';
   import ProjectForm from '$components/ProjectForm.svelte';
 
-  let clients = $state<Client[]>([]);
-  let projects = $state<Project[]>([]);
-  let loading = $state(true);
+  const cachedClients = clientApi.getCached();
+  const cachedProjects = projectApi.getCached();
+
+  let clients = $state<Client[]>(cachedClients ?? []);
+  let projects = $state<Project[]>(cachedProjects ?? []);
+  let loading = $state(!cachedClients && !cachedProjects);
   let error = $state('');
 
   // filter: null = semua klien
@@ -33,11 +36,15 @@
 
   let pendingDelete = $state<{ kind: 'client' | 'project'; id: number; name: string } | null>(null);
 
-  async function load() {
-    loading = true;
+  async function load(quiet = false) {
+    if (!quiet && clients.length === 0 && projects.length === 0) {
+      loading = true;
+    }
     error = '';
     try {
-      [clients, projects] = await Promise.all([clientApi.list(), projectApi.list()]);
+      const [c, p] = await Promise.all([clientApi.list(), projectApi.list()]);
+      clients = c;
+      projects = p;
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
@@ -45,7 +52,9 @@
     }
   }
 
-  onMount(load);
+  onMount(() => {
+    load(cachedClients !== undefined || cachedProjects !== undefined);
+  });
 
   const shown = $derived(
     filterClientId === null ? projects : projects.filter((p) => p.clientId === filterClientId)
@@ -70,7 +79,7 @@
       } else {
         await projectApi.remove(d.id);
       }
-      await load();
+      await load(true);
       toast.show(t('common.deleted'));
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
@@ -209,7 +218,7 @@
     client={clientDialog.editing}
     onSaved={async () => {
       clientDialog = { open: false, editing: null };
-      await load();
+      await load(true);
       toast.show(t('common.created'));
     }}
     onError={(m) => (error = m)}
@@ -226,7 +235,7 @@
     clientId={filterClientId}
     onSaved={async () => {
       projectDialog = { open: false, editing: null };
-      await load();
+      await load(true);
       toast.show(t('common.created'));
     }}
     onError={(m) => (error = m)}

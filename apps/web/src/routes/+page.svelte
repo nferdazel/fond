@@ -8,12 +8,13 @@
   import Stat from '$components/Stat.svelte';
   import ErrorBanner from '$components/ErrorBanner.svelte';
 
-  let summary = $state<Summary | null>(null);
-  let loading = $state(true);
+  const cached = summaryApi.getCached();
+  let summary = $state<Summary | null>(cached ?? null);
+  let loading = $state(!cached);
   let error = $state('');
 
   async function load() {
-    loading = true;
+    if (!summary) loading = true;
     error = '';
     try {
       summary = await summaryApi.get();

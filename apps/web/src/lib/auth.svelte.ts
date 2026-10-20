@@ -1,10 +1,13 @@
 import { api, ApiError, setUnauthorizedHandler } from './api';
+import { cache } from './cache';
 
 export type CurrentUser = {
   username: string;
   displayName: string;
   role: string;
 };
+
+const USER_STORAGE_KEY = 'fond.user';
 
 /**
  * State autentikasi global (Svelte 5 runes).
@@ -20,22 +23,45 @@ class AuthStore {
 
   /** Panggil sekali di root layout: redirect otomatis saat server balas 401. */
   init() {
+    try {
+      const stored = localStorage.getItem(USER_STORAGE_KEY);
+      if (stored) {
+        this.user = JSON.parse(stored);
+        this.ready = true;
+      }
+    } catch {
+      // abaikan bila localStorage tidak tersedia
+    }
+
     setUnauthorizedHandler(() => {
       if (this.user) {
         this.expired = true;
         this.user = null;
+        try {
+          localStorage.removeItem(USER_STORAGE_KEY);
+        } catch {}
+        cache.clear();
       }
     });
   }
 
   async load(): Promise<void> {
-    this.ready = false;
+    if (!this.user) {
+      this.ready = false;
+    }
     try {
       this.user = await api<CurrentUser>('/auth/me', { skipAuthRedirect: true });
       this.expired = false;
+      try {
+        localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(this.user));
+      } catch {}
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         this.user = null;
+        try {
+          localStorage.removeItem(USER_STORAGE_KEY);
+        } catch {}
+        cache.clear();
         try {
           const s = await api<{ needed: boolean }>('/auth/bootstrap', {
             skipAuthRedirect: true
@@ -44,7 +70,7 @@ class AuthStore {
         } catch {
           this.needsBootstrap = false;
         }
-      } else {
+      } else if (!this.user) {
         this.user = null;
       }
     } finally {
@@ -60,6 +86,9 @@ class AuthStore {
     });
     this.needsBootstrap = false;
     this.expired = false;
+    try {
+      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(this.user));
+    } catch {}
   }
 
   async bootstrap(
@@ -82,6 +111,10 @@ class AuthStore {
       await api('/auth/logout', { method: 'POST', skipAuthRedirect: true });
     } finally {
       this.user = null;
+      try {
+        localStorage.removeItem(USER_STORAGE_KEY);
+      } catch {}
+      cache.clear();
     }
   }
 }

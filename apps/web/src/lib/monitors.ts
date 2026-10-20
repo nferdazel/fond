@@ -1,4 +1,5 @@
 import { api } from './api';
+import { cache } from './cache';
 
 export type MonitorStatus = {
   id: number;
@@ -23,13 +24,36 @@ export type Incident = {
   cause: string | null;
 };
 
+const MONITORS_KEY = 'monitors:list';
+const INCIDENTS_KEY = 'monitors:incidents';
+
 /** Monitoring (pengganti Uptime Kuma). */
 export const monitorApi = {
-  list: () => api<MonitorStatus[]>('/monitors'),
-  incidents: () => api<Incident[]>('/monitors/incidents'),
-  create: (input: { name: string; url: string; kind: string; intervalSec: number }) =>
-    api('/monitors', { method: 'POST', body: input }),
-  setActive: (id: number, active: boolean) =>
-    api(`/monitors/${id}/active`, { method: 'PUT', body: { active } }),
-  remove: (id: number) => api(`/monitors/${id}`, { method: 'DELETE' })
+  getCached: () => cache.get<MonitorStatus[]>(MONITORS_KEY),
+  getCachedIncidents: () => cache.get<Incident[]>(INCIDENTS_KEY),
+  list: async () => {
+    const data = await api<MonitorStatus[]>('/monitors');
+    cache.set(MONITORS_KEY, data);
+    return data;
+  },
+  incidents: async () => {
+    const data = await api<Incident[]>('/monitors/incidents');
+    cache.set(INCIDENTS_KEY, data);
+    return data;
+  },
+  create: async (input: { name: string; url: string; kind: string; intervalSec: number }) => {
+    const res = await api('/monitors', { method: 'POST', body: input });
+    cache.delete(MONITORS_KEY);
+    return res;
+  },
+  setActive: async (id: number, active: boolean) => {
+    const res = await api(`/monitors/${id}/active`, { method: 'PUT', body: { active } });
+    cache.delete(MONITORS_KEY);
+    return res;
+  },
+  remove: async (id: number) => {
+    const res = await api(`/monitors/${id}`, { method: 'DELETE' });
+    cache.delete(MONITORS_KEY);
+    return res;
+  }
 };

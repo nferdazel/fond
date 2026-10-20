@@ -1,4 +1,5 @@
 import { api } from './api';
+import { cache } from './cache';
 import type { ServerStatus } from './types';
 
 export type ServerMetrics = {
@@ -7,9 +8,16 @@ export type ServerMetrics = {
   at: number;
 };
 
+const STATUS_KEY = 'server:status';
+
 /** Data status server. */
 export const serverApi = {
-  status: () => api<ServerStatus>('/server/status'),
+  getCached: () => cache.get<ServerStatus>(STATUS_KEY),
+  status: async () => {
+    const data = await api<ServerStatus>('/server/status');
+    cache.set(STATUS_KEY, data);
+    return data;
+  },
 
   /**
    * Stream metrik via SSE. Mengembalikan fungsi untuk menutup koneksi.
