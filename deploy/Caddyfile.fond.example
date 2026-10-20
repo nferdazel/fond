@@ -5,7 +5,7 @@
 # API di-reverse-proxy; sisanya file statis dari hasil build web.
 
 fond.qouver.com {
-	encode gzip
+	encode zstd gzip
 
 	# API
 	handle /api/* {
@@ -24,6 +24,10 @@ fond.qouver.com {
 		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
 	}
+
+	@static path /_app/immutable/* /favicon.* /icons/*
+	header @static Cache-Control "public, max-age=31536000, immutable"
+	header / Cache-Control "no-cache"
 }
 
 # Catatan: /q/health TIDAK di-expose lewat Caddy (permukaan publik diminimalkan).
