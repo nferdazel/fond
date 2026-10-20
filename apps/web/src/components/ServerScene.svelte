@@ -65,12 +65,14 @@
   let renderer: THREE.WebGLRenderer | null = null;
   let scene: THREE.Scene | null = null;
   let camera: THREE.PerspectiveCamera | null = null;
+  let pmrem: THREE.PMREMGenerator | null = null;
+  let envRT: THREE.WebGLRenderTarget | null = null;
   let raf = 0;
   let running = false;
 
-  // Camera: Panoramic Isometric Default Perspective
-  const PANORAMA_POS = new THREE.Vector3(0, 58, 72);
-  const PANORAMA_LOOK = new THREE.Vector3(0, 2.0, 0);
+  // Camera: High-Altitude Grand Panoramic Perspective
+  const PANORAMA_POS = new THREE.Vector3(0, 110, 135);
+  const PANORAMA_LOOK = new THREE.Vector3(0, 0, 0);
 
   let camCurrentPos = new THREE.Vector3().copy(PANORAMA_POS);
   let camTargetPos = new THREE.Vector3().copy(PANORAMA_POS);
@@ -81,7 +83,7 @@
   let previousMousePosition = { x: 0, y: 0 };
   let orbitAngleY = 0;
   let orbitAngleX = 0.68;
-  let orbitDistance = 92;
+  let orbitDistance = 175;
 
   // Key Lighting
   let sunLight: THREE.DirectionalLight | null = null;
@@ -94,6 +96,7 @@
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2(-999, -999);
   let generatedTextures: THREE.Texture[] = [];
+  let contactShadowTex: THREE.CanvasTexture | null = null;
 
   // Theme Palettes
   let COLOR_OK = new THREE.Color('#1f7a4d');
@@ -245,7 +248,7 @@
   function buildScene() {
     if (!canvasEl) return;
     refreshColors();
-    const { bg } = themeInfo();
+    const { bg, dark } = themeInfo();
 
     scene = new THREE.Scene();
     scene.background = bg;
@@ -254,7 +257,7 @@
     const w = canvasEl.clientWidth || 600;
     const h = canvasEl.clientHeight || 480;
 
-    camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 480);
+    camera = new THREE.PerspectiveCamera(42, w / h, 0.5, 900);
     resetToPanorama();
 
     renderer = new THREE.WebGLRenderer({
@@ -267,7 +270,36 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.25;
+
+    // Synthetic Sky & Horizon Dome for lustrous architectural glass & car paint reflections
+    const envScene = new THREE.Scene();
+    {
+      const top = new THREE.Color(dark ? 0x24364e : 0xd6e6f8);
+      const bottom = new THREE.Color(dark ? 0x07090d : 0xb2bdcb);
+      const g = new THREE.SphereGeometry(12, 16, 8);
+      const colors: number[] = [];
+      const posAttr = g.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        const y = posAttr.getY(i) / 12;
+        const c = bottom.clone().lerp(top, (y + 1) / 2);
+        colors.push(c.r, c.g, c.b);
+      }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      const sphere = new THREE.Mesh(
+        g,
+        new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })
+      );
+      envScene.add(sphere);
+    }
+    pmrem = new THREE.PMREMGenerator(renderer);
+    envRT = pmrem.fromScene(envScene, 0.04);
+    scene.environment = envRT.texture;
+    envScene.traverse((o: THREE.Object3D) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      (m.material as THREE.Material)?.dispose();
+    });
 
     // Architectural Key Sunlight
     sunLight = new THREE.DirectionalLight(0xfffaed, 2.4);
@@ -545,6 +577,23 @@
     });
   }
 
+  function getContactShadowTex(): THREE.CanvasTexture {
+    if (contactShadowTex) return contactShadowTex;
+    const cv = document.createElement('canvas');
+    cv.width = 128;
+    cv.height = 128;
+    const ctx = cv.getContext('2d')!;
+    const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(0, 0, 0, 0.75)');
+    grad.addColorStop(0.45, 'rgba(0, 0, 0, 0.32)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    contactShadowTex = new THREE.CanvasTexture(cv);
+    generatedTextures.push(contactShadowTex);
+    return contactShadowTex;
+  }
+
   /**
    * Builds a Modern Curtain-Wall Glass Skyscraper with Visible Multi-Floor Office Interiors.
    */
@@ -599,9 +648,44 @@
       roughness: 0.7
     });
 
+    // 0. CIVIC PLAZA PODIUM & SOFT CONTACT SHADOW
+    const shadowGeo = new THREE.PlaneGeometry(spec.width * 1.8, spec.depth * 1.8);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: getContactShadowTex(),
+      transparent: true,
+      opacity: isNightOps ? 0.38 : 0.58,
+      depthWrite: false
+    });
+    const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+    shadowMesh.rotation.x = -Math.PI / 2;
+    shadowMesh.position.set(0, 0.005, 0.8);
+    group.add(shadowMesh);
+
+    const plazaGeo = new THREE.BoxGeometry(spec.width + 3.4, 0.2, spec.depth + 3.8);
+    const plazaMat = new THREE.MeshStandardMaterial({
+      color: dark ? 0x151b24 : 0x94a3b8,
+      roughness: 0.88,
+      metalness: 0.12
+    });
+    const plazaMesh = new THREE.Mesh(plazaGeo, plazaMat);
+    plazaMesh.position.set(0, 0.1, 0.8);
+    plazaMesh.receiveShadow = true;
+    group.add(plazaMesh);
+
+    const curbGeo = new THREE.BoxGeometry(spec.width + 3.6, 0.06, spec.depth + 4.0);
+    const curbMat = new THREE.MeshStandardMaterial({
+      color: dark ? 0x0f172a : 0x64748b,
+      roughness: 0.7,
+      metalness: 0.25
+    });
+    const curbMesh = new THREE.Mesh(curbGeo, curbMat);
+    curbMesh.position.set(0, 0.03, 0.8);
+    curbMesh.receiveShadow = true;
+    group.add(curbMesh);
+
     // 1. MULTI-FLOOR INTERIOR SLABS, LIGHTING & SEATED OFFICE WORKERS
     for (let f = 0; f < spec.floorCount; f++) {
-      const floorY = f * spec.floorHeight;
+      const floorY = 0.2 + f * spec.floorHeight;
 
       // Concrete Floor Slab
       const slab = new THREE.Mesh(
@@ -673,7 +757,7 @@
       new THREE.BoxGeometry(spec.width, totalHeight, spec.depth),
       glassMaterial
     );
-    glassShell.position.set(0, totalHeight / 2, 0);
+    glassShell.position.set(0, 0.2 + totalHeight / 2, 0);
     glassShell.userData = { isBuilding: true, id: spec.id, name: spec.name };
     group.add(glassShell);
     interactiveObjects.push(glassShell);
@@ -686,7 +770,7 @@
         new THREE.BoxGeometry(0.08, totalHeight, spec.depth + 0.08),
         frameMaterial
       );
-      mullion.position.set(cx, totalHeight / 2, 0);
+      mullion.position.set(cx, 0.2 + totalHeight / 2, 0);
       group.add(mullion);
     }
 
@@ -695,11 +779,11 @@
       new THREE.CylinderGeometry(0.65, 0.65, 0.4, 12),
       frameMaterial
     );
-    fanHousing.position.set(-spec.width * 0.28, totalHeight + 0.2, -spec.depth * 0.25);
+    fanHousing.position.set(-spec.width * 0.28, 0.2 + totalHeight + 0.2, -spec.depth * 0.25);
     group.add(fanHousing);
 
     const fanMesh = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.05, 0.2), frameMaterial);
-    fanMesh.position.set(-spec.width * 0.28, totalHeight + 0.42, -spec.depth * 0.25);
+    fanMesh.position.set(-spec.width * 0.28, 0.2 + totalHeight + 0.42, -spec.depth * 0.25);
     group.add(fanMesh);
 
     const beaconColor = isUp ? (busynessScore > 0.7 ? 0xf59e0b : 0x22c55e) : 0xef4444;
@@ -711,7 +795,7 @@
         emissiveIntensity: 1.8
       })
     );
-    statusLed.position.set(0, totalHeight + 0.5, 0);
+    statusLed.position.set(0, 0.2 + totalHeight + 0.5, 0);
     group.add(statusLed);
 
     // Real-Time Digital Marquee Billboard
@@ -723,7 +807,7 @@
       isUp ? (busynessScore > 0.7 ? '#f59e0b' : '#22c55e') : '#ef4444',
       subLabel
     );
-    billboard.position.set(0, totalHeight + 1.1, spec.depth / 2 + 0.1);
+    billboard.position.set(0, 0.2 + totalHeight + 1.1, spec.depth / 2 + 0.1);
     group.add(billboard);
 
     // Entrance Portico & Passenger Laybay
@@ -731,7 +815,7 @@
       new THREE.BoxGeometry(spec.width * 0.9, 0.22, 2.8),
       frameMaterial
     );
-    portico.position.set(0, 1.6, spec.depth / 2 + 1.4);
+    portico.position.set(0, 0.2 + 1.6, spec.depth / 2 + 1.4);
     group.add(portico);
 
     // Dynamic HVAC Steam Exhaust
@@ -747,7 +831,7 @@
       const sMesh = new THREE.Mesh(new THREE.SphereGeometry(0.45 + st * 0.1, 8, 6), steamMat);
       sMesh.position.set(
         -spec.width * 0.28 + (Math.random() - 0.5) * 1.2,
-        totalHeight + 0.6 + st * 0.45,
+        0.2 + totalHeight + 0.6 + st * 0.45,
         -spec.depth * 0.25
       );
       group.add(sMesh);
@@ -756,7 +840,7 @@
 
     // Pedestrian Crowd at Lobby (scales authentically with busyness)
     const crowdGroup = new THREE.Group();
-    crowdGroup.position.set(0, 0.14, spec.depth / 2 + 2.4);
+    crowdGroup.position.set(0, 0.2 + 0.04, spec.depth / 2 + 2.0);
     const crowdCount = Math.round(3 + busynessScore * 10);
     populateArchitecturalPedestrians(crowdGroup, crowdCount);
     group.add(crowdGroup);
@@ -1513,8 +1597,19 @@
     hudBuilding = null;
     hudVehicle = null;
     hudCoords = null;
+    orbitAngleY = 0;
+    orbitAngleX = 0.68;
+    orbitDistance = 175;
     camTargetPos.copy(PANORAMA_POS);
     camTargetLook.copy(PANORAMA_LOOK);
+  }
+
+  function updateOrbitCamera() {
+    camTargetPos.set(
+      Math.sin(orbitAngleY) * Math.cos(orbitAngleX) * orbitDistance,
+      Math.sin(orbitAngleX) * orbitDistance,
+      Math.cos(orbitAngleY) * Math.cos(orbitAngleX) * orbitDistance
+    );
   }
 
   function updateHudProjection() {
@@ -1553,12 +1648,7 @@
 
       orbitAngleY -= deltaX * 0.005;
       orbitAngleX = Math.max(0.22, Math.min(Math.PI / 2.15, orbitAngleX - deltaY * 0.005));
-
-      camTargetPos.set(
-        Math.sin(orbitAngleY) * Math.cos(orbitAngleX) * orbitDistance,
-        Math.sin(orbitAngleX) * orbitDistance,
-        Math.cos(orbitAngleY) * Math.cos(orbitAngleX) * orbitDistance
-      );
+      updateOrbitCamera();
 
       previousMousePosition = { x: e.clientX, y: e.clientY };
     }
@@ -1688,6 +1778,16 @@
     window.addEventListener('resize', onWindowResize);
     window.addEventListener('pointerup', handlePointerUp);
 
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const zoomFactor = e.deltaY > 0 ? 1.08 : 0.92;
+      orbitDistance = Math.max(45, Math.min(320, orbitDistance * zoomFactor));
+      if (!activeTrack) {
+        updateOrbitCamera();
+      }
+    };
+    containerEl?.addEventListener('wheel', handleWheel, { passive: false });
+
     const onVis = () => {
       if (reduced) return;
       if (document.visibilityState === 'visible' && !running) {
@@ -1716,6 +1816,7 @@
     return () => {
       window.removeEventListener('resize', onWindowResize);
       window.removeEventListener('pointerup', handlePointerUp);
+      containerEl?.removeEventListener('wheel', handleWheel);
       document.removeEventListener('visibilitychange', onVis);
       themeObs.disconnect();
     };
@@ -1724,6 +1825,9 @@
   onDestroy(() => {
     running = false;
     cancelAnimationFrame(raf);
+    pmrem?.dispose();
+    envRT?.dispose();
+    contactShadowTex = null;
     generatedTextures.forEach((t) => t.dispose());
     generatedTextures = [];
     if (scene) {
