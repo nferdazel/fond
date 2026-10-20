@@ -32,7 +32,7 @@ const
   roundSeconds* = 60
   selfCheckSeconds* = 5 * 60
   connectTimeoutMs* = 5000   ## parity HttpClient.connectTimeout(5s)
-  requestTimeoutMs* = 8000   ## parity HttpRequest.timeout(8s)
+  requestTimeoutMs* = 15000  ## timeout dinaikkan ke 15s agar tidak false-alarm saat routing CDN internasional berfluktuasi
 
 var lastRunEpoch*: int64 = 0
   ## Kapan putaran terakhir selesai (in-instance), untuk watchdog internal.

@@ -98,7 +98,7 @@ proc parseStatusLine(line: string): int =
     0
 
 proc mintaAsync*(metode, url: string, body = "", connectMs = 5000,
-    requestMs = 8000): Future[HasilHttp] {.async.} =
+    requestMs = 15000): Future[HasilHttp] {.async.} =
   ## Satu permintaan HTTP/1.1 tanpa keep-alive (`Connection: close`).
   ## Redirect TIDAK diikuti — sama seperti probe Java (`Redirect.NEVER`).
   let target = parseUri(url)
