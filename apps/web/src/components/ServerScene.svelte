@@ -1,28 +1,20 @@
 <script lang="ts">
   /**
-   * Fond 3D Infrastructure Map — "Grand Metropolitan Beltway & Hyperrealistic Multi-District Diorama".
+   * Fond 3D Infrastructure Map — "Grand Metropolitan Beltway & Hyperrealistic Glass Skyscraper Diorama".
    *
    * Architectural & Simulation Design:
-   * - Grand Metropolitan Ring Expressway (Curved beltway loop wrapping around the central datacenter island).
-   * - Indonesian Left-Hand Traffic (Drive on the left):
-   *   * Right Lane (Inner): Fast Express Overtake Beltway.
-   *   * Left Lane (Outer): Deceleration, slip roads, and building drop-off porticos.
-   * - 6 Scattered Distinct Landmarks across the Metropolitan District:
-   *   1. Central Core: Central Gateway HQ Twin Spire (Datacenter Hub, Router, Visitor Ingress).
-   *   2. Financial District: Stepped glass skyscraper with digital ticker (Qouver API / Billing).
-   *   3. Data Fortress: Brutalist high-security server campus with rooftop chillers (SDS Data Systems).
-   *   4. Cloud Spire: Ultra-tall cylindrical communications tower with observation ring (KRAN Cloud).
-   *   5. Media Quarter: Cantilevered modern glass tower with rooftop helipad (Skyward Innovation).
-   *   6. Intermodal Tech Pavilion: Folded-plate pavilion with passenger transit hub (Majadu Microservices).
-   * - Hyperrealistic Architectural Elements:
-   *   * Facade window mullions, setback roof terraces, elevator mechanical penthouses, rooftop HVAC chillers,
-   *     aviation beacon strobes, entrance porticos with bollards, curved highway slip roads, and Jersey barriers.
-   * - Aerodynamic Fleet:
-   *   * Streamlined EV Trans Bus, modern hybrid city taxis, executive sedans, and agile courier scooters.
-   * - Dynamic Chaos & Busyness Visualization:
-   *   * Latency & status dynamically drive passenger crowd sizes, drop-off traffic queues, HVAC steam plumes,
-   *     and digital marquee alerts.
-   * - English-First i18n & Intuitive Camera (Default panoramic distance, click-to-zoom building/vehicle).
+   * - 100% Left-Hand Traffic (LHT) Compliance: All 6 buildings are located on the LEFT side of the road.
+   *   Vehicles cruise on the left and naturally decelerate into the left-side drop-off porticos.
+   * - Curtain-Wall Glass Skyscrapers: Transparent exterior glass revealing multi-floor illuminated office
+   *   interiors with desks, glowing monitors, and silhouettes of working people.
+   * - Physically Grounded Vehicle Kinematics:
+   *   * Front wheel Ackerman steering (wheels rotate smoothly into turns).
+   *   * Suspension pitch dip upon braking and squat upon acceleration.
+   *   * Centrifugal chassis body roll when rounding curves.
+   *   * Transparent vehicle glass revealing seated passenger silhouettes inside.
+   *   * Automatic sliding doors that open/close during passenger ingress/egress.
+   * - Pure Real Telemetry: Latency, HTTP codes, and host load directly reflect actual metrics.
+   * - English-First i18n & Camera Focus (Default panoramic bird's-eye view, click-to-focus building/vehicle).
    */
   import { onMount, onDestroy } from 'svelte';
   import * as THREE from 'three';
@@ -76,9 +68,9 @@
   let raf = 0;
   let running = false;
 
-  // Camera: Grand Panoramic Perspective
-  const PANORAMA_POS = new THREE.Vector3(0, 52, 64);
-  const PANORAMA_LOOK = new THREE.Vector3(0, 0, 0);
+  // Camera: Panoramic Isometric Default Perspective
+  const PANORAMA_POS = new THREE.Vector3(0, 58, 72);
+  const PANORAMA_LOOK = new THREE.Vector3(0, 2.0, 0);
 
   let camCurrentPos = new THREE.Vector3().copy(PANORAMA_POS);
   let camTargetPos = new THREE.Vector3().copy(PANORAMA_POS);
@@ -89,7 +81,7 @@
   let previousMousePosition = { x: 0, y: 0 };
   let orbitAngleY = 0;
   let orbitAngleX = 0.68;
-  let orbitDistance = 82;
+  let orbitDistance = 92;
 
   // Key Lighting
   let sunLight: THREE.DirectionalLight | null = null;
@@ -127,49 +119,51 @@
     return {
       dark,
       bg: isNightOps
-        ? new THREE.Color('#0a0c10')
-        : cssColor('--canvas', isDocDark ? '#111317' : '#e6ebf2'),
-      ground: isNightOps ? 0x0f1216 : isDocDark ? 0x15181e : 0xd2d8e2,
-      roadAsphalt: isNightOps ? 0x121418 : isDocDark ? 0x181a20 : 0x2b2e35,
+        ? new THREE.Color('#080a0e')
+        : cssColor('--canvas', isDocDark ? '#0f1115' : '#e6ebf2'),
+      ground: isNightOps ? 0x0c0e12 : isDocDark ? 0x14171d : 0xd0d6e0,
+      roadAsphalt: isNightOps ? 0x101216 : isDocDark ? 0x17191e : 0x292c33,
       roadMarking: 0xf4f1ea,
       safetyYellow: 0xf59e0b,
-      concreteBarrier: isNightOps ? 0x22262e : 0x8c94a0,
-      buildingWall: isNightOps ? 0x16181f : isDocDark ? 0x1f232b : 0xedf0f5,
-      buildingGlass: isNightOps ? 0x1e3a5f : 0x38bdf8
+      concreteBarrier: isNightOps ? 0x1e222a : 0x8a929e,
+      buildingSteel: isNightOps ? 0x1c2028 : 0x334155,
+      buildingGlass: isNightOps ? 0x38bdf8 : 0x0284c7
     };
   }
 
   // =========================================================================
-  // Beltway Ring Road Mathematical Curve & Coordinates
+  // Beltway Ring Road Geometry & Indonesian Left-Hand Traffic Vectors
   // =========================================================================
   //
   // Grand Stadium Oval:
-  // Rx = 36.0, Rz = 25.0
-  // Parametric equation: x(t) = Rx * cos(t), z(t) = Rz * sin(t) for t in [0, 2*PI]
+  // Center: (0, 0, 0), Rx = 40.0, Rz = 26.0
+  // When traveling along tangent T, Left Normal = UP x T = (Tz, 0, -Tx) points outward.
+  // All 6 buildings are located along the LEFT normal vector outside the beltway!
 
-  const RING_RX = 36.0;
-  const RING_RZ = 25.0;
+  const ROAD_RADIUS_X = 40.0;
+  const ROAD_RADIUS_Z = 26.0;
 
-  function getRingPoint(t: number, radiusOffset = 0): THREE.Vector3 {
-    const rx = RING_RX + radiusOffset;
-    const rz = RING_RZ + radiusOffset;
-    return new THREE.Vector3(rx * Math.cos(t), 0, rz * Math.sin(t));
+  function getRoadCenter(t: number): THREE.Vector3 {
+    return new THREE.Vector3(ROAD_RADIUS_X * Math.cos(t), 0, ROAD_RADIUS_Z * Math.sin(t));
   }
 
-  function getRingTangent(t: number): THREE.Vector3 {
-    // dx/dt = -Rx * sin(t), dz/dt = Rz * cos(t)
-    const tx = -RING_RX * Math.sin(t);
-    const tz = RING_RZ * Math.cos(t);
+  function getRoadTangent(t: number): THREE.Vector3 {
+    const tx = -ROAD_RADIUS_X * Math.sin(t);
+    const tz = ROAD_RADIUS_Z * Math.cos(t);
     return new THREE.Vector3(tx, 0, tz).normalize();
   }
 
-  function getRingNormal(t: number): THREE.Vector3 {
-    const tan = getRingTangent(t);
-    return new THREE.Vector3(-tan.z, 0, tan.x);
+  /**
+   * Generates the perpendicular LEFT Normal vector relative to vehicle forward travel.
+   * In Indonesian LHT, all buildings, sidewalks, and drop-off laybays reside along this left vector!
+   */
+  function getRoadLeftNormal(t: number): THREE.Vector3 {
+    const tan = getRoadTangent(t);
+    return new THREE.Vector3(tan.z, 0, -tan.x).normalize();
   }
 
   // =========================================================================
-  // Building Landmarks & Scattered Districts
+  // Building Landmarks: Glass Skyscrapers with Multi-Floor Visible Interiors
   // =========================================================================
 
   type DistrictSpec = {
@@ -178,15 +172,10 @@
     category: 'hq' | 'api' | 'web' | 'infra';
     url: string;
     angle: number; // position around beltway ring
-    pos: THREE.Vector3;
-    dropoffPos: THREE.Vector3;
-    style:
-      | 'central_spire'
-      | 'stepped_finance'
-      | 'brutalist_data'
-      | 'cylindrical_cloud'
-      | 'media_cantilever'
-      | 'tech_pavilion';
+    width: number;
+    depth: number;
+    floorCount: number;
+    floorHeight: number;
   };
 
   type BuildingNode = {
@@ -197,6 +186,7 @@
     up: boolean;
     millis: number;
     status: number;
+    angle: number;
     pos: THREE.Vector3;
     dropoffPos: THREE.Vector3;
     group: THREE.Group;
@@ -210,33 +200,43 @@
   let buildings: BuildingNode[] = [];
 
   // =========================================================================
-  // Vehicles Fleet (Aerodynamic EV Bus, Modern Taxi, Sedan, Courier Scooter)
+  // Kinematic Vehicles: Transparent Glass, Seated Passengers, & Suspension Physics
   // =========================================================================
 
-  type VehicleType = 'bus' | 'taxi' | 'car' | 'bike';
+  type VehicleType = 'bus' | 'taxi' | 'sedan' | 'scooter';
 
-  type VehicleEntity = {
+  interface KinematicVehicle {
     id: string;
     type: VehicleType;
     typeLabel: string;
     group: THREE.Group;
-    bodyMesh: THREE.Mesh;
+    chassis: THREE.Group;
+    frontKnuckles: THREE.Group[];
     wheels: THREE.Mesh[];
+    doors: THREE.Mesh[];
+    passengerFigures: THREE.Group[];
     turnLeftLights: THREE.Mesh[];
     turnRightLights: THREE.Mesh[];
-    state: 'cruising_express' | 'merging_exit' | 'at_dropoff' | 'merging_entry';
-    t: number; // beltway parametric progress (0 to 2*PI)
-    laneOffset: number; // current radial offset
-    targetLaneOffset: number;
-    targetDistrictIdx: number;
-    speed: number;
-    baseSpeed: number;
-    timer: number;
     passengers: number;
-    yaw: number;
-  };
 
-  let vehicles: VehicleEntity[] = [];
+    // Kinematics & Physics State
+    t: number; // beltway curve angle [0, 2*PI]
+    lateralOffset: number; // offset from road center (+ = left dropoff, - = right express)
+    targetLateral: number;
+    speed: number;
+    accel: number;
+    targetSpeed: number;
+    baseSpeed: number;
+    steerAngle: number;
+    pitchAngle: number;
+    rollAngle: number;
+    doorProgress: number; // 0 = closed, 1 = fully open
+    state: 'cruising_express' | 'braking_dropoff' | 'service_halt' | 'accelerating_merge';
+    targetDistrictIdx: number;
+    timer: number;
+  }
+
+  let vehicles: KinematicVehicle[] = [];
 
   // =========================================================================
   // Scene Building
@@ -249,12 +249,12 @@
 
     scene = new THREE.Scene();
     scene.background = bg;
-    scene.fog = new THREE.Fog(bg.getHex(), isNightOps ? 65 : 90, isNightOps ? 210 : 260);
+    scene.fog = new THREE.Fog(bg.getHex(), isNightOps ? 70 : 95, isNightOps ? 220 : 280);
 
     const w = canvasEl.clientWidth || 600;
     const h = canvasEl.clientHeight || 480;
 
-    camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 450);
+    camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 480);
     resetToPanorama();
 
     renderer = new THREE.WebGLRenderer({
@@ -271,42 +271,38 @@
 
     // Architectural Key Sunlight
     sunLight = new THREE.DirectionalLight(0xfffaed, 2.4);
-    sunLight.position.set(45, 65, 45);
+    sunLight.position.set(48, 68, 48);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(1024, 1024);
     sunLight.shadow.camera.near = 10;
-    sunLight.shadow.camera.far = 180;
-    sunLight.shadow.camera.left = -55;
-    sunLight.shadow.camera.right = 55;
-    sunLight.shadow.camera.top = 55;
-    sunLight.shadow.camera.bottom = -55;
+    sunLight.shadow.camera.far = 190;
+    sunLight.shadow.camera.left = -60;
+    sunLight.shadow.camera.right = 60;
+    sunLight.shadow.camera.top = 60;
+    sunLight.shadow.camera.bottom = -60;
     sunLight.shadow.bias = -0.0004;
     scene.add(sunLight);
 
     skyFillLight = new THREE.DirectionalLight(0xdce7f5, 0.75);
-    skyFillLight.position.set(-35, 35, -30);
+    skyFillLight.position.set(-36, 36, -32);
     scene.add(skyFillLight);
 
     ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
     scene.add(ambientLight);
 
-    buildMetropolitanLandscape();
-    buildGrandCurvedBeltway();
-    buildScatteredArchitecturalDistricts();
-    spawnAerodynamicTransitFleet();
+    buildMetropolitanGround();
+    buildBeltwayRibbonRoad();
+    buildAllLeftHandGlassSkyscrapers();
+    spawnKinematicTransitFleet();
 
     applyLightingMode();
   }
 
-  /**
-   * Expansive Metropolitan Terrain Ground & Water Canal.
-   */
-  function buildMetropolitanLandscape() {
+  function buildMetropolitanGround() {
     if (!scene) return;
     const { ground } = themeInfo();
 
-    // 1. Grand Ground Plane (110 x 90)
-    const groundGeo = new THREE.PlaneGeometry(120, 100);
+    const groundGeo = new THREE.PlaneGeometry(130, 110);
     const groundMat = new THREE.MeshStandardMaterial({
       color: ground,
       roughness: 0.9,
@@ -318,24 +314,23 @@
     groundMesh.receiveShadow = true;
     scene.add(groundMesh);
 
-    // 2. Scenic Urban Waterway / Reflection Canal running south of the central island
-    const waterGeo = new THREE.PlaneGeometry(105, 8.5);
-    const waterMat = new THREE.MeshStandardMaterial({
+    // Landscaped central island reflection pond
+    const pondGeo = new THREE.CylinderGeometry(14.0, 14.0, 0.1, 32);
+    const pondMat = new THREE.MeshStandardMaterial({
       color: isNightOps ? 0x051329 : 0x0f2b48,
       roughness: 0.1,
       metalness: 0.9
     });
-    const waterMesh = new THREE.Mesh(waterGeo, waterMat);
-    waterMesh.rotation.x = -Math.PI / 2;
-    waterMesh.position.set(0, -0.015, 34);
-    waterMesh.receiveShadow = true;
-    scene.add(waterMesh);
+    const pond = new THREE.Mesh(pondGeo, pondMat);
+    pond.position.set(0, -0.015, 0);
+    pond.receiveShadow = true;
+    scene.add(pond);
   }
 
   /**
-   * Continuous Curving Ring Beltway with Dual-Carriageway Asphalt & Guardrails.
+   * Continuous Curving Asphalt Ribbon Road with Jersey Barriers and Lighting Masts.
    */
-  function buildGrandCurvedBeltway() {
+  function buildBeltwayRibbonRoad() {
     if (!scene) return;
     streetlightPools = [];
     const { roadAsphalt, concreteBarrier, roadMarking, safetyYellow } = themeInfo();
@@ -353,9 +348,8 @@
     const markMat = new THREE.MeshBasicMaterial({ color: roadMarking });
     const yellowMat = new THREE.MeshBasicMaterial({ color: safetyYellow });
 
-    // Generate Curving Asphalt Strip (64 segments around loop)
     const segments = 72;
-    const roadWidth = 9.2; // 4 full lanes (2 inner express, 2 outer drop-off)
+    const roadWidth = 9.6; // 4 full lanes
     const halfW = roadWidth / 2;
 
     const vertices: number[] = [];
@@ -364,18 +358,19 @@
 
     for (let i = 0; i <= segments; i++) {
       const t = (i / segments) * Math.PI * 2;
-      const center = getRingPoint(t);
-      const norm = getRingNormal(t);
+      const center = getRoadCenter(t);
+      const leftNorm = getRoadLeftNormal(t);
 
-      const inner = center.clone().addScaledVector(norm, -halfW);
-      const outer = center.clone().addScaledVector(norm, halfW);
+      // Inward right edge (-halfW) to outward left edge (+halfW)
+      const rightEdge = center.clone().addScaledVector(leftNorm, -halfW);
+      const leftEdge = center.clone().addScaledVector(leftNorm, halfW);
 
-      vertices.push(inner.x, 0.01, inner.z);
-      vertices.push(outer.x, 0.01, outer.z);
+      vertices.push(rightEdge.x, 0.01, rightEdge.z);
+      vertices.push(leftEdge.x, 0.01, leftEdge.z);
 
       const u = i / segments;
-      uvs.push(0, u * 20);
-      uvs.push(1, u * 20);
+      uvs.push(0, u * 24);
+      uvs.push(1, u * 24);
 
       if (i < segments) {
         const idx = i * 2;
@@ -390,15 +385,17 @@
     roadGeo.setIndex(indices);
     roadGeo.computeVertexNormals();
 
-    const ringRoadMesh = new THREE.Mesh(roadGeo, roadMat);
-    ringRoadMesh.receiveShadow = true;
-    scene.add(ringRoadMesh);
+    const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+    roadMesh.receiveShadow = true;
+    scene.add(roadMesh);
 
-    // Concrete Jersey Barrier along inner median
+    // Concrete barrier on the inner median
     const barrierPts: THREE.Vector3[] = [];
     for (let i = 0; i <= segments; i++) {
       const t = (i / segments) * Math.PI * 2;
-      barrierPts.push(getRingPoint(t, 0));
+      const center = getRoadCenter(t);
+      const leftNorm = getRoadLeftNormal(t);
+      barrierPts.push(center.clone().addScaledVector(leftNorm, -halfW));
     }
     const barrierCurve = new THREE.CatmullRomCurve3(barrierPts, true);
     const barrierGeo = new THREE.TubeGeometry(barrierCurve, segments, 0.18, 6, true);
@@ -407,29 +404,30 @@
     barrierMesh.castShadow = true;
     scene.add(barrierMesh);
 
-    // Curved Lane Markings & Highway Gantries
+    // Lane Markings
     for (let i = 0; i < segments; i += 2) {
       const t = (i / segments) * Math.PI * 2;
-      const norm = getRingNormal(t);
+      const center = getRoadCenter(t);
+      const leftNorm = getRoadLeftNormal(t);
 
-      // Dash white lane divider between express & slow lane (radius offset +2.2)
-      const dashPt = getRingPoint(t, 2.2);
+      // Center divider dash line
+      const dashPt = center.clone().addScaledVector(leftNorm, 0);
       const dash = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.14), markMat);
       dash.rotation.x = -Math.PI / 2;
-      dash.rotation.z = Math.atan2(norm.z, norm.x) + Math.PI / 2;
+      dash.rotation.z = Math.atan2(leftNorm.z, leftNorm.x);
       dash.position.set(dashPt.x, 0.016, dashPt.z);
       scene.add(dash);
 
-      // Solid yellow edge line (radius offset +4.4)
-      const yellowPt = getRingPoint(t, 4.4);
-      const edgeLine = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.12), yellowMat);
-      edgeLine.rotation.x = -Math.PI / 2;
-      edgeLine.rotation.z = Math.atan2(norm.z, norm.x) + Math.PI / 2;
-      edgeLine.position.set(yellowPt.x, 0.016, yellowPt.z);
-      scene.add(edgeLine);
+      // Yellow outer curb edge line on the left side (where buildings sit!)
+      const curbPt = center.clone().addScaledVector(leftNorm, halfW - 0.2);
+      const yellowLine = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.14), yellowMat);
+      yellowLine.rotation.x = -Math.PI / 2;
+      yellowLine.rotation.z = Math.atan2(leftNorm.z, leftNorm.x);
+      yellowLine.position.set(curbPt.x, 0.016, curbPt.z);
+      scene.add(yellowLine);
     }
 
-    // Modern Curved Highway Light Masts spaced along beltway
+    // Street Lighting Masts along the road
     const poleMat = new THREE.MeshStandardMaterial({
       color: 0x333842,
       metalness: 0.85,
@@ -439,8 +437,9 @@
 
     for (let i = 0; i < segments; i += 6) {
       const t = (i / segments) * Math.PI * 2;
-      const mastPos = getRingPoint(t, 0);
-      const norm = getRingNormal(t);
+      const center = getRoadCenter(t);
+      const leftNorm = getRoadLeftNormal(t);
+      const mastPos = center.clone().addScaledVector(leftNorm, -halfW + 0.3);
 
       const mastGroup = new THREE.Group();
       mastGroup.position.set(mastPos.x, 0, mastPos.z);
@@ -449,286 +448,260 @@
       pole.position.y = 2.6;
       mastGroup.add(pole);
 
-      // Double cantilever curved arms
-      [-1, 1].forEach((dir) => {
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.4), poleMat);
-        arm.position.set(norm.x * dir * 0.7, 5.1, norm.z * dir * 0.7);
-        arm.rotation.y = Math.atan2(norm.x, norm.z);
-        mastGroup.add(arm);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.8), poleMat);
+      arm.position.set(leftNorm.x * 0.9, 5.1, leftNorm.z * 0.9);
+      arm.rotation.y = Math.atan2(leftNorm.x, leftNorm.z);
+      mastGroup.add(arm);
 
-        const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.18), poleMat);
-        fixture.position.set(norm.x * dir * 1.35, 5.05, norm.z * dir * 1.35);
-        mastGroup.add(fixture);
+      const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.18), poleMat);
+      fixture.position.set(leftNorm.x * 1.7, 5.05, leftNorm.z * 1.7);
+      mastGroup.add(fixture);
 
-        const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.14), lampMat);
-        lens.rotation.x = Math.PI / 2;
-        lens.position.set(norm.x * dir * 1.35, 5.01, norm.z * dir * 1.35);
-        mastGroup.add(lens);
+      const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.14), lampMat);
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(leftNorm.x * 1.7, 5.01, leftNorm.z * 1.7);
+      mastGroup.add(lens);
 
-        const pool = new THREE.Mesh(
-          new THREE.CircleGeometry(3.2, 16),
-          new THREE.MeshBasicMaterial({
-            color: 0xfffaed,
-            transparent: true,
-            opacity: isNightOps ? 0.22 : 0.05,
-            depthWrite: false
-          })
-        );
-        pool.rotation.x = -Math.PI / 2;
-        pool.position.set(norm.x * dir * 2.8, 0.015, norm.z * dir * 2.8);
-        mastGroup.add(pool);
-        streetlightPools.push(pool);
-      });
+      const pool = new THREE.Mesh(
+        new THREE.CircleGeometry(3.6, 16),
+        new THREE.MeshBasicMaterial({
+          color: 0xfffaed,
+          transparent: true,
+          opacity: isNightOps ? 0.22 : 0.05,
+          depthWrite: false
+        })
+      );
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(leftNorm.x * 3.4, 0.015, leftNorm.z * 3.4);
+      mastGroup.add(pool);
+      streetlightPools.push(pool);
 
       scene.add(mastGroup);
     }
   }
 
   // =========================================================================
-  // Hyperrealistic Architectural Districts (6 Scattered Landmarks)
+  // All 6 Buildings on the LEFT of the Road with Multi-Floor Visible Interiors
   // =========================================================================
 
-  function buildScatteredArchitecturalDistricts() {
+  function buildAllLeftHandGlassSkyscrapers() {
     if (!scene) return;
     buildings = [];
     interactiveObjects = [];
 
-    // District Specifications scattered around the beltway
-    const districtSpecs: DistrictSpec[] = [
-      {
-        id: 'b-hq',
-        name: 'CENTRAL GATEWAY HQ',
-        category: 'hq',
-        url: 'https://fond.internal/gateway',
-        angle: 0,
-        pos: new THREE.Vector3(0, 0, 0),
-        dropoffPos: new THREE.Vector3(0, 0, 8.5),
-        style: 'central_spire'
-      },
-      {
-        id: 'b-fin',
-        name: services[0]?.name || 'QOUVER FINANCIAL CORE',
-        category: 'api',
-        url: services[0]?.url || 'https://qouver.com',
-        angle: Math.PI * 0.35,
-        pos: new THREE.Vector3(26, 0, 24),
-        dropoffPos: new THREE.Vector3(22, 0, 18),
-        style: 'stepped_finance'
-      },
-      {
-        id: 'b-data',
-        name: services[1]?.name || 'SDS SECURE DATA BUNKERS',
-        category: 'api',
-        url: services[1]?.url || 'https://api.qouver.com/sds',
-        angle: Math.PI * 0.72,
-        pos: new THREE.Vector3(-28, 0, 20),
-        dropoffPos: new THREE.Vector3(-23, 0, 16),
-        style: 'brutalist_data'
-      },
-      {
-        id: 'b-cloud',
-        name: services[2]?.name || 'KRAN CLOUD SPIRE',
-        category: 'web',
-        url: services[2]?.url || 'https://kran.qouver.com',
-        angle: Math.PI * 1.05,
-        pos: new THREE.Vector3(-32, 0, -8),
-        dropoffPos: new THREE.Vector3(-26, 0, -6),
-        style: 'cylindrical_cloud'
-      },
-      {
-        id: 'b-media',
-        name: services[3]?.name || 'SKYWARD CREATIVE LAB',
-        category: 'api',
-        url: services[3]?.url || 'https://api.qouver.com/skyward',
-        angle: Math.PI * 1.48,
-        pos: new THREE.Vector3(-4, 0, -32),
-        dropoffPos: new THREE.Vector3(-3, 0, -25),
-        style: 'media_cantilever'
-      },
-      {
-        id: 'b-micro',
-        name: services[4]?.name || 'MAJADU INTERMODAL DEPOT',
-        category: 'infra',
-        url: services[4]?.url || 'https://api.qouver.com/majadu',
-        angle: Math.PI * 1.82,
-        pos: new THREE.Vector3(28, 0, -18),
-        dropoffPos: new THREE.Vector3(24, 0, -14),
-        style: 'tech_pavilion'
-      }
+    // All 6 buildings placed along 6 distinct angles t on the LEFT side of the roadway
+    const districtAngles = [
+      0.0, // 1. Central Gateway HQ (East-Southeast, angle 0)
+      (1 / 6) * Math.PI * 2, // 2. Financial Quarter (South)
+      (2 / 6) * Math.PI * 2, // 3. Data Systems Campus (Southwest)
+      (3 / 6) * Math.PI * 2, // 4. Cloud Tower (Northwest)
+      (4 / 6) * Math.PI * 2, // 5. Media Lab (North)
+      (5 / 6) * Math.PI * 2 // 6. Microservices Depot (Northeast)
     ];
 
-    districtSpecs.forEach((spec, idx) => {
-      buildDistrictLandmark(spec, idx);
+    const defaultNames = [
+      'CENTRAL GATEWAY HQ',
+      'QOUVER FINANCIAL CORE',
+      'SDS SECURE DATA BUNKERS',
+      'KRAN CLOUD SPIRE',
+      'SKYWARD CREATIVE LAB',
+      'MAJADU INTERMODAL DEPOT'
+    ];
+
+    districtAngles.forEach((angle, idx) => {
+      const roadPt = getRoadCenter(angle);
+      const leftNorm = getRoadLeftNormal(angle);
+
+      // Building is placed strictly on the LEFT side of the road!
+      const buildingDistFromRoad = 14.5;
+      const bldgPos = roadPt.clone().addScaledVector(leftNorm, buildingDistFromRoad);
+      const dropoffPos = roadPt.clone().addScaledVector(leftNorm, 5.0);
+
+      const sService = services[idx - 1]; // idx 0 is HQ
+      const name = idx === 0 ? 'CENTRAL GATEWAY HQ' : sService?.name || defaultNames[idx];
+      const category: 'hq' | 'api' | 'web' | 'infra' =
+        idx === 0
+          ? 'hq'
+          : ((sService as { category?: string })?.category as 'api' | 'web' | 'infra') || 'api';
+      const url =
+        idx === 0 ? 'https://fond.internal/gateway' : sService?.url || 'https://qouver.com';
+      const isUp = idx === 0 ? true : sService ? sService.up !== false : true;
+      const millis = idx === 0 ? Math.round((host?.load1 || 0.4) * 25) : sService?.millis || 55;
+      const status = idx === 0 ? 200 : sService?.status || 200;
+
+      const spec: DistrictSpec = {
+        id: `bldg-${idx}`,
+        name,
+        category,
+        url,
+        angle,
+        width: idx === 0 ? 7.2 : 5.4,
+        depth: idx === 0 ? 5.8 : 4.6,
+        floorCount: idx === 0 ? 7 : 4 + (idx % 3),
+        floorHeight: 2.2
+      };
+
+      buildMultiFloorGlassBuilding(spec, bldgPos, dropoffPos, isUp, millis, status);
     });
   }
 
   /**
-   * Landmark Builder: Generates distinct architectural skyscrapers per district.
+   * Builds a Modern Curtain-Wall Glass Skyscraper with Visible Multi-Floor Office Interiors.
    */
-  function buildDistrictLandmark(spec: DistrictSpec, idx: number) {
+  function buildMultiFloorGlassBuilding(
+    spec: DistrictSpec,
+    bldgPos: THREE.Vector3,
+    dropoffPos: THREE.Vector3,
+    isUp: boolean,
+    millis: number,
+    status: number
+  ) {
     const group = new THREE.Group();
-    group.position.copy(spec.pos);
+    group.position.copy(bldgPos);
 
-    const sService = services[idx - 1]; // idx 0 is HQ
-    const isUp = idx === 0 ? true : sService ? sService.up !== false : true;
-    const millis = idx === 0 ? Math.round((host?.load1 || 0.4) * 25) : sService?.millis || 60;
+    // Orient building facade facing inward towards the road drop-off
+    const toRoad = dropoffPos.clone().sub(bldgPos).normalize();
+    group.rotation.y = Math.atan2(toRoad.x, toRoad.z);
+
     const busynessScore = !isUp ? 1.0 : Math.min(1.0, Math.max(0.15, millis / 240));
+    const totalHeight = spec.floorCount * spec.floorHeight;
 
     const { dark } = themeInfo();
-    const glassColor = isUp ? (dark ? 0x38bdf8 : 0x0284c7) : 0xef4444;
-    const glassMat = new THREE.MeshStandardMaterial({
+    const glassColor = isUp ? (dark ? 0x60a5fa : 0x38bdf8) : 0xef4444;
+
+    // Translucent glass material revealing office floors inside
+    const glassMaterial = new THREE.MeshStandardMaterial({
       color: glassColor,
-      roughness: 0.12,
-      metalness: 0.88
-    });
-    const steelMat = new THREE.MeshStandardMaterial({
-      color: dark ? 0x242831 : 0xd8dde4,
-      metalness: 0.8,
-      roughness: 0.3
-    });
-    const stoneMat = new THREE.MeshStandardMaterial({
-      color: dark ? 0x181a20 : 0xe8ecf2,
-      roughness: 0.5,
-      metalness: 0.4
+      transparent: true,
+      opacity: isNightOps ? 0.42 : 0.48,
+      roughness: 0.08,
+      metalness: 0.35,
+      depthWrite: false
     });
 
-    let mainHeroMesh: THREE.Mesh;
-    let bHeight = 12.0;
-    const steamMeshes: THREE.Mesh[] = [];
-    let fanMesh: THREE.Mesh | undefined;
+    const frameMaterial = new THREE.MeshStandardMaterial({
+      color: dark ? 0x1e2430 : 0x334155,
+      metalness: 0.85,
+      roughness: 0.25
+    });
 
-    if (spec.style === 'central_spire') {
-      // 1. CENTRAL GATEWAY HQ: Twin-Tower with Skybridge & Telecom Spire
-      bHeight = 16.5;
-      const tower1 = new THREE.Mesh(new THREE.BoxGeometry(4.8, 16.0, 3.8), stoneMat);
-      tower1.position.set(-2.8, 8.0, 0);
-      tower1.castShadow = true;
-      tower1.receiveShadow = true;
-      group.add(tower1);
+    const ceilingLightMat = new THREE.MeshBasicMaterial({
+      color: isNightOps ? 0xfff4d6 : 0xf1f5f9
+    });
 
-      const tower2 = new THREE.Mesh(new THREE.BoxGeometry(4.2, 13.5, 3.8), stoneMat);
-      tower2.position.set(2.8, 6.75, 0);
-      tower2.castShadow = true;
-      tower2.receiveShadow = true;
-      group.add(tower2);
+    const deskMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 });
+    const monitorScreenMat = new THREE.MeshBasicMaterial({
+      color: isUp ? 0x38bdf8 : 0xef4444
+    });
 
-      // Glass Curtain Facade Wall
-      const facadeGlass = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 14.5), glassMat);
-      facadeGlass.position.set(-2.8, 8.0, 1.92);
-      group.add(facadeGlass);
+    const humanMat = new THREE.MeshStandardMaterial({
+      color: dark ? 0x0f172a : 0x1e293b,
+      roughness: 0.7
+    });
 
-      // Skybridge at Floor 14 connecting twin towers
-      const skybridge = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.8, 2.2), glassMat);
-      skybridge.position.set(0, 10.5, 0);
-      group.add(skybridge);
+    // 1. MULTI-FLOOR INTERIOR SLABS, LIGHTING & SEATED OFFICE WORKERS
+    for (let f = 0; f < spec.floorCount; f++) {
+      const floorY = f * spec.floorHeight;
 
-      // Telecom Communications Spire
-      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.18, 5.8, 8), steelMat);
-      spire.position.set(-2.8, 18.9, 0);
-      group.add(spire);
-
-      mainHeroMesh = tower1;
-    } else if (spec.style === 'stepped_finance') {
-      // 2. FINANCIAL CORE: Stepped Skyscraper with Bronze Glass & Digital Ticker
-      bHeight = 14.0;
-      const basePodium = new THREE.Mesh(new THREE.BoxGeometry(6.4, 4.0, 5.4), stoneMat);
-      basePodium.position.y = 2.0;
-      basePodium.castShadow = true;
-      group.add(basePodium);
-
-      const midTier = new THREE.Mesh(new THREE.BoxGeometry(4.8, 5.5, 4.2), glassMat);
-      midTier.position.y = 6.75;
-      midTier.castShadow = true;
-      group.add(midTier);
-
-      const topCrown = new THREE.Mesh(new THREE.BoxGeometry(3.4, 4.5, 3.2), glassMat);
-      topCrown.position.y = 11.75;
-      topCrown.castShadow = true;
-      group.add(topCrown);
-
-      mainHeroMesh = basePodium;
-    } else if (spec.style === 'brutalist_data') {
-      // 3. SECURE DATA BUNKERS: Brutalist Granite Fortress with 4 Rooftop Chillers
-      bHeight = 9.5;
-      const bunker = new THREE.Mesh(new THREE.BoxGeometry(7.2, 9.0, 6.4), stoneMat);
-      bunker.position.y = 4.5;
-      bunker.castShadow = true;
-      group.add(bunker);
-
-      // Vertical security louvers
-      for (let lx = -2.8; lx <= 2.8; lx += 1.4) {
-        const louver = new THREE.Mesh(new THREE.BoxGeometry(0.12, 8.5, 0.45), steelMat);
-        louver.position.set(lx, 4.5, 3.25);
-        group.add(louver);
-      }
-
-      // Rooftop Cooling Banks
-      const fanHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.4, 12), steelMat);
-      fanHousing.position.set(-1.8, 9.2, -1.2);
-      group.add(fanHousing);
-
-      fanMesh = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.05, 0.2), steelMat);
-      fanMesh.position.set(-1.8, 9.45, -1.2);
-      group.add(fanMesh);
-
-      mainHeroMesh = bunker;
-    } else if (spec.style === 'cylindrical_cloud') {
-      // 4. CLOUD SPIRE: Cylindrical Neo-Futuristic Tower with Observation Ring
-      bHeight = 15.5;
-      const cylinderTower = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.4, 2.8, 14.0, 24),
-        glassMat
+      // Concrete Floor Slab
+      const slab = new THREE.Mesh(
+        new THREE.BoxGeometry(spec.width - 0.2, 0.16, spec.depth - 0.2),
+        frameMaterial
       );
-      cylinderTower.position.y = 7.0;
-      cylinderTower.castShadow = true;
-      group.add(cylinderTower);
+      slab.position.set(0, floorY + 0.08, 0);
+      slab.receiveShadow = true;
+      group.add(slab);
 
-      // Double-height observation ring
-      const obsRing = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.45, 8, 24), steelMat);
-      obsRing.rotation.x = Math.PI / 2;
-      obsRing.position.y = 11.5;
-      group.add(obsRing);
+      // Illuminated Ceiling Light Panel
+      const ceiling = new THREE.Mesh(
+        new THREE.PlaneGeometry(spec.width - 1.2, spec.depth - 1.2),
+        ceilingLightMat
+      );
+      ceiling.rotation.x = Math.PI / 2;
+      ceiling.position.set(0, floorY + spec.floorHeight - 0.05, 0);
+      group.add(ceiling);
 
-      mainHeroMesh = cylinderTower;
-    } else if (spec.style === 'media_cantilever') {
-      // 5. MEDIA LAB: Cantilevered Angular Tower with Helipad
-      bHeight = 11.5;
-      const baseBlock = new THREE.Mesh(new THREE.BoxGeometry(4.8, 6.0, 4.8), stoneMat);
-      baseBlock.position.y = 3.0;
-      baseBlock.castShadow = true;
-      group.add(baseBlock);
+      // Core Elevator Shaft
+      const core = new THREE.Mesh(
+        new THREE.BoxGeometry(spec.width * 0.35, spec.floorHeight - 0.25, spec.depth * 0.35),
+        frameMaterial
+      );
+      core.position.set(0, floorY + spec.floorHeight * 0.5, 0);
+      group.add(core);
 
-      const cantilever = new THREE.Mesh(new THREE.BoxGeometry(5.8, 5.0, 5.2), glassMat);
-      cantilever.position.set(0.8, 8.5, 0);
-      cantilever.castShadow = true;
-      group.add(cantilever);
+      // Workstation Clusters: Desks, Glowing PC Monitors, & Worker Silhouettes
+      const deskSpacingX = 2.2;
+      const numDesksX = Math.floor((spec.width - 1.8) / deskSpacingX);
 
-      // Helipad on roof with 'H' marking
-      const helipad = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.12, 3.6), steelMat);
-      helipad.position.set(0.8, 11.06, 0);
-      group.add(helipad);
+      for (let d = 0; d < numDesksX; d++) {
+        const posX = -(spec.width - 1.8) / 2 + d * deskSpacingX + 1.1;
 
-      mainHeroMesh = baseBlock;
-    } else {
-      // 6. TECH PAVILION: Modern Folded-Plate Atrium Campus
-      bHeight = 8.5;
-      const pavilion = new THREE.Mesh(new THREE.BoxGeometry(6.8, 4.2, 5.8), glassMat);
-      pavilion.position.y = 2.1;
-      pavilion.castShadow = true;
-      group.add(pavilion);
+        [-1, 1].forEach((side) => {
+          const posZ = (side * (spec.depth - 1.6)) / 2;
+          const deskGroup = new THREE.Group();
+          deskGroup.position.set(posX, floorY + 0.16, posZ);
 
-      const roofCanopy = new THREE.Mesh(new THREE.ConeGeometry(4.8, 2.2, 4), steelMat);
-      roofCanopy.rotation.y = Math.PI / 4;
-      roofCanopy.position.y = 5.2;
-      group.add(roofCanopy);
+          // Desk
+          const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.75), deskMat);
+          deskTop.position.y = 0.72;
+          deskGroup.add(deskTop);
 
-      mainHeroMesh = pavilion;
+          // Glowing Computer Monitor
+          const screen = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.34, 0.04), monitorScreenMat);
+          screen.position.set(0, 1.02, 0.18 * -side);
+          deskGroup.add(screen);
+
+          // Seated Office Worker Figure
+          const worker = new THREE.Group();
+          const torso = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.48, 0.24), humanMat);
+          torso.position.y = 0.68;
+          worker.add(torso);
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), humanMat);
+          head.position.y = 1.05;
+          worker.add(head);
+
+          worker.position.set(0, 0, 0.32 * side);
+          deskGroup.add(worker);
+
+          group.add(deskGroup);
+        });
+      }
     }
 
-    mainHeroMesh.userData = { isBuilding: true, id: spec.id, name: spec.name };
-    interactiveObjects.push(mainHeroMesh);
+    // 2. TRANSPARENT EXTERIOR CURTAIN-WALL GLASS SHELL
+    const glassShell = new THREE.Mesh(
+      new THREE.BoxGeometry(spec.width, totalHeight, spec.depth),
+      glassMaterial
+    );
+    glassShell.position.set(0, totalHeight / 2, 0);
+    glassShell.userData = { isBuilding: true, id: spec.id, name: spec.name };
+    group.add(glassShell);
+    interactiveObjects.push(glassShell);
 
-    // Aviation Alert Strobe on Spire/Roof
+    // 3. STEEL MULLION FACADE FRAME
+    const colCount = Math.floor(spec.width / 1.6);
+    for (let c = 0; c <= colCount; c++) {
+      const cx = -spec.width / 2 + (c / colCount) * spec.width;
+      const mullion = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, totalHeight, spec.depth + 0.08),
+        frameMaterial
+      );
+      mullion.position.set(cx, totalHeight / 2, 0);
+      group.add(mullion);
+    }
+
+    // 4. ROOFTOP MECHANICAL EQUIPMENT, BEACON & STEAM CHILLERS
+    const fanHousing = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.65, 0.65, 0.4, 12),
+      frameMaterial
+    );
+    fanHousing.position.set(-spec.width * 0.28, totalHeight + 0.2, -spec.depth * 0.25);
+    group.add(fanHousing);
+
+    const fanMesh = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.05, 0.2), frameMaterial);
+    fanMesh.position.set(-spec.width * 0.28, totalHeight + 0.42, -spec.depth * 0.25);
+    group.add(fanMesh);
+
     const beaconColor = isUp ? (busynessScore > 0.7 ? 0xf59e0b : 0x22c55e) : 0xef4444;
     const statusLed = new THREE.Mesh(
       new THREE.SphereGeometry(0.18, 8, 8),
@@ -738,45 +711,53 @@
         emissiveIntensity: 1.8
       })
     );
-    statusLed.position.set(0, bHeight + 0.6, 0);
+    statusLed.position.set(0, totalHeight + 0.5, 0);
     group.add(statusLed);
 
-    // Glowing Digital Billboard with Service Name & Real-Time Status
+    // Real-Time Digital Marquee Billboard
     const subLabel = isUp
-      ? `${millis}ms • ${busynessScore > 0.7 ? 'HEAVY LOAD' : 'NORMAL'}`
+      ? `${millis}ms • ${busynessScore > 0.7 ? 'HIGH TRAFFIC' : 'NORMAL'}`
       : 'OFFLINE';
     const billboard = makeArchitecturalBillboard(
       spec.name.toUpperCase(),
       isUp ? (busynessScore > 0.7 ? '#f59e0b' : '#22c55e') : '#ef4444',
       subLabel
     );
-    billboard.position.set(0, bHeight + 1.2, 1.8);
+    billboard.position.set(0, totalHeight + 1.1, spec.depth / 2 + 0.1);
     group.add(billboard);
 
-    // Entrance Portico / Drop-Off Canopy with Bollards
-    const portico = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.22, 2.6), steelMat);
-    portico.position.set(0, 1.6, 3.4);
+    // Entrance Portico & Passenger Laybay
+    const portico = new THREE.Mesh(
+      new THREE.BoxGeometry(spec.width * 0.9, 0.22, 2.8),
+      frameMaterial
+    );
+    portico.position.set(0, 1.6, spec.depth / 2 + 1.4);
     group.add(portico);
 
-    // HVAC Data Steam Exhaust (billows dynamically based on busyness / chaos)
+    // Dynamic HVAC Steam Exhaust
     const steamMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
       opacity: 0.12 + busynessScore * 0.18,
       depthWrite: false
     });
+    const steamMeshes: THREE.Mesh[] = [];
     const steamCount = Math.round(2 + busynessScore * 4);
     for (let st = 0; st < steamCount; st++) {
       const sMesh = new THREE.Mesh(new THREE.SphereGeometry(0.45 + st * 0.1, 8, 6), steamMat);
-      sMesh.position.set(-1.2 + (Math.random() - 0.5) * 1.2, bHeight + 0.6 + st * 0.45, -0.8);
+      sMesh.position.set(
+        -spec.width * 0.28 + (Math.random() - 0.5) * 1.2,
+        totalHeight + 0.6 + st * 0.45,
+        -spec.depth * 0.25
+      );
       group.add(sMesh);
       steamMeshes.push(sMesh);
     }
 
-    // Pedestrian Passenger Crowd at Lobby (grows larger during high-load traffic)
+    // Pedestrian Crowd at Lobby (scales authentically with busyness)
     const crowdGroup = new THREE.Group();
-    crowdGroup.position.set(0, 0.14, 3.8);
-    const crowdCount = Math.round(3 + busynessScore * 12);
+    crowdGroup.position.set(0, 0.14, spec.depth / 2 + 2.4);
+    const crowdCount = Math.round(3 + busynessScore * 10);
     populateArchitecturalPedestrians(crowdGroup, crowdCount);
     group.add(crowdGroup);
 
@@ -789,9 +770,10 @@
       url: spec.url,
       up: isUp,
       millis,
-      status: idx === 0 ? 200 : sService?.status || 200,
-      pos: spec.pos,
-      dropoffPos: spec.dropoffPos,
+      status,
+      angle: spec.angle,
+      pos: bldgPos,
+      dropoffPos,
       group,
       busynessScore,
       crowdGroup,
@@ -801,9 +783,6 @@
     });
   }
 
-  /**
-   * Procedural Canvas Texture for Glowing District Billboards.
-   */
   function makeArchitecturalBillboard(title: string, colorHex: string, sub: string): THREE.Mesh {
     const cv = document.createElement('canvas');
     cv.width = 512;
@@ -818,7 +797,7 @@
     ctx.strokeRect(4, 4, 504, 120);
 
     ctx.fillStyle = colorHex;
-    ctx.font = 'bold 32px monospace';
+    ctx.font = 'bold 30px monospace';
     ctx.textAlign = 'center';
     ctx.fillText(title, 256, 50);
 
@@ -829,7 +808,7 @@
     const tex = new THREE.CanvasTexture(cv);
     generatedTextures.push(tex);
 
-    const geo = new THREE.PlaneGeometry(4.2, 1.05);
+    const geo = new THREE.PlaneGeometry(4.4, 1.1);
     const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
     return new THREE.Mesh(geo, mat);
   }
@@ -852,36 +831,47 @@
       head.position.y = 0.55;
       ped.add(head);
 
-      ped.position.set((Math.random() - 0.5) * 3.6, 0, (Math.random() - 0.5) * 1.4);
+      ped.position.set((Math.random() - 0.5) * 3.4, 0, (Math.random() - 0.5) * 1.4);
       group.add(ped);
     }
   }
 
   // =========================================================================
-  // Aerodynamic Vehicle Fleet (EV Bus, Taxis, Sedans, Scooters)
+  // Kinematic Vehicles: Transparent Glass, Seated Passengers, & Suspension Physics
   // =========================================================================
 
-  function spawnAerodynamicTransitFleet() {
+  function spawnKinematicTransitFleet() {
     if (!scene) return;
     vehicles = [];
 
-    const fleetRoster: { type: VehicleType; baseSpeed: number; count: number }[] = [
-      { type: 'bus', baseSpeed: 0.38, count: 2 },
-      { type: 'taxi', baseSpeed: 0.62, count: 3 },
-      { type: 'car', baseSpeed: 0.55, count: 3 },
-      { type: 'bike', baseSpeed: 0.72, count: 3 }
+    // Real Fleet Roster:
+    // 2 Trans Buses (Visible passenger rows)
+    // 3 Metropolitan Taxis (Visible seated passengers)
+    // 3 Executive Sedans
+    // 3 Agile Courier Scooters
+    const fleetSpecs: {
+      type: VehicleType;
+      baseSpeed: number;
+      passengers: number;
+      count: number;
+    }[] = [
+      { type: 'bus', baseSpeed: 0.42, passengers: 12, count: 2 },
+      { type: 'taxi', baseSpeed: 0.65, passengers: 2, count: 3 },
+      { type: 'sedan', baseSpeed: 0.58, passengers: 3, count: 3 },
+      { type: 'scooter', baseSpeed: 0.75, passengers: 1, count: 3 }
     ];
 
     let vehIdx = 0;
-    fleetRoster.forEach((spec) => {
+    fleetSpecs.forEach((spec) => {
       for (let i = 0; i < spec.count; i++) {
         const startT = (vehIdx / 11) * Math.PI * 2;
-        const targetDistIdx = (vehIdx % 5) + 1; // 1 to 5 (outer districts)
-        const veh = createAerodynamicVehicle(
+        const targetDistrictIdx = (vehIdx % 5) + 1; // 1 to 5
+        const veh = createKinematicVehicle(
           spec.type,
           `VEH-${vehIdx + 1}`,
           spec.baseSpeed,
-          targetDistIdx,
+          spec.passengers,
+          targetDistrictIdx,
           startT
         );
         vehicles.push(veh);
@@ -890,33 +880,43 @@
     });
   }
 
-  function createAerodynamicVehicle(
+  function createKinematicVehicle(
     type: VehicleType,
     id: string,
     baseSpeed: number,
+    initialPassengers: number,
     targetDistrictIdx: number,
     startT: number
-  ): VehicleEntity {
+  ): KinematicVehicle {
     const group = new THREE.Group();
+    const chassis = new THREE.Group();
+    group.add(chassis);
+
     const wheels: THREE.Mesh[] = [];
+    const frontKnuckles: THREE.Group[] = [];
+    const doors: THREE.Mesh[] = [];
+    const passengerFigures: THREE.Group[] = [];
     const turnLeftLights: THREE.Mesh[] = [];
     const turnRightLights: THREE.Mesh[] = [];
 
     let typeLabel = '';
-    let passengers = 1;
     let bodyMesh: THREE.Mesh;
 
-    const tireMat = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.9 });
-    const alloyMat = new THREE.MeshStandardMaterial({
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.9 });
+    const rimMat = new THREE.MeshStandardMaterial({
       color: 0xd4d4d8,
       metalness: 0.9,
       roughness: 0.2
     });
     const glassMat = new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
-      roughness: 0.1,
-      metalness: 0.9
+      transparent: true,
+      opacity: 0.38,
+      roughness: 0.05,
+      metalness: 0.8
     });
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+    const humanMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
     const hlMat = new THREE.MeshStandardMaterial({
       color: 0xfffaed,
       emissive: 0xfffaed,
@@ -934,11 +934,11 @@
     });
 
     function makeWheel(radius: number, width: number): THREE.Mesh {
-      const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 12), tireMat);
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 14), tireMat);
       tire.rotation.z = Math.PI / 2;
       const rim = new THREE.Mesh(
         new THREE.CylinderGeometry(radius * 0.55, radius * 0.55, width + 0.01, 8),
-        alloyMat
+        rimMat
       );
       rim.rotation.z = Math.PI / 2;
       tire.add(rim);
@@ -947,153 +947,223 @@
 
     if (type === 'bus') {
       typeLabel = 'AERODYNAMIC EV TRANSIT BUS';
-      passengers = Math.round(22 + Math.random() * 20);
+      const busLen = 7.6;
+      const busW = 2.4;
 
-      const busMat = new THREE.MeshStandardMaterial({
+      const busBodyMat = new THREE.MeshStandardMaterial({
         color: 0x0284c7,
-        metalness: 0.5,
-        roughness: 0.3
+        roughness: 0.3,
+        metalness: 0.4
       });
-      bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.35, 4.8), busMat);
-      bodyMesh.position.y = 0.82;
+      bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(busW, 0.75, busLen), busBodyMat);
+      bodyMesh.position.y = 0.65;
       bodyMesh.castShadow = true;
       bodyMesh.userData = { isVehicle: true, id };
-      group.add(bodyMesh);
+      chassis.add(bodyMesh);
 
-      // Panoramic tinted glass windows
-      const windows = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.42, 4.2), glassMat);
-      windows.position.y = 1.1;
-      group.add(windows);
+      // Cabin Floor & Interior Seats
+      const cabinFloor = new THREE.Mesh(
+        new THREE.BoxGeometry(busW - 0.2, 0.15, busLen - 0.4),
+        seatMat
+      );
+      cabinFloor.position.y = 0.55;
+      chassis.add(cabinFloor);
 
-      // Roof battery shroud
-      const roofPod = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.22, 2.6), alloyMat);
-      roofPod.position.y = 1.6;
-      group.add(roofPod);
+      // Rows of Seats & Seated Human Passengers Visible Through Glass
+      const seatRows = 5;
+      let pCount = 0;
+      for (let r = 0; r < seatRows; r++) {
+        const sz = -(busLen / 2) + 1.4 + r * 1.1;
+        [-0.65, 0.65].forEach((sx) => {
+          const seat = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.55, 0.45), seatMat);
+          seat.position.set(sx, 0.85, sz);
+          chassis.add(seat);
 
-      // 4 Heavy alloy wheels
-      [
-        { x: -0.65, z: 1.4 },
-        { x: 0.65, z: 1.4 },
-        { x: -0.65, z: -1.4 },
-        { x: 0.65, z: -1.4 }
-      ].forEach((wp) => {
-        const w = makeWheel(0.32, 0.18);
-        w.position.set(wp.x, 0.32, wp.z);
-        group.add(w);
-        wheels.push(w);
+          if (pCount < initialPassengers) {
+            const pass = new THREE.Group();
+            const pBody = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.45, 6), humanMat);
+            pBody.position.y = 1.15;
+            pass.add(pBody);
+            const pHead = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), humanMat);
+            pHead.position.y = 1.45;
+            pass.add(pHead);
+
+            pass.position.set(sx, 0, sz);
+            chassis.add(pass);
+            passengerFigures.push(pass);
+            pCount++;
+          }
+        });
+      }
+
+      // Transparent Windows Shell
+      const glassShell = new THREE.Mesh(new THREE.BoxGeometry(busW, 1.35, busLen * 0.86), glassMat);
+      glassShell.position.set(0, 1.65, 0.1);
+      chassis.add(glassShell);
+
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(busW, 0.35, busLen), busBodyMat);
+      roof.position.y = 2.45;
+      chassis.add(roof);
+
+      // Sliding Door on Left Side (for passenger exit towards the left curb)
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.5, 0.9), glassMat);
+      door.position.set(busW / 2 + 0.02, 1.35, 1.4);
+      chassis.add(door);
+      doors.push(door);
+
+      // Front Wheels with Knuckles (for Ackerman Steering)
+      [-1, 1].forEach((side) => {
+        const knuckle = new THREE.Group();
+        knuckle.position.set(side * (busW / 2), 0.42, 2.3);
+        chassis.add(knuckle);
+        frontKnuckles.push(knuckle);
+
+        const wheel = makeWheel(0.42, 0.28);
+        knuckle.add(wheel);
+        wheels.push(wheel);
       });
 
-      // LED Headlights & Taillights
-      [-0.45, 0.45].forEach((hx) => {
-        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.04), hlMat);
-        hl.position.set(hx, 0.48, -2.42);
-        group.add(hl);
-        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.04), tlMat);
-        tl.position.set(hx, 0.62, 2.42);
-        group.add(tl);
+      // Rear Wheels
+      [-1, 1].forEach((side) => {
+        const wheel = makeWheel(0.42, 0.28);
+        wheel.position.set(side * (busW / 2), 0.42, -2.1);
+        chassis.add(wheel);
+        wheels.push(wheel);
       });
 
+      // Lights
       const slL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.04), turnMat);
-      slL.position.set(-0.62, 0.48, -2.42);
-      group.add(slL);
+      slL.position.set(busW / 2, 0.55, 3.8);
+      chassis.add(slL);
       turnLeftLights.push(slL);
 
       const slR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.04), turnMat);
-      slR.position.set(0.62, 0.48, -2.42);
-      group.add(slR);
+      slR.position.set(-busW / 2, 0.55, 3.8);
+      chassis.add(slR);
       turnRightLights.push(slR);
     } else if (type === 'taxi') {
       typeLabel = 'METROPOLITAN HYBRID TAXI';
-      passengers = Math.round(1 + Math.random() * 3);
-
       const taxiMat = new THREE.MeshStandardMaterial({
         color: 0x0284c7,
         metalness: 0.6,
         roughness: 0.25
       });
-      bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.52, 2.4), taxiMat);
+      bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.52, 2.6), taxiMat);
       bodyMesh.position.y = 0.42;
       bodyMesh.castShadow = true;
       bodyMesh.userData = { isVehicle: true, id };
-      group.add(bodyMesh);
+      chassis.add(bodyMesh);
 
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.38, 1.2), glassMat);
-      cabin.position.set(0, 0.78, -0.1);
-      group.add(cabin);
+      // Cabin Glass
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.4, 1.3), glassMat);
+      cabin.position.set(0, 0.8, -0.1);
+      chassis.add(cabin);
+
+      // Passenger Silhouette Seated in Back
+      const pass = new THREE.Group();
+      const pBody = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.35, 6), humanMat);
+      pBody.position.y = 0.65;
+      pass.add(pBody);
+      const pHead = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 6), humanMat);
+      pHead.position.y = 0.88;
+      pass.add(pHead);
+      pass.position.set(0.25, 0, -0.2);
+      chassis.add(pass);
+      passengerFigures.push(pass);
 
       const taxiSign = new THREE.Mesh(
         new THREE.BoxGeometry(0.35, 0.1, 0.12),
         new THREE.MeshBasicMaterial({ color: 0xf59e0b })
       );
-      taxiSign.position.set(0, 1.05, -0.1);
-      group.add(taxiSign);
+      taxiSign.position.set(0, 1.08, -0.1);
+      chassis.add(taxiSign);
 
-      [
-        { x: -0.52, z: 0.75 },
-        { x: 0.52, z: 0.75 },
-        { x: -0.52, z: -0.75 },
-        { x: 0.52, z: -0.75 }
-      ].forEach((wp) => {
-        const w = makeWheel(0.22, 0.12);
-        w.position.set(wp.x, 0.22, wp.z);
-        group.add(w);
+      [-1, 1].forEach((side) => {
+        const knuckle = new THREE.Group();
+        knuckle.position.set(side * 0.55, 0.24, 0.8);
+        chassis.add(knuckle);
+        frontKnuckles.push(knuckle);
+        const w = makeWheel(0.24, 0.12);
+        knuckle.add(w);
+        wheels.push(w);
+      });
+
+      [-1, 1].forEach((side) => {
+        const w = makeWheel(0.24, 0.12);
+        w.position.set(side * 0.55, 0.24, -0.8);
+        chassis.add(w);
         wheels.push(w);
       });
 
       const slL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.04), turnMat);
-      slL.position.set(-0.48, 0.38, -1.22);
-      group.add(slL);
+      slL.position.set(0.55, 0.38, 1.3);
+      chassis.add(slL);
       turnLeftLights.push(slL);
 
       const slR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.04), turnMat);
-      slR.position.set(0.48, 0.38, -1.22);
-      group.add(slR);
+      slR.position.set(-0.55, 0.38, 1.3);
+      chassis.add(slR);
       turnRightLights.push(slR);
-    } else if (type === 'car') {
+    } else if (type === 'sedan') {
       typeLabel = 'EXECUTIVE SEDAN';
-      passengers = Math.round(1 + Math.random() * 4);
-
       const colors = [0x111317, 0xf1f5f9, 0xb23a1a, 0x334155];
       const carMat = new THREE.MeshStandardMaterial({
         color: colors[Math.floor(Math.random() * colors.length)],
         metalness: 0.75,
         roughness: 0.22
       });
-      bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.52, 2.5), carMat);
+      bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.52, 2.7), carMat);
       bodyMesh.position.y = 0.42;
       bodyMesh.castShadow = true;
       bodyMesh.userData = { isVehicle: true, id };
-      group.add(bodyMesh);
+      chassis.add(bodyMesh);
 
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.42, 1.3), glassMat);
-      cabin.position.set(0, 0.8, -0.15);
-      group.add(cabin);
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.42, 1.4), glassMat);
+      cabin.position.set(0, 0.82, -0.12);
+      chassis.add(cabin);
 
-      [
-        { x: -0.54, z: 0.78 },
-        { x: 0.54, z: 0.78 },
-        { x: -0.54, z: -0.78 },
-        { x: 0.54, z: -0.78 }
-      ].forEach((wp) => {
+      // Driver + Seated Passenger
+      [-0.25, 0.25].forEach((px, pi) => {
+        const pass = new THREE.Group();
+        const pBody = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.35, 6), humanMat);
+        pBody.position.y = 0.65;
+        pass.add(pBody);
+        const pHead = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 6), humanMat);
+        pHead.position.y = 0.88;
+        pass.add(pHead);
+        pass.position.set(px, 0, pi === 0 ? 0.1 : -0.2);
+        chassis.add(pass);
+        passengerFigures.push(pass);
+      });
+
+      [-1, 1].forEach((side) => {
+        const knuckle = new THREE.Group();
+        knuckle.position.set(side * 0.56, 0.24, 0.82);
+        chassis.add(knuckle);
+        frontKnuckles.push(knuckle);
         const w = makeWheel(0.24, 0.12);
-        w.position.set(wp.x, 0.24, wp.z);
-        group.add(w);
+        knuckle.add(w);
+        wheels.push(w);
+      });
+
+      [-1, 1].forEach((side) => {
+        const w = makeWheel(0.24, 0.12);
+        w.position.set(side * 0.56, 0.24, -0.82);
+        chassis.add(w);
         wheels.push(w);
       });
 
       const slL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.04), turnMat);
-      slL.position.set(-0.5, 0.38, -1.27);
-      group.add(slL);
+      slL.position.set(0.55, 0.38, 1.35);
+      chassis.add(slL);
       turnLeftLights.push(slL);
 
       const slR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.04), turnMat);
-      slR.position.set(0.5, 0.38, -1.27);
-      group.add(slR);
+      slR.position.set(-0.55, 0.38, 1.35);
+      chassis.add(slR);
       turnRightLights.push(slR);
     } else {
-      typeLabel = 'URBAN COURIER SCOOTER';
-      passengers = 1;
-
+      typeLabel = 'COURIER SCOOTER';
       bodyMesh = new THREE.Mesh(
         new THREE.BoxGeometry(0.32, 0.35, 1.25),
         new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.4 })
@@ -1101,46 +1171,46 @@
       bodyMesh.position.y = 0.35;
       bodyMesh.castShadow = true;
       bodyMesh.userData = { isVehicle: true, id };
-      group.add(bodyMesh);
+      chassis.add(bodyMesh);
 
-      // Courier Rider in Green Safety Gear
       const rider = new THREE.Mesh(
         new THREE.BoxGeometry(0.32, 0.38, 0.28),
         new THREE.MeshStandardMaterial({ color: 0x16a34a })
       );
       rider.position.set(0, 0.65, 0.1);
-      group.add(rider);
+      chassis.add(rider);
 
       const helmet = new THREE.Mesh(
         new THREE.SphereGeometry(0.14, 8, 8),
         new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.3 })
       );
       helmet.position.set(0, 0.95, 0.1);
-      group.add(helmet);
+      chassis.add(helmet);
 
       [-0.45, 0.45].forEach((wz) => {
         const w = makeWheel(0.24, 0.08);
         w.position.set(0, 0.24, wz);
-        group.add(w);
+        chassis.add(w);
         wheels.push(w);
       });
 
       const slL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), turnMat);
-      slL.position.set(-0.16, 0.55, -0.58);
-      group.add(slL);
+      slL.position.set(0.16, 0.55, 0.62);
+      chassis.add(slL);
       turnLeftLights.push(slL);
 
       const slR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), turnMat);
-      slR.position.set(0.16, 0.55, -0.58);
-      group.add(slR);
+      slR.position.set(-0.16, 0.55, 0.62);
+      chassis.add(slR);
       turnRightLights.push(slR);
     }
 
     interactiveObjects.push(bodyMesh);
 
-    // Initial beltway coordinates
-    const initialPos = getRingPoint(startT, 1.4); // starting in express passing lane
-    group.position.copy(initialPos);
+    // Initial positioning in express passing lane
+    const roadPt = getRoadCenter(startT);
+    const leftNorm = getRoadLeftNormal(startT);
+    group.position.copy(roadPt).addScaledVector(leftNorm, -1.8);
     scene!.add(group);
 
     return {
@@ -1148,25 +1218,33 @@
       type,
       typeLabel,
       group,
-      bodyMesh,
+      chassis,
+      frontKnuckles,
       wheels,
+      doors,
+      passengerFigures,
       turnLeftLights,
       turnRightLights,
-      state: 'cruising_express',
+      passengers: initialPassengers,
       t: startT,
-      laneOffset: 1.4,
-      targetLaneOffset: 1.4,
-      targetDistrictIdx,
+      lateralOffset: -1.8, // right express lane
+      targetLateral: -1.8,
       speed: baseSpeed,
+      accel: 0,
+      targetSpeed: baseSpeed,
       baseSpeed,
-      timer: 0,
-      passengers,
-      yaw: 0
+      steerAngle: 0,
+      pitchAngle: 0,
+      rollAngle: 0,
+      doorProgress: 0,
+      state: 'cruising_express',
+      targetDistrictIdx,
+      timer: 0
     };
   }
 
   // =========================================================================
-  // Game & Traffic Loop (Curving Beltway Physics & Dynamic Queuing)
+  // Game & Traffic Physics Loop (Ackerman Steering, Pitch Dip & Body Roll)
   // =========================================================================
 
   function animate() {
@@ -1175,15 +1253,16 @@
     const now = performance.now() / 1000;
     const dt = 0.016;
 
-    // 1. Camera Chase / Focus
+    // 1. Camera Tracking Focus
     if (activeTrack && activeTrack.type === 'vehicle') {
       const v = vehicles.find((x) => x.id === activeTrack?.id);
       if (v) {
+        const tan = getRoadTangent(v.t);
         camTargetLook.copy(v.group.position).add(new THREE.Vector3(0, 1.2, 0));
         camTargetPos.set(
-          v.group.position.x - Math.sin(v.yaw) * 8.5,
+          v.group.position.x - tan.x * 9.0 + tan.z * 4.0,
           v.group.position.y + 5.5,
-          v.group.position.z - Math.cos(v.yaw) * 8.5
+          v.group.position.z - tan.z * 9.0 - tan.x * 4.0
         );
       }
     }
@@ -1194,7 +1273,7 @@
     camera.position.copy(camCurrentPos);
     camera.lookAt(camCurrentLook);
 
-    // 2. District Animations: Fans, Steam, Beacons
+    // 2. District Animations: Chillers, Steam, Status Beacons
     buildings.forEach((b) => {
       if (b.fanMesh) b.fanMesh.rotation.y += 0.08 + b.busynessScore * 0.3;
       b.steamMeshes.forEach((st, i) => {
@@ -1208,93 +1287,120 @@
       }
     });
 
-    // 3. Curved Beltway Traffic Physics
+    // 3. Realistic Vehicle Kinematics
     vehicles.forEach((veh) => {
-      updateCurvedVehicle(veh, dt, now);
+      stepRealisticVehicle(veh, dt, now);
     });
 
-    // 4. Update HUD Screen Projection
     updateHudProjection();
-
     renderer.render(scene, camera);
   }
 
-  function updateCurvedVehicle(v: VehicleEntity, dt: number, now: number) {
+  function stepRealisticVehicle(v: KinematicVehicle, dt: number, now: number) {
     const targetBld = buildings[v.targetDistrictIdx] || buildings[1];
     let blinkLeft = false;
     let blinkRight = false;
 
-    // Calculate angular distance to target building
-    const targetAngle = Math.atan2(targetBld.pos.z, targetBld.pos.x);
-    let angleDiff = targetAngle - v.t;
-    while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-    while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+    // Angular delta to target building (which is on the LEFT)
+    let angleDelta = targetBld.angle - v.t;
+    while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
+    while (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
 
     if (v.state === 'cruising_express') {
-      // In inner express lane (+1.4 offset from median)
-      v.t = (v.t + v.speed * dt * 0.45) % (Math.PI * 2);
-      v.targetLaneOffset = 1.4;
-      v.laneOffset = THREE.MathUtils.lerp(v.laneOffset, v.targetLaneOffset, 0.05);
+      v.targetLateral = -1.8; // Right lane (Express Overtake)
+      v.targetSpeed = v.baseSpeed;
 
-      // When within exit window (~0.35 rad before building), signal left and take exit slip road
-      if (angleDiff > 0.05 && angleDiff < 0.38) {
-        v.state = 'merging_exit';
+      // Approaching building on the left -> signal left and prepare to merge to left curb
+      if (angleDelta > 0.06 && angleDelta < 0.36) {
+        v.state = 'braking_dropoff';
       }
-    } else if (v.state === 'merging_exit') {
+    } else if (v.state === 'braking_dropoff') {
       blinkLeft = true;
-      v.t = (v.t + v.speed * dt * 0.32) % (Math.PI * 2);
-      v.targetLaneOffset = 4.2; // merge into outer drop-off laybay
-      v.laneOffset = THREE.MathUtils.lerp(v.laneOffset, v.targetLaneOffset, 0.06);
+      v.targetLateral = 4.8; // Move outward to the LEFT into building's dropoff laybay
+      v.targetSpeed = 0.0; // Smooth braking to stop
 
-      // Reached building's radial alignment
-      if (Math.abs(angleDiff) < 0.08) {
-        v.state = 'at_dropoff';
+      if (Math.abs(angleDelta) < 0.04 && v.speed < 0.05) {
+        v.speed = 0;
+        v.state = 'service_halt';
         v.timer = 0;
       }
-    } else if (v.state === 'at_dropoff') {
+    } else if (v.state === 'service_halt') {
       v.timer += dt;
       blinkLeft = true;
-      blinkRight = true; // hazard lights during dropoff
+      blinkRight = true; // hazard lights
+      v.doorProgress = Math.min(1.0, v.doorProgress + dt * 2.5);
 
-      // Service turnaround time proportional to latency/busyness
-      const turnaround = Math.max(1.8, (targetBld?.millis || 60) / 45);
+      // Service time directly derived from actual telemetry latency
+      const turnaround = Math.max(1.8, (targetBld?.millis || 55) / 40);
       if (v.timer >= turnaround) {
-        v.state = 'merging_entry';
-        v.timer = 0;
-        // Dynamically cycle passenger/payload count for new request
-        v.passengers = Math.round(
-          v.type === 'bus' ? 22 + Math.random() * 20 : 1 + Math.random() * 3
-        );
+        v.doorProgress = Math.max(0.0, v.doorProgress - dt * 2.5);
+        if (v.doorProgress <= 0.05) {
+          v.state = 'accelerating_merge';
+          v.timer = 0;
+        }
       }
-    } else if (v.state === 'merging_entry') {
+    } else if (v.state === 'accelerating_merge') {
       blinkRight = true;
-      v.t = (v.t + v.speed * dt * 0.48) % (Math.PI * 2);
-      v.targetLaneOffset = 1.4; // accelerate back to inner express lane
-      v.laneOffset = THREE.MathUtils.lerp(v.laneOffset, v.targetLaneOffset, 0.07);
+      v.targetLateral = -1.8; // Accelerate back to inner express lane
+      v.targetSpeed = v.baseSpeed;
 
-      if (Math.abs(v.laneOffset - 1.4) < 0.25) {
+      if (Math.abs(v.lateralOffset - -1.8) < 0.3) {
         v.state = 'cruising_express';
-        // Pick next random district target
         v.targetDistrictIdx = (v.targetDistrictIdx % 5) + 1;
       }
     }
 
-    // Compute 3D Coordinates along the Curved Stadium Loop
-    const pos = getRingPoint(v.t, v.laneOffset);
-    v.group.position.copy(pos);
+    // A. Acceleration & Braking with Smoothing
+    const prevSpeed = v.speed;
+    v.speed = THREE.MathUtils.lerp(v.speed, v.targetSpeed, dt * 2.5);
+    v.accel = (v.speed - prevSpeed) / dt;
 
-    // Compute Natural Tangential Heading along the curve
-    const tan = getRingTangent(v.t);
-    v.yaw = Math.atan2(tan.x, tan.z);
-    v.group.rotation.y = v.yaw;
+    // B. Lateral Merge to Left / Right
+    const prevLateral = v.lateralOffset;
+    v.lateralOffset = THREE.MathUtils.lerp(v.lateralOffset, v.targetLateral, dt * 2.8);
+    const lateralRate = (v.lateralOffset - prevLateral) / dt;
 
-    // Wheel Rotation
-    const wheelRot = v.state === 'at_dropoff' ? 0 : dt * v.speed * 30.0;
-    v.wheels.forEach((w) => {
-      w.rotation.x += wheelRot;
+    // C. Forward Progress around Beltway Loop
+    v.t = (v.t + v.speed * dt * 0.42) % (Math.PI * 2);
+
+    // D. 3D Coordinates (Road Center + Left Normal Offset)
+    const roadPt = getRoadCenter(v.t);
+    const leftNorm = getRoadLeftNormal(v.t);
+    v.group.position.copy(roadPt).addScaledVector(leftNorm, v.lateralOffset);
+
+    // E. Heading Yaw along Tangent
+    const tan = getRoadTangent(v.t);
+    v.group.rotation.y = Math.atan2(tan.x, tan.z);
+
+    // F. ACKERMAN STEERING: Front wheels physically steer into turns
+    const targetSteer = Math.atan2(lateralRate, v.speed + 0.1) * 0.75;
+    v.steerAngle = THREE.MathUtils.lerp(v.steerAngle, targetSteer, dt * 8.0);
+    v.frontKnuckles.forEach((k) => {
+      k.rotation.y = v.steerAngle;
     });
 
-    // Blinker Flashing
+    // G. SUSPENSION PITCH: Nose dips on braking, squats on acceleration
+    const targetPitch = THREE.MathUtils.clamp(-v.accel * 0.09, -0.09, 0.05);
+    v.pitchAngle = THREE.MathUtils.lerp(v.pitchAngle, targetPitch, dt * 6.0);
+    v.chassis.rotation.x = v.pitchAngle;
+
+    // H. CENTRIFUGAL BODY ROLL: Leans slightly in curves
+    const targetRoll = -lateralRate * 0.12;
+    v.rollAngle = THREE.MathUtils.lerp(v.rollAngle, targetRoll, dt * 5.0);
+    v.chassis.rotation.z = v.rollAngle;
+
+    // I. Wheel Rolling
+    const wheelRotDelta = v.speed * dt * 32.0;
+    v.wheels.forEach((w) => {
+      w.rotation.x += wheelRotDelta;
+    });
+
+    // J. Sliding Door Animation
+    v.doors.forEach((d) => {
+      d.position.z = 1.4 + v.doorProgress * 0.45;
+    });
+
+    // K. Blinker Lights
     const flash = Math.sin(now * 10) > 0;
     v.turnLeftLights.forEach((l) => {
       (l.material as THREE.MeshStandardMaterial).emissiveIntensity = blinkLeft && flash ? 1.6 : 0.1;
@@ -1335,7 +1441,7 @@
 
           // Hero architectural camera focus
           camTargetLook.copy(b.pos).add(new THREE.Vector3(0, 4.5, 0));
-          camTargetPos.set(b.pos.x + 12, b.pos.y + 16, b.pos.z + 18);
+          camTargetPos.set(b.pos.x + 14, b.pos.y + 16, b.pos.z + 18);
 
           const busynessLabel =
             b.busynessScore > 0.75
@@ -1356,7 +1462,7 @@
             url: b.url,
             busynessText: busynessLabel,
             busynessColor: busynessCol,
-            queueCount: Math.round(b.busynessScore * 32),
+            queueCount: Math.round(b.busynessScore * 24),
             hostInfo:
               b.category === 'hq' && host
                 ? {
@@ -1379,20 +1485,20 @@
 
           const targetBld = buildings[v.targetDistrictIdx]?.name || 'CENTRAL GATEWAY HQ';
           const laneDesc =
-            v.state === 'at_dropoff'
+            v.state === 'service_halt'
               ? t('server.scene.dropoffAt')
-              : v.state === 'merging_exit'
+              : v.state === 'braking_dropoff'
                 ? t('server.scene.mergingDropoff')
                 : t('server.scene.expressOvertake');
 
           hudVehicle = {
             id: v.id,
             typeLabel: v.typeLabel,
-            route: `CENTRAL GATEWAY ➔ ${targetBld}`,
+            route: `GATEWAY ➔ ${targetBld}`,
             laneLabel: laneDesc,
             passengers: v.passengers,
-            speedKmh: Math.round(v.speed * 72),
-            requestStatus: v.state === 'at_dropoff' ? 'INGRESS DISPATCH' : 'EXPRESS TRANSIT'
+            speedKmh: Math.round(v.speed * 85),
+            requestStatus: v.state === 'service_halt' ? 'LOBBY DROP-OFF' : 'EXPRESS BELTWAY'
           };
         }
         return;
@@ -1420,10 +1526,10 @@
     const targetPos = new THREE.Vector3();
     if (hudBuilding) {
       const b = buildings.find((x) => x.name === hudBuilding?.name);
-      if (b) targetPos.copy(b.pos).add(new THREE.Vector3(0, 7.5, 0));
+      if (b) targetPos.copy(b.pos).add(new THREE.Vector3(0, 8.5, 0));
     } else if (hudVehicle) {
       const v = vehicles.find((x) => x.id === hudVehicle?.id);
-      if (v) targetPos.copy(v.group.position).add(new THREE.Vector3(0, 2.0, 0));
+      if (v) targetPos.copy(v.group.position).add(new THREE.Vector3(0, 2.2, 0));
     }
 
     const projected = targetPos.project(camera);
@@ -1478,8 +1584,8 @@
     scene.background = bg;
     if (scene.fog instanceof THREE.Fog) {
       scene.fog.color.copy(bg);
-      scene.fog.near = isNightOps ? 65 : 90;
-      scene.fog.far = isNightOps ? 210 : 260;
+      scene.fog.near = isNightOps ? 70 : 95;
+      scene.fog.far = isNightOps ? 220 : 280;
     }
 
     if (sunLight && skyFillLight && ambientLight) {
@@ -1519,7 +1625,7 @@
     list.slice(0, 5).forEach((s, idx) => {
       const b = buildings[idx + 1];
       if (!b) return;
-      b.millis = s.millis || 60;
+      b.millis = s.millis || 55;
       b.up = s.up !== false;
       b.status = s.status || 200;
       b.busynessScore = !b.up ? 1.0 : Math.min(1.0, Math.max(0.15, b.millis / 240));
@@ -1633,12 +1739,12 @@
   });
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions a11y_click_events_have_key_events a11y_no_noninteractive_tabindex -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions a11y_click_events_have_key_events -->
 <div
   class="scene-container scene"
   bind:this={containerEl}
-  role="application"
-  tabindex="0"
+  role="region"
+  tabindex="-1"
   aria-label={t('server.title')}
   onpointerdown={handlePointerDown}
   onpointermove={handlePointerMove}
@@ -1805,8 +1911,8 @@
   .scene-container {
     position: relative;
     width: 100%;
-    height: 520px;
-    background: var(--canvas, #0a0c10);
+    height: 540px;
+    background: var(--canvas, #080a0e);
     overflow: hidden;
     outline: none;
     user-select: none;
@@ -1830,8 +1936,8 @@
     top: 0;
     left: 0;
     right: 0;
-    height: 44px;
-    background: linear-gradient(to bottom, rgba(10, 12, 16, 0.55), transparent);
+    height: 48px;
+    background: linear-gradient(to bottom, rgba(8, 10, 14, 0.6), transparent);
     pointer-events: none;
   }
 
@@ -1840,8 +1946,8 @@
     bottom: 0;
     left: 0;
     right: 0;
-    height: 44px;
-    background: linear-gradient(to top, rgba(10, 12, 16, 0.55), transparent);
+    height: 48px;
+    background: linear-gradient(to top, rgba(8, 10, 14, 0.6), transparent);
     pointer-events: none;
   }
 
@@ -1853,10 +1959,10 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    background: rgba(14, 18, 26, 0.82);
-    backdrop-filter: blur(10px);
+    background: rgba(14, 18, 26, 0.85);
+    backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.12);
-    padding: 6px 12px;
+    padding: 6px 14px;
     border-radius: 6px;
     pointer-events: auto;
     z-index: 10;
@@ -1921,14 +2027,14 @@
   /* HUD Cards */
   .inspect-hud {
     position: absolute;
-    width: 290px;
-    background: rgba(14, 18, 26, 0.94);
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    width: 295px;
+    background: rgba(12, 16, 22, 0.95);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.18);
     border-radius: 6px;
     padding: 12px 14px;
     color: #f8fafc;
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5);
     pointer-events: auto;
     z-index: 20;
     font-family: inherit;
@@ -2063,7 +2169,7 @@
       display: none;
     }
     .scene-container {
-      height: 400px;
+      height: 420px;
     }
   }
 </style>
