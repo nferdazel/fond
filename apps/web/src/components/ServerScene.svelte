@@ -1,23 +1,18 @@
 <script lang="ts">
   /**
-   * Peta operasi 3D (Three.js) — "Hyper-Realistic Datacenter Campus & Living Logistics Diorama".
+   * Peta operasi 3D (Three.js) — "Hyper-Realistic Truck Freight Logistics Terminal & Intermodal Depot Diorama".
    *
-   * Fitur Arsitektur & Realisme Fotorealistik:
-   * - Procedural PBR Normal & Roughness Maps: Peta normal micro-relief aspal berbatu, seng bergelombang (corrugated metal),
-   *   sambungan ekspansi beton (beveled concrete joints), dan kilau aspal basah di Night Ops.
-   * - Optical Diorama Tilt-Shift & Bloom Halos: Lensa makro diorama dengan halo cahaya berpendar pada lampu sorot,
-   *   beacon optik, dan rak server interior.
-   * - Hydraulic Forklift AGV: Forklift industri otonom dengan tiang hidrolik ganda (twin mast) dan garpu baja
-   *   yang mengangkat serta menurunkan palet muatan telemetry secara mekanikal.
-   * - Atmospheric Dust Motes: Partikel debu mikroskopis melayang halus di lintasan berkas cahaya matahari & lampu sorot.
-   * - Genangan Aspal Basah (Wet Pavement Puddles): Refleksi spekular di malam hari memantulkan lampu kendaraan.
-   * - Twin Industrial Cooling Towers: Menara pendingin evaporatif dengan uap kondensasi naik dan impeller berputar kencang.
-   * - Containerized Backup Diesel Generator: Genset Cummins/Cat dengan knalpot silencer, louver peredam suara, dan tangki solar.
-   * - Overhead Chilled-Water Pipe Gantry: Pipa terisolasi (supply cyan & return oranye) dengan roda katup merah & dial tekanan.
-   * - Rooftop PV Solar Array: Panel surya silikon biru berbingkai perak di atap HQ komando.
-   * - Autonomous Surveillance Drone & Robotic Dog: Drone quadcopter patroli dengan laser scanner kerucut holografis.
-   * - Articulated AGV Logistics Trucks: Truk 4 roda karet berputar fisik, kemudi belok otomatis, dan scissor-lift.
-   * - Kontrol Kamera & Zoom Halus: Mouse wheel zoom, tombol Zoom (+) / (-), orbit 360°, dan preset sudut pandang.
+   * Fitur Arsitektur & Realisme Fotorealistik (GTA V / SnowRunner / ETS2 Fidelity):
+   * - Articulated Semi-Trailer Trucks (18-Wheelers): Traktor sasis I-beam ganda, bemper baja, grill radiator krom,
+   *   kaca depan aerodinamis bertabir visor & wiper ganda, spion ganda bertangkai baja, tangki solar silinder krom ganda,
+   *   knalpot vertikal krom, 5 lampu clearance amber atap kabin, dan gandengan kontainer intermodal bergelombang (corrugated).
+   * - Dermaga Muat Gudang Logistik (Cross-Dock Freight Terminal): Bukaan bay struktural dengan pintu gulung sectional berpanel kaca,
+   *   balok karet tebal penahan benturan (rubber dock bumpers), dock leveler hidrolik bordes baja, kanopi kantilever dengan downlight,
+   *   dan lampu sinyal lalu lintas dermaga (Merah = kargo sedang bongkar muat, Hijau = dermaga siap menerima armada).
+   * - Kinematika Artikulasi & Suspensi Realistis: Gandengan trailer berbelok natural mengikuti traktor (angular lag lerp),
+   *   suspensi menunduk (pitch dip) saat pengereman di dock, lampu mundur putih menyala terang + hazard amber berkedip saat docking.
+   * - Pavement Dressing: Aspal kasar terminal dengan jejak karet ban hitam (tire skid marks) melengkung di depan dermaga dan tikungan apron.
+   * - Kontrol Kamera & Zoom Halus: Mouse wheel zoom, tombol Zoom (+) / (-), orbit 360°, dan preset sudut pandang (DIORAMA, YARD, STREET, DOCK).
    */
   import { onMount, onDestroy } from 'svelte';
   import * as THREE from 'three';
@@ -33,7 +28,7 @@
   let sceneError = $state('');
 
   // Mode Kamera & Toolbar
-  type ViewPreset = 'diorama' | 'yard' | 'street' | 'crane';
+  type ViewPreset = 'diorama' | 'yard' | 'street' | 'dock';
   let activePreset = $state<ViewPreset>('diorama');
   let isNightOps = $state<boolean>(false);
   let selectedPodId = $state<string | null>(null);
@@ -87,10 +82,10 @@
       target: new THREE.Vector3(-0.5, 0.8, -0.5),
       radius: 12
     },
-    crane: {
-      pos: new THREE.Vector3(-1.0, 11.5, 3.5),
-      target: new THREE.Vector3(0, 0.3, 0),
-      radius: 15
+    dock: {
+      pos: new THREE.Vector3(-4.8, 3.6, 7.5),
+      target: new THREE.Vector3(-4.8, 1.2, 0.0),
+      radius: 9.5
     }
   };
 
@@ -118,12 +113,7 @@
   let hubGroup: THREE.Group | null = null;
   let radarAntenna: THREE.Group | null = null;
   let hvacFans: THREE.Mesh[] = [];
-  let gantryTrolley: THREE.Group | null = null;
-  let gantryHoistRope: THREE.Line | null = null;
-  let gantryCargoBox: THREE.Mesh | null = null;
   let microLeds: { mesh: THREE.Mesh; rate: number; offset: number }[] = [];
-  let securityDroneGroup: THREE.Group | null = null;
-  let dronePropellers: THREE.Mesh[] = [];
   let coolingVapors: THREE.Mesh[] = [];
   let cctvCameras: THREE.Group[] = [];
   let dustParticles: THREE.Points | null = null;
@@ -141,7 +131,7 @@
   let memSegments: THREE.Mesh[] = [];
   let diskSegments: THREE.Mesh[] = [];
 
-  // Data Pod & Articulated AGV Trucks
+  // Data Loading Bays & Articulated Semi-Rig Trucks
   type PodBay = {
     name: string;
     url: string;
@@ -156,32 +146,38 @@
     beaconLight: THREE.PointLight | null;
     beaconHalo: THREE.Sprite | null;
     hazardMesh: THREE.Mesh | null;
+    dockLightRed?: THREE.Mesh | null;
+    dockLightGreen?: THREE.Mesh | null;
+    rollupDoor?: THREE.Group | null;
   };
 
   type WheelSet = {
     fl: THREE.Mesh;
     fr: THREE.Mesh;
-    rl: THREE.Mesh;
-    rr: THREE.Mesh;
+    tractorDuals: THREE.Mesh[];
+    trailerDuals: THREE.Mesh[];
   };
 
   type CarrierBot = {
     id: string;
     targetPodName: string;
     group: THREE.Group;
-    cargoGroup: THREE.Group;
-    cargoMesh: THREE.Mesh;
-    scissorBed: THREE.Group;
-    wheels: WheelSet;
+    tractorGroup: THREE.Group;
+    trailerGroup: THREE.Group;
     frontSteerGroup: THREE.Group;
+    wheels: WheelSet;
     headlight: THREE.SpotLight;
     headlightHalo: THREE.Sprite;
-    roofBeacon: THREE.Mesh;
-    state: 'to_pod' | 'lifting' | 'unloading' | 'lowering' | 'to_hub' | 'idle';
+    reverseLight: THREE.SpotLight;
+    reverseLenses: THREE.Mesh[];
+    hazardLenses: THREE.Mesh[];
+    roofClearanceLights: THREE.Mesh[];
+    exhaustPipe: THREE.Mesh;
+    state: 'transit_to_dock' | 'reverse_docking' | 'docked_loading' | 'dispatch' | 'idle';
     progress: number;
     speed: number;
     timer: number;
-    liftHeight: number;
+    pitchAngle: number;
     startPos: THREE.Vector3;
     endPos: THREE.Vector3;
     lastPos: THREE.Vector3;
@@ -446,6 +442,73 @@
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(3, 1);
+    generatedTextures.push(tex);
+    return tex;
+  }
+
+  /**
+   * PBR Normal Map khusus dinding peti kemas kontainer (Intermodal Shipping Container Ribs).
+   */
+  function createCorrugatedContainerNormalMap(): THREE.CanvasTexture {
+    const size = 256;
+    const cv = document.createElement('canvas');
+    cv.width = size;
+    cv.height = size;
+    const ctx = cv.getContext('2d')!;
+    const imgData = ctx.createImageData(size, size);
+    const data = imgData.data;
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const phase = (x % 16) / 16;
+        let slope = 0;
+        if (phase < 0.25) slope = 1.0;
+        else if (phase < 0.5) slope = 0;
+        else if (phase < 0.75) slope = -1.0;
+        else slope = 0;
+
+        const len = Math.sqrt(slope * slope + 1.0);
+        const nx = slope / len;
+        const nz = 1.0 / len;
+
+        const idx = (y * size + x) * 4;
+        data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+        data[idx + 1] = 128;
+        data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+        data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+
+    const tex = new THREE.CanvasTexture(cv);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(8, 2);
+    generatedTextures.push(tex);
+    return tex;
+  }
+
+  /**
+   * Decal Jejak Karet Ban Hitam (Tire Skid Marks & Wear Decal) di Area Manuver Apron.
+   */
+  function createTireSkidDecalTexture(): THREE.CanvasTexture {
+    const cv = document.createElement('canvas');
+    cv.width = 256;
+    cv.height = 256;
+    const ctx = cv.getContext('2d')!;
+    ctx.clearRect(0, 0, 256, 256);
+
+    ctx.strokeStyle = 'rgba(12, 10, 8, 0.42)';
+    ctx.lineWidth = 14;
+    ctx.lineCap = 'round';
+
+    [-18, 18].forEach((offset) => {
+      ctx.beginPath();
+      ctx.arc(128 + offset, 128, 76, 0.2, Math.PI * 0.95);
+      ctx.stroke();
+    });
+
+    const tex = new THREE.CanvasTexture(cv);
     generatedTextures.push(tex);
     return tex;
   }
@@ -728,14 +791,12 @@
     // Bangun elemen kampus lengkap
     buildCampusPlatform();
     buildCentralCommandHQ();
-    buildOverheadGantryCrane();
     buildIndustrialStreetlights();
     buildTransformerSubstation();
     buildCoolingTowers();
     buildBackupGensetStation();
     buildOverheadChilledWaterPipeGantry();
     buildPerimeterFenceAndCheckpoint();
-    buildSurveillanceDrone();
     buildHydraulicForkliftAGV();
     buildAtmosphericDust();
 
@@ -863,6 +924,28 @@
       pMesh.visible = isNightOps;
       scene?.add(pMesh);
       wetPuddleMeshes.push(pMesh);
+    });
+
+    // 4. Jejak Ban Karet Hitam (Tire Skid & Wear Decals) di Apron Dermaga Logistik
+    const skidTex = createTireSkidDecalTexture();
+    const skidMat = new THREE.MeshBasicMaterial({
+      map: skidTex,
+      transparent: true,
+      depthWrite: false
+    });
+    const skidPositions = [
+      { pos: new THREE.Vector3(-1.8, 0.004, 0.8), rot: 0 },
+      { pos: new THREE.Vector3(1.8, 0.004, 0.8), rot: Math.PI },
+      { pos: new THREE.Vector3(-4.8, 0.004, 0.5), rot: Math.PI / 2 },
+      { pos: new THREE.Vector3(4.8, 0.004, 0.5), rot: -Math.PI / 2 },
+      { pos: new THREE.Vector3(0, 0.004, 2.8), rot: 0.8 }
+    ];
+    skidPositions.forEach((s) => {
+      const sm = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), skidMat);
+      sm.rotation.x = -Math.PI / 2;
+      sm.rotation.z = s.rot;
+      sm.position.copy(s.pos);
+      scene?.add(sm);
     });
   }
 
@@ -1319,163 +1402,6 @@
   }
 
   /**
-   * Drone Patroli Udara Otonom (Autonomous Surveillance Quadcopter).
-   */
-  function buildSurveillanceDrone() {
-    if (!scene) return;
-    securityDroneGroup = new THREE.Group();
-    securityDroneGroup.position.set(0, 5.5, 0);
-
-    const carbonMat = new THREE.MeshStandardMaterial({
-      color: 0x181614,
-      metalness: 0.9,
-      roughness: 0.2
-    });
-
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.1, 8), carbonMat);
-    securityDroneGroup.add(body);
-
-    const angles = [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4];
-    angles.forEach((ang) => {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.02, 0.03), carbonMat);
-      arm.rotation.y = ang;
-      arm.position.set(Math.cos(ang) * 0.25, 0, Math.sin(ang) * 0.25);
-      securityDroneGroup?.add(arm);
-
-      const prop = new THREE.Mesh(
-        new THREE.BoxGeometry(0.24, 0.005, 0.03),
-        new THREE.MeshBasicMaterial({ color: 0x888277 })
-      );
-      prop.position.set(Math.cos(ang) * 0.44, 0.04, Math.sin(ang) * 0.44);
-      securityDroneGroup?.add(prop);
-      dronePropellers.push(prop);
-    });
-
-    const scannerGeo = new THREE.ConeGeometry(0.9, 3.8, 16, 1, true);
-    const scannerMat = new THREE.MeshBasicMaterial({
-      color: 0x06b6d4,
-      transparent: true,
-      opacity: isNightOps ? 0.24 : 0.08,
-      side: THREE.DoubleSide,
-      depthWrite: false
-    });
-    const scanner = new THREE.Mesh(scannerGeo, scannerMat);
-    scanner.rotation.x = Math.PI;
-    scanner.position.y = -1.9;
-    securityDroneGroup.add(scanner);
-
-    scene.add(securityDroneGroup);
-  }
-
-  /**
-   * Overhead Gantry Crane melintang di lapangan tengah dengan trolley bergerak.
-   */
-  function buildOverheadGantryCrane() {
-    if (!scene) return;
-    const { safetyYellow, metalSteel } = themeInfo();
-
-    const gantryGroup = new THREE.Group();
-    gantryGroup.position.set(0, 0, 2.5);
-
-    const spanW = 16.5;
-    const heightY = 4.5;
-
-    const steelMat = new THREE.MeshStandardMaterial({
-      color: metalSteel,
-      metalness: 0.85,
-      roughness: 0.25
-    });
-    const craneYellowMat = new THREE.MeshStandardMaterial({
-      color: safetyYellow,
-      metalness: 0.5,
-      roughness: 0.3
-    });
-
-    [-spanW / 2, spanW / 2].forEach((lx) => {
-      const leg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, heightY, 8), steelMat);
-      leg1.position.set(lx, heightY / 2, -0.6);
-      leg1.rotation.z = lx > 0 ? 0.05 : -0.05;
-      leg1.castShadow = true;
-      gantryGroup.add(leg1);
-
-      const leg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, heightY, 8), steelMat);
-      leg2.position.set(lx, heightY / 2, 0.6);
-      leg2.rotation.z = lx > 0 ? 0.05 : -0.05;
-      leg2.castShadow = true;
-      gantryGroup.add(leg2);
-
-      const bogie = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 1.8), craneYellowMat);
-      bogie.position.set(lx, 0.15, 0);
-      gantryGroup.add(bogie);
-    });
-
-    [-0.3, 0.3].forEach((gz) => {
-      const girder = new THREE.Mesh(new THREE.BoxGeometry(spanW + 1.2, 0.28, 0.18), craneYellowMat);
-      girder.position.set(0, heightY, gz);
-      girder.castShadow = true;
-      gantryGroup.add(girder);
-    });
-
-    const trussPts: THREE.Vector3[] = [];
-    const divisions = 18;
-    for (let i = 0; i < divisions; i++) {
-      const x1 = -spanW / 2 + (i * spanW) / divisions;
-      const x2 = -spanW / 2 + ((i + 1) * spanW) / divisions;
-      trussPts.push(new THREE.Vector3(x1, heightY - 0.1, -0.3));
-      trussPts.push(new THREE.Vector3(x2, heightY + 0.1, 0.3));
-      trussPts.push(new THREE.Vector3(x2, heightY - 0.1, 0.3));
-      trussPts.push(new THREE.Vector3(x1, heightY + 0.1, -0.3));
-    }
-    const trussGeo = new THREE.BufferGeometry().setFromPoints(trussPts);
-    const trussLine = new THREE.LineSegments(
-      trussGeo,
-      new THREE.LineBasicMaterial({ color: 0x1f1c19, opacity: 0.7, transparent: true })
-    );
-    gantryGroup.add(trussLine);
-
-    gantryTrolley = new THREE.Group();
-    gantryTrolley.position.set(0, heightY, 0);
-
-    const trolleyMesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.35, 1.1), steelMat);
-    trolleyMesh.position.y = 0.2;
-    gantryTrolley.add(trolleyMesh);
-
-    const strobe = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.06, 0.1, 8),
-      new THREE.MeshStandardMaterial({
-        color: 0xef4444,
-        emissive: 0xef4444,
-        emissiveIntensity: 1.5
-      })
-    );
-    strobe.position.set(0, 0.42, 0);
-    gantryTrolley.add(strobe);
-
-    const ropeGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0, -2.2, 0)
-    ]);
-    gantryHoistRope = new THREE.Line(ropeGeo, new THREE.LineBasicMaterial({ color: 0x11100e }));
-    gantryTrolley.add(gantryHoistRope);
-
-    gantryCargoBox = new THREE.Mesh(
-      new THREE.BoxGeometry(1.4, 0.75, 0.8),
-      new THREE.MeshStandardMaterial({
-        color: 0x1f7a4d,
-        emissive: 0x1f7a4d,
-        emissiveIntensity: 0.4,
-        roughness: 0.3
-      })
-    );
-    gantryCargoBox.position.set(0, -2.4, 0);
-    gantryCargoBox.castShadow = true;
-    gantryTrolley.add(gantryCargoBox);
-
-    gantryGroup.add(gantryTrolley);
-    scene.add(gantryGroup);
-  }
-
-  /**
    * Lampu Jalan Industri (Streetlights) dengan kerucut cahaya ground.
    */
   function buildIndustrialStreetlights() {
@@ -1803,16 +1729,16 @@
 
     apiList.forEach((s, idx) => {
       const bayCode = `API-${String(idx + 1).padStart(2, '0')}`;
-      const zPos = -1.6 + idx * 1.45;
+      const zPos = -1.6 + idx * 1.55;
       const xPos = -6.2;
-      createHighDetailPod(s, 'api', bayCode, new THREE.Vector3(xPos, 0, zPos), Math.PI / 2);
+      createFreightLoadingBay(s, 'api', bayCode, new THREE.Vector3(xPos, 0, zPos), Math.PI / 2);
     });
 
     webList.forEach((s, idx) => {
       const bayCode = `WEB-${String(idx + 1).padStart(2, '0')}`;
-      const zPos = -1.6 + idx * 1.45;
+      const zPos = -1.6 + idx * 1.55;
       const xPos = 6.2;
-      createHighDetailPod(s, 'web', bayCode, new THREE.Vector3(xPos, 0, zPos), -Math.PI / 2);
+      createFreightLoadingBay(s, 'web', bayCode, new THREE.Vector3(xPos, 0, zPos), -Math.PI / 2);
     });
 
     infraList.forEach((s, idx) => {
@@ -1822,18 +1748,18 @@
         const zPos = 5.4;
         createCryogenicDbSilo(s, bayCode, new THREE.Vector3(xPos, 0.75, zPos));
       } else {
-        const xPos = 3.6 + idx * 1.8;
+        const xPos = 3.6 + idx * 2.0;
         const zPos = 5.5;
-        createHighDetailPod(s, 'infra', bayCode, new THREE.Vector3(xPos, 0, zPos), Math.PI);
+        createFreightLoadingBay(s, 'infra', bayCode, new THREE.Vector3(xPos, 0, zPos), Math.PI);
       }
     });
 
     podBays.forEach((pod, bIdx) => {
-      createArticulatedAGVTruck(pod, bIdx);
+      createRealisticSemiRig(pod, bIdx);
     });
   }
 
-  function createHighDetailPod(
+  function createFreightLoadingBay(
     s: ServiceHealth,
     cat: 'api' | 'web' | 'infra',
     bayCode: string,
@@ -1847,91 +1773,165 @@
     group.position.copy(pos);
     group.rotation.y = rotY;
 
-    group.add(makeContactShadow(1.8, 1.4, 0.45));
+    group.add(makeContactShadow(2.4, 1.8, 0.5));
 
-    const pW = 1.4;
-    const pH = 1.5;
-    const pD = 1.1;
+    const bW = 2.0;
+    const bH = 2.4;
+    const bD = 1.0;
 
-    const outerGeo = new THREE.BoxGeometry(pW, pH, pD);
-    const outerMat = new THREE.MeshStandardMaterial({
+    // Fasad Gudang Distribusi Logistik
+    const wallGeo = new THREE.BoxGeometry(bW, bH, bD);
+    const wallMat = new THREE.MeshStandardMaterial({
       color: podWall,
       metalness: 0.65,
       roughness: 0.35
     });
-    const podBody = new THREE.Mesh(outerGeo, outerMat);
-    podBody.position.y = pH / 2;
-    podBody.castShadow = true;
-    podBody.receiveShadow = true;
-    podBody.userData = { isPod: true, name: s.name, bayCode };
-    group.add(podBody);
-    interactiveObjects.push(podBody);
+    const bayWall = new THREE.Mesh(wallGeo, wallMat);
+    bayWall.position.y = bH / 2;
+    bayWall.castShadow = true;
+    bayWall.receiveShadow = true;
+    bayWall.userData = { isPod: true, name: s.name, bayCode };
+    group.add(bayWall);
+    interactiveObjects.push(bayWall);
 
-    const roof = new THREE.Mesh(
-      new THREE.BoxGeometry(pW + 0.1, 0.12, pD + 0.1),
-      new THREE.MeshStandardMaterial({ color: podRoof, roughness: 0.55 })
+    // Ceruk Bukaan Pintu Dermaga
+    const recess = new THREE.Mesh(
+      new THREE.BoxGeometry(bW * 0.75, bH * 0.78, 0.25),
+      new THREE.MeshBasicMaterial({ color: 0x0c0b09 })
     );
-    roof.position.y = pH + 0.06;
-    group.add(roof);
+    recess.position.set(0, bH * 0.44, bD / 2 - 0.08);
+    group.add(recess);
 
-    const cavity = new THREE.Mesh(
-      new THREE.BoxGeometry(pW * 0.8, pH * 0.75, 0.2),
-      new THREE.MeshBasicMaterial({ color: 0x080706 })
-    );
-    cavity.position.set(0, pH * 0.48, pD / 2 - 0.08);
-    group.add(cavity);
+    // Pintu Gulung Industri (Sectional Overhead Roll-Up Door)
+    const doorSlatCount = 8;
+    const rollupDoor = new THREE.Group();
+    rollupDoor.position.set(0, s.up ? 0.65 : 0, 0);
+    group.add(rollupDoor);
 
-    const bladeCount = 5;
-    for (let b = 0; b < bladeCount; b++) {
-      const by = 0.3 + b * 0.18;
-      const blade = new THREE.Mesh(
-        new THREE.BoxGeometry(pW * 0.74, 0.14, 0.15),
-        new THREE.MeshStandardMaterial({ color: 0x1a1816, metalness: 0.8, roughness: 0.2 })
-      );
-      blade.position.set(0, by, pD / 2 - 0.06);
-      group.add(blade);
+    const slatH = (bH * 0.74) / doorSlatCount;
+    for (let d = 0; d < doorSlatCount; d++) {
+      const slatMat = new THREE.MeshStandardMaterial({
+        color: d === 0 ? safetyYellow : 0x22201d,
+        metalness: 0.8,
+        roughness: 0.25
+      });
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(bW * 0.72, slatH * 0.92, 0.04), slatMat);
+      slat.position.set(0, 0.2 + d * slatH, bD / 2 - 0.02);
+      rollupDoor.add(slat);
 
-      for (let ledIdx = 0; ledIdx < 3; ledIdx++) {
-        const ledGeo = new THREE.BoxGeometry(0.03, 0.03, 0.01);
-        const ledMat = new THREE.MeshStandardMaterial({
-          color,
-          emissive: color,
-          emissiveIntensity: s.up ? 0.9 : 0.2
-        });
-        const led = new THREE.Mesh(ledGeo, ledMat);
-        led.position.set(-0.35 + ledIdx * 0.12, by, pD / 2 + 0.015);
-        group.add(led);
-        microLeds.push({ mesh: led, rate: 2 + ledIdx * 1.5 + b, offset: b * 0.3 });
+      if (d === 4) {
+        for (let w = -1; w <= 1; w++) {
+          const win = new THREE.Mesh(
+            new THREE.BoxGeometry(0.18, slatH * 0.45, 0.05),
+            new THREE.MeshStandardMaterial({
+              color: 0x0a1418,
+              roughness: 0.1,
+              metalness: 0.9,
+              transparent: true,
+              opacity: 0.8
+            })
+          );
+          win.position.set(w * 0.38, 0.2 + d * slatH, bD / 2 - 0.015);
+          rollupDoor.add(win);
+        }
       }
     }
 
-    const glassDoor = new THREE.Mesh(
-      new THREE.BoxGeometry(pW * 0.82, pH * 0.78, 0.03),
+    // Heavy-Duty Black Rubber Dock Bumpers (Kiri & Kanan Penahan Bokong Trailer)
+    const bumperMat = new THREE.MeshStandardMaterial({
+      color: 0x0f0e0c,
+      roughness: 0.95,
+      metalness: 0.1
+    });
+    [-bW * 0.42, bW * 0.42].forEach((bx) => {
+      const db = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.52, 0.18), bumperMat);
+      db.position.set(bx, 0.32, bD / 2 + 0.09);
+      group.add(db);
+    });
+
+    // Hydraulic Diamond-Plate Dock Leveler Lip (Jembatan Hidrolik Bordes Baja)
+    const levelerMat = new THREE.MeshStandardMaterial({
+      color: 0x3d3830,
+      metalness: 0.85,
+      roughness: 0.25
+    });
+    const leveler = new THREE.Mesh(new THREE.BoxGeometry(bW * 0.65, 0.05, 0.35), levelerMat);
+    leveler.position.set(0, 0.08, bD / 2 + 0.14);
+    group.add(leveler);
+
+    // Kanopi Baja Kantilever Terusan
+    const canopyMat = new THREE.MeshStandardMaterial({
+      color: podRoof,
+      roughness: 0.5,
+      metalness: 0.6
+    });
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.2, 0.1, bD + 0.6), canopyMat);
+    canopy.position.set(0, bH + 0.05, 0.3);
+    canopy.castShadow = true;
+    group.add(canopy);
+
+    const chassisSteelMat = new THREE.MeshStandardMaterial({
+      color: 0x161514,
+      metalness: 0.85,
+      roughness: 0.3
+    });
+    [-bW * 0.46, bW * 0.46].forEach((cx) => {
+      const gusset = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.02, 0.75, 6),
+        chassisSteelMat
+      );
+      gusset.rotation.x = -Math.PI / 4;
+      gusset.position.set(cx, bH - 0.22, 0.32);
+      group.add(gusset);
+    });
+
+    // Lampu Sorot Downlight di Bawah Kanopi
+    const downlight = new THREE.PointLight(0xfff1d6, s.up ? (isNightOps ? 2.5 : 1.0) : 0.2, 4.0);
+    downlight.position.set(0, bH - 0.05, 0.45);
+    group.add(downlight);
+
+    // Dock Traffic Light Signal (Lampu Sinyal Dermaga: Merah / Hijau)
+    const tlHousing = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.32, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x11100e, roughness: 0.5 })
+    );
+    tlHousing.position.set(bW * 0.45, 1.25, bD / 2 + 0.06);
+    group.add(tlHousing);
+
+    const redLens = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.038, 0.038, 0.02, 12),
       new THREE.MeshStandardMaterial({
-        color: 0x081014,
-        roughness: 0.1,
-        metalness: 0.9,
-        transparent: true,
-        opacity: 0.78
+        color: 0xef4444,
+        emissive: 0xef4444,
+        emissiveIntensity: s.up ? 0.15 : 1.2
       })
     );
-    glassDoor.position.set(0, pH * 0.48, pD / 2 + 0.02);
-    group.add(glassDoor);
+    redLens.rotation.x = Math.PI / 2;
+    redLens.position.set(bW * 0.45, 1.32, bD / 2 + 0.11);
+    group.add(redLens);
 
-    const hvacBox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.65, 0.25, 0.65),
-      new THREE.MeshStandardMaterial({ color: 0x2e2b26, metalness: 0.7 })
+    const greenLens = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.038, 0.038, 0.02, 12),
+      new THREE.MeshStandardMaterial({
+        color: 0x22c55e,
+        emissive: 0x22c55e,
+        emissiveIntensity: s.up ? 1.2 : 0.15
+      })
     );
-    hvacBox.position.set(0, pH + 0.24, 0);
-    group.add(hvacBox);
+    greenLens.rotation.x = Math.PI / 2;
+    greenLens.position.set(bW * 0.45, 1.18, bD / 2 + 0.11);
+    group.add(greenLens);
 
-    const fanMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.24, 0.24, 0.04, 8),
-      new THREE.MeshStandardMaterial({ color: 0x0c0b0a, metalness: 0.9 })
-    );
-    fanMesh.position.set(0, pH + 0.38, 0);
-    group.add(fanMesh);
-    hvacFans.push(fanMesh);
+    // Wheel Guide Bollards / Pipa Pemandu Roda Baja Kuning
+    [-bW * 0.48, bW * 0.48].forEach((wx) => {
+      const curb = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.045, 1.4, 8),
+        new THREE.MeshStandardMaterial({ color: safetyYellow, roughness: 0.35 })
+      );
+      curb.rotation.x = Math.PI / 2;
+      curb.position.set(wx, 0.045, bD / 2 + 0.85);
+      group.add(curb);
+    });
 
     // Optical Beacon & Halo Luminous Disk
     const beaconGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.2, 12);
@@ -1942,54 +1942,48 @@
       roughness: 0.1
     });
     const beacon = new THREE.Mesh(beaconGeo, beaconMat);
-    beacon.position.set(0.4, pH + 0.22, -0.3);
+    beacon.position.set(0.4, bH + 0.18, -0.2);
     group.add(beacon);
 
     let beaconLight: THREE.PointLight | null = null;
     let beaconHalo: THREE.Sprite | null = null;
     if (s.up) {
-      beaconLight = new THREE.PointLight(color.getHex(), 0.8, 3.0);
-      beaconLight.position.set(0.4, pH + 0.35, -0.3);
+      beaconLight = new THREE.PointLight(color.getHex(), isNightOps ? 2.8 : 1.2, 4.5);
+      beaconLight.position.set(0.4, bH + 0.32, -0.2);
       group.add(beaconLight);
 
-      beaconHalo = makeHaloSprite(s.up ? 'rgb(34, 197, 94)' : 'rgb(239, 68, 68)', 0.65);
-      beaconHalo.position.set(0.4, pH + 0.35, -0.3);
+      beaconHalo = makeHaloSprite(
+        s.up ? 'rgb(34, 197, 94)' : 'rgb(239, 68, 68)',
+        isNightOps ? 1.4 : 0.8
+      );
+      beaconHalo.position.set(0.4, bH + 0.28, -0.2);
       group.add(beaconHalo);
     }
 
     let hazardMesh: THREE.Mesh | null = null;
     if (!s.up) {
       hazardMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(1.3, 0.4, 0.06),
+        new THREE.BoxGeometry(1.6, 0.4, 0.06),
         new THREE.MeshBasicMaterial({ color: 0xef4444 })
       );
-      hazardMesh.position.set(0, 0.25, pD / 2 + 0.4);
+      hazardMesh.position.set(0, 0.3, bD / 2 + 0.3);
       group.add(hazardMesh);
     }
 
     const sign = makeDioramaSign(bayCode, s.up ? '#22c55e' : '#f87171');
-    sign.position.set(0, pH + 0.7, 0);
+    sign.position.set(0, bH + 0.65, 0.3);
     group.add(sign);
-
-    [-0.8, 0.8].forEach((bx) => {
-      const bollard = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.05, 0.05, 0.45, 8),
-        new THREE.MeshStandardMaterial({ color: safetyYellow, roughness: 0.3 })
-      );
-      bollard.position.set(bx, 0.225, pD / 2 + 0.45);
-      group.add(bollard);
-    });
 
     const chevronTex = createHazardChevronTexture();
     const pad = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.5, 1.2),
+      new THREE.PlaneGeometry(1.8, 1.4),
       new THREE.MeshStandardMaterial({ map: chevronTex, roughness: 0.6 })
     );
     pad.rotation.x = -Math.PI / 2;
-    pad.position.set(0, 0.005, pD / 2 + 0.6);
+    pad.position.set(0, 0.005, bD / 2 + 0.8);
     group.add(pad);
 
-    const forwardOffset = new THREE.Vector3(0, 0, pD / 2 + 0.85).applyAxisAngle(
+    const forwardOffset = new THREE.Vector3(0, 0, bD / 2 + 1.2).applyAxisAngle(
       new THREE.Vector3(0, 1, 0),
       rotY
     );
@@ -2010,7 +2004,10 @@
       beaconMesh: beacon,
       beaconLight,
       beaconHalo,
-      hazardMesh
+      hazardMesh,
+      dockLightRed: redLens,
+      dockLightGreen: greenLens,
+      rollupDoor
     });
   }
 
@@ -2093,147 +2090,502 @@
     });
   }
 
-  function createArticulatedAGVTruck(pod: PodBay, idx: number) {
+  /**
+   * Pemodelan Rig Truk Semi-Trailer Artikulasi Berbobot Nyata (18-Wheeler Heavy Freight).
+   */
+  function createRealisticSemiRig(pod: PodBay, idx: number) {
     const group = new THREE.Group();
-    const botColor = pod.up ? 0xe4683f : 0x777166;
+    const serviceColor = pod.up ? 0xb23a1a : 0x777166;
     const { safetyYellow } = themeInfo();
 
-    group.add(makeContactShadow(0.8, 1.1, 0.35));
+    group.add(makeContactShadow(1.2, 3.2, 0.45));
 
-    const chassis = new THREE.Mesh(
-      new THREE.BoxGeometry(0.56, 0.16, 0.85),
-      new THREE.MeshStandardMaterial({ color: 0x181614, metalness: 0.8, roughness: 0.25 })
-    );
-    chassis.position.y = 0.14;
-    chassis.castShadow = true;
-    chassis.userData = { isBot: true, botId: `TRUCK-${pod.bayCode}` };
-    group.add(chassis);
-    interactiveObjects.push(chassis);
+    // 1. Tractor Unit Group (Prime Mover Cab)
+    const tractorGroup = new THREE.Group();
+    group.add(tractorGroup);
 
-    const frontBumper = new THREE.Mesh(
-      new THREE.BoxGeometry(0.58, 0.08, 0.08),
-      new THREE.MeshBasicMaterial({ color: safetyYellow })
-    );
-    frontBumper.position.set(0, 0.13, 0.45);
-    group.add(frontBumper);
-
-    const cab = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.14, 0.24),
-      new THREE.MeshStandardMaterial({ color: botColor, roughness: 0.3 })
-    );
-    cab.position.set(0, 0.26, 0.26);
-    group.add(cab);
-
-    // 4 Roda Karet Fisik
-    const wheelMat = new THREE.MeshStandardMaterial({
-      color: 0x11100e,
-      roughness: 0.85,
-      metalness: 0.1
+    // Chassis frame (twin steel I-beams)
+    const chassisMat = new THREE.MeshStandardMaterial({
+      color: 0x161514,
+      metalness: 0.88,
+      roughness: 0.3
     });
-    const rimMat = new THREE.MeshStandardMaterial({
-      color: 0x888377,
+    const frameBeamL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 1.6), chassisMat);
+    frameBeamL.position.set(-0.22, 0.2, 0.1);
+    tractorGroup.add(frameBeamL);
+    const frameBeamR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 1.6), chassisMat);
+    frameBeamR.position.set(0.22, 0.2, 0.1);
+    tractorGroup.add(frameBeamR);
+
+    // Cross members
+    for (let c = 0; c < 3; c++) {
+      const cross = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.08, 0.06), chassisMat);
+      cross.position.set(0, 0.2, -0.4 + c * 0.5);
+      tractorGroup.add(cross);
+    }
+
+    // Heavy front steel bumper
+    const bumperMat = new THREE.MeshStandardMaterial({
+      color: 0x22201d,
+      metalness: 0.8,
+      roughness: 0.3
+    });
+    const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.12), bumperMat);
+    bumper.position.set(0, 0.18, 0.88);
+    bumper.castShadow = true;
+    tractorGroup.add(bumper);
+
+    const bumperPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 0.06, 0.02),
+      new THREE.MeshStandardMaterial({ color: safetyYellow, roughness: 0.4 })
+    );
+    bumperPlate.position.set(0, 0.18, 0.95);
+    tractorGroup.add(bumperPlate);
+
+    // Front headlights recessed in bumper
+    const hlMat = new THREE.MeshStandardMaterial({
+      color: 0xfff6dd,
+      emissive: 0xfff6dd,
+      emissiveIntensity: 1.0,
+      roughness: 0.1
+    });
+    const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.02), hlMat);
+    hlL.position.set(-0.25, 0.18, 0.95);
+    tractorGroup.add(hlL);
+    const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.02), hlMat);
+    hlR.position.set(0.25, 0.18, 0.95);
+    tractorGroup.add(hlR);
+
+    // Fog lamps / turn signals
+    const turnMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+    const turnL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.02), turnMat);
+    turnL.position.set(-0.31, 0.18, 0.95);
+    tractorGroup.add(turnL);
+    const turnR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.02), turnMat);
+    turnR.position.set(0.31, 0.18, 0.95);
+    tractorGroup.add(turnR);
+
+    // Tractor Cab Body
+    const cabPaintMat = new THREE.MeshStandardMaterial({
+      color: serviceColor,
+      metalness: 0.65,
+      roughness: 0.32
+    });
+    const cabLower = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.46, 0.72), cabPaintMat);
+    cabLower.position.set(0, 0.48, 0.48);
+    cabLower.castShadow = true;
+    cabLower.userData = { isBot: true, botId: `TRUCK-${pod.bayCode}` };
+    tractorGroup.add(cabLower);
+    interactiveObjects.push(cabLower);
+
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.22, 0.34), cabPaintMat);
+    hood.position.set(0, 0.36, 0.86);
+    hood.castShadow = true;
+    tractorGroup.add(hood);
+
+    // Front Chrome Radiator Grille
+    const grilleMat = new THREE.MeshStandardMaterial({
+      color: 0xcccccc,
+      metalness: 0.95,
+      roughness: 0.15
+    });
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.28, 0.03), grilleMat);
+    grille.position.set(0, 0.39, 1.035);
+    tractorGroup.add(grille);
+
+    for (let g = 0; g < 4; g++) {
+      const slat = new THREE.Mesh(
+        new THREE.BoxGeometry(0.4, 0.02, 0.02),
+        new THREE.MeshStandardMaterial({ color: 0x11100e, metalness: 0.9 })
+      );
+      slat.position.set(0, 0.28 + g * 0.07, 1.05);
+      tractorGroup.add(slat);
+    }
+
+    // Windshield (dark tinted curved glass)
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x0a1014,
+      metalness: 0.95,
+      roughness: 0.08,
+      transparent: true,
+      opacity: 0.88
+    });
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.24, 0.03), glassMat);
+    windshield.position.set(0, 0.58, 0.84);
+    windshield.rotation.x = -0.22;
+    tractorGroup.add(windshield);
+
+    // Aerodynamic Sun Visor
+    const visor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.58, 0.05, 0.12),
+      new THREE.MeshStandardMaterial({ color: 0x181614, roughness: 0.4 })
+    );
+    visor.position.set(0, 0.72, 0.82);
+    visor.rotation.x = -0.15;
+    tractorGroup.add(visor);
+
+    // Twin Aerodynamic Side Mirrors
+    [-0.35, 0.35].forEach((mx) => {
+      const mirrorBracket = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.012, 0.012, 0.22, 6),
+        chassisMat
+      );
+      mirrorBracket.position.set(mx, 0.58, 0.65);
+      tractorGroup.add(mirrorBracket);
+
+      const mirrorHousing = new THREE.Mesh(
+        new THREE.BoxGeometry(0.03, 0.16, 0.06),
+        new THREE.MeshStandardMaterial({ color: 0x181614, metalness: 0.8 })
+      );
+      mirrorHousing.position.set(mx, 0.58, 0.65);
+      tractorGroup.add(mirrorHousing);
+
+      const mirrorFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.05, 0.14),
+        new THREE.MeshStandardMaterial({ color: 0xeeeeee, metalness: 0.98, roughness: 0.05 })
+      );
+      mirrorFace.rotation.y = mx > 0 ? -Math.PI / 2 : Math.PI / 2;
+      mirrorFace.position.set(mx + (mx > 0 ? -0.018 : 0.018), 0.58, 0.65);
+      tractorGroup.add(mirrorFace);
+    });
+
+    // 5 Amber Cab-Roof Teardrop Clearance Lights
+    const roofClearanceLights: THREE.Mesh[] = [];
+    const amberClearanceMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.0
+    });
+    for (let c = -2; c <= 2; c++) {
+      const cl = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.025, 0.05), amberClearanceMat);
+      cl.position.set(c * 0.1, 0.73, 0.68);
+      tractorGroup.add(cl);
+      roofClearanceLights.push(cl);
+    }
+
+    // Sleeper Roof Aerodynamic Fairing
+    const fairing = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.18, 0.42), cabPaintMat);
+    fairing.position.set(0, 0.8, 0.35);
+    tractorGroup.add(fairing);
+
+    // Twin Cylindrical Chrome Diesel Tanks under Chassis
+    const tankMat = new THREE.MeshStandardMaterial({
+      color: 0xcccccc,
+      metalness: 0.92,
+      roughness: 0.18
+    });
+    const strapMat = new THREE.MeshStandardMaterial({ color: 0x161514, roughness: 0.5 });
+
+    [-0.34, 0.34].forEach((tx) => {
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.58, 16), tankMat);
+      tank.rotation.x = Math.PI / 2;
+      tank.position.set(tx, 0.2, 0.35);
+      tractorGroup.add(tank);
+
+      [-0.18, 0.18].forEach((so) => {
+        const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.03, 16), strapMat);
+        strap.rotation.x = Math.PI / 2;
+        strap.position.set(tx, 0.2, 0.35 + so);
+        tractorGroup.add(strap);
+      });
+    });
+
+    // Vertical Chrome Exhaust Stack Pipe
+    const exhaustMat = new THREE.MeshStandardMaterial({
+      color: 0xd4d4d4,
+      metalness: 0.95,
+      roughness: 0.15
+    });
+    const exhaustPipe = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.03, 0.88, 12),
+      exhaustMat
+    );
+    exhaustPipe.position.set(0.28, 0.75, 0.08);
+    tractorGroup.add(exhaustPipe);
+
+    const exhaustTip = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.028, 0.08, 12),
+      exhaustMat
+    );
+    exhaustTip.rotation.x = 0.4;
+    exhaustTip.position.set(0.28, 1.2, 0.06);
+    tractorGroup.add(exhaustTip);
+
+    // Fifth-Wheel Coupling Plate
+    const fifthWheelMat = new THREE.MeshStandardMaterial({
+      color: 0x2b2824,
       metalness: 0.9,
       roughness: 0.2
     });
+    const fifthWheel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.16, 0.04, 16),
+      fifthWheelMat
+    );
+    fifthWheel.position.set(0, 0.28, -0.35);
+    tractorGroup.add(fifthWheel);
 
-    function makeWheel(): THREE.Mesh {
-      const wGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.07, 12);
-      const wMesh = new THREE.Mesh(wGeo, wheelMat);
-      wMesh.rotation.z = Math.PI / 2;
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.072, 8), rimMat);
-      wMesh.add(rim);
-      return wMesh;
+    // Wheel Assembly Builder (Tires + Rims + Hubs)
+    const wheelMat = new THREE.MeshStandardMaterial({
+      color: 0x11100e,
+      roughness: 0.92,
+      metalness: 0.08
+    });
+    const rimMat = new THREE.MeshStandardMaterial({
+      color: 0x999488,
+      metalness: 0.92,
+      roughness: 0.18
+    });
+    const hubMat = new THREE.MeshStandardMaterial({
+      color: 0x22201d,
+      metalness: 0.85,
+      roughness: 0.3
+    });
+
+    function makeSingleTire(): THREE.Group {
+      const tg = new THREE.Group();
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.07, 16), wheelMat);
+      tire.rotation.z = Math.PI / 2;
+      tg.add(tire);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.072, 12), rimMat);
+      rim.rotation.z = Math.PI / 2;
+      tg.add(rim);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.076, 8), hubMat);
+      hub.rotation.z = Math.PI / 2;
+      tg.add(hub);
+      return tg;
     }
 
+    function makeDualTires(): THREE.Group {
+      const dg = new THREE.Group();
+      const t1 = makeSingleTire();
+      t1.position.x = -0.045;
+      dg.add(t1);
+      const t2 = makeSingleTire();
+      t2.position.x = 0.045;
+      dg.add(t2);
+      return dg;
+    }
+
+    // Front Steer Axle (2 steerable wheels)
     const frontSteerGroup = new THREE.Group();
-    frontSteerGroup.position.set(0, 0.09, 0.26);
-    group.add(frontSteerGroup);
+    frontSteerGroup.position.set(0, 0.12, 0.72);
+    tractorGroup.add(frontSteerGroup);
 
-    const flWheel = makeWheel();
-    flWheel.position.set(-0.29, 0, 0);
-    frontSteerGroup.add(flWheel);
+    const flTire = makeSingleTire();
+    flTire.position.set(-0.32, 0, 0);
+    frontSteerGroup.add(flTire);
 
-    const frWheel = makeWheel();
-    frWheel.position.set(0.29, 0, 0);
-    frontSteerGroup.add(frWheel);
+    const frTire = makeSingleTire();
+    frTire.position.set(0.32, 0, 0);
+    frontSteerGroup.add(frTire);
 
-    const rlWheel = makeWheel();
-    rlWheel.position.set(-0.29, 0.09, -0.26);
-    group.add(rlWheel);
+    // Tractor Rear Tandem Dual Wheels (8 dual wheels)
+    const tractorDuals: THREE.Mesh[] = [];
+    [-0.2, -0.52].forEach((az) => {
+      const dl = makeDualTires();
+      dl.position.set(-0.3, 0.12, az);
+      tractorGroup.add(dl);
+      dl.traverse((c) => {
+        if ((c as THREE.Mesh).isMesh) tractorDuals.push(c as THREE.Mesh);
+      });
 
-    const rrWheel = makeWheel();
-    rrWheel.position.set(0.29, 0.09, -0.26);
-    group.add(rrWheel);
+      const dr = makeDualTires();
+      dr.position.set(0.3, 0.12, az);
+      tractorGroup.add(dr);
+      dr.traverse((c) => {
+        if ((c as THREE.Mesh).isMesh) tractorDuals.push(c as THREE.Mesh);
+      });
+    });
 
-    // Scissor-lift muatan
-    const scissorBed = new THREE.Group();
-    scissorBed.position.set(0, 0.22, -0.12);
+    // 2. Articulated Trailer & 40ft Intermodal Container
+    const trailerGroup = new THREE.Group();
+    trailerGroup.position.set(0, 0.28, -0.35); // Pivots at the fifth wheel
+    group.add(trailerGroup);
 
-    const bedPlate = new THREE.Mesh(
-      new THREE.BoxGeometry(0.44, 0.04, 0.44),
-      new THREE.MeshStandardMaterial({ color: 0x2e2b26, metalness: 0.8 })
-    );
-    bedPlate.position.y = 0.02;
-    scissorBed.add(bedPlate);
+    const trailerChassis = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.1, 2.3), chassisMat);
+    trailerChassis.position.set(0, 0.05, -1.05);
+    trailerChassis.castShadow = true;
+    trailerGroup.add(trailerChassis);
 
-    const cargoGroup = new THREE.Group();
-    cargoGroup.position.set(0, 0.16, 0);
+    // Intermodal Shipping Container Body
+    const containerNorm = createCorrugatedContainerNormalMap();
+    const containerColor = pod.up ? 0x244252 : 0x4a443b;
+    const containerMat = new THREE.MeshStandardMaterial({
+      color: containerColor,
+      normalMap: containerNorm,
+      normalScale: new THREE.Vector2(1.2, 1.2),
+      roughness: 0.45,
+      metalness: 0.55
+    });
 
-    const cargoGeo = new THREE.BoxGeometry(0.36, 0.26, 0.36);
-    const cargoMat = new THREE.MeshStandardMaterial({
-      color: pod.up ? COLOR_OK : COLOR_DANGER,
-      emissive: pod.up ? COLOR_OK : COLOR_DANGER,
-      emissiveIntensity: 0.9,
+    const containerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.76, 2.2), containerMat);
+    containerMesh.position.set(0, 0.48, -1.05);
+    containerMesh.castShadow = true;
+    containerMesh.receiveShadow = true;
+    trailerGroup.add(containerMesh);
+
+    // 8 ISO Corner Castings
+    const cornerMat = new THREE.MeshStandardMaterial({
+      color: 0x181614,
+      metalness: 0.9,
       roughness: 0.2
     });
-    const cargoMesh = new THREE.Mesh(cargoGeo, cargoMat);
-    cargoGroup.add(cargoMesh);
-    scissorBed.add(cargoGroup);
-    group.add(scissorBed);
+    [-0.32, 0.32].forEach((cx) => {
+      [0.12, 0.84].forEach((cy) => {
+        [0.03, -2.13].forEach((cz) => {
+          const corner = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), cornerMat);
+          corner.position.set(cx, cy, cz);
+          trailerGroup.add(corner);
+        });
+      });
+    });
 
-    const headlight = new THREE.SpotLight(0xfff6dd, isNightOps ? 3.4 : 1.2, 5.5, Math.PI / 4, 0.5);
-    headlight.position.set(0, 0.2, 0.46);
-    headlight.target.position.set(0, 0, 2.5);
-    group.add(headlight);
-    group.add(headlight.target);
-
-    const headlightHalo = makeHaloSprite('rgb(255, 240, 180)', 0.7);
-    headlightHalo.position.set(0, 0.2, 0.55);
-    group.add(headlightHalo);
-
-    const roofBeacon = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.04, 0.04, 0.06, 8),
-      new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+    // Container Double Rear Doors with 4 Locking Cam Rods
+    const doorFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.64, 0.74),
+      new THREE.MeshStandardMaterial({ color: 0x1f3440, roughness: 0.5, metalness: 0.4 })
     );
-    roofBeacon.position.set(0, 0.36, 0.26);
-    group.add(roofBeacon);
+    doorFace.position.set(0, 0.48, -2.155);
+    doorFace.rotation.y = Math.PI;
+    trailerGroup.add(doorFace);
 
-    const startPos = new THREE.Vector3(0, 0, -2.8);
-    const endPos = pod.dockPosition.clone();
-    group.position.copy(startPos);
+    const camRodMat = new THREE.MeshStandardMaterial({
+      color: 0xd8d8d8,
+      metalness: 0.95,
+      roughness: 0.15
+    });
+    [-0.22, -0.07, 0.07, 0.22].forEach((rx) => {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.72, 8), camRodMat);
+      rod.position.set(rx, 0.48, -2.165);
+      trailerGroup.add(rod);
+
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.02), camRodMat);
+      handle.position.set(rx + (rx < 0 ? -0.02 : 0.02), 0.42, -2.175);
+      trailerGroup.add(handle);
+    });
+
+    // Rear ICC Underride Guard (Bumper) & Tail Lights
+    const iccBumper = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 0.06), chassisMat);
+    iccBumper.position.set(0, 0.12, -2.18);
+    trailerGroup.add(iccBumper);
+
+    const flapMat = new THREE.MeshStandardMaterial({
+      color: 0x0c0b0a,
+      roughness: 0.95,
+      metalness: 0.05
+    });
+    [-0.26, 0.26].forEach((fx) => {
+      const flap = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.015), flapMat);
+      flap.position.set(fx, 0.12, -2.06);
+      trailerGroup.add(flap);
+    });
+
+    // Rear Light Clusters (Red Brake + White Reverse + Amber Hazard)
+    const brakeMat = new THREE.MeshStandardMaterial({
+      color: 0xff0000,
+      emissive: 0xbb0000,
+      emissiveIntensity: 0.8
+    });
+    const revMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.1
+    });
+    const hazMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.1
+    });
+
+    const reverseLenses: THREE.Mesh[] = [];
+    const hazardLenses: THREE.Mesh[] = [];
+
+    [-0.28, 0.28].forEach((lx) => {
+      const brake = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.015), brakeMat);
+      brake.position.set(lx, 0.12, -2.215);
+      trailerGroup.add(brake);
+
+      const rev = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.015), revMat);
+      rev.position.set(lx + (lx < 0 ? 0.05 : -0.05), 0.12, -2.215);
+      trailerGroup.add(rev);
+      reverseLenses.push(rev);
+
+      const haz = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.015), hazMat);
+      haz.position.set(lx + (lx < 0 ? -0.05 : 0.05), 0.12, -2.215);
+      trailerGroup.add(haz);
+      hazardLenses.push(haz);
+    });
+
+    // Trailer Rear Tandem Dual Wheels (8 dual wheels)
+    const trailerDuals: THREE.Mesh[] = [];
+    [-1.55, -1.88].forEach((taz) => {
+      const tdl = makeDualTires();
+      tdl.position.set(-0.3, -0.16, taz);
+      trailerGroup.add(tdl);
+      tdl.traverse((c) => {
+        if ((c as THREE.Mesh).isMesh) trailerDuals.push(c as THREE.Mesh);
+      });
+
+      const tdr = makeDualTires();
+      tdr.position.set(0.3, -0.16, taz);
+      trailerGroup.add(tdr);
+      tdr.traverse((c) => {
+        if ((c as THREE.Mesh).isMesh) trailerDuals.push(c as THREE.Mesh);
+      });
+    });
+
+    // Headlight Spotlight
+    const headlight = new THREE.SpotLight(0xfff6dd, isNightOps ? 3.8 : 1.4, 7.0, Math.PI / 4, 0.45);
+    headlight.position.set(0, 0.25, 0.95);
+    headlight.target.position.set(0, 0, 3.8);
+    tractorGroup.add(headlight);
+    tractorGroup.add(headlight.target);
+
+    const headlightHalo = makeHaloSprite('rgb(255, 240, 180)', 0.85);
+    headlightHalo.position.set(0, 0.25, 1.05);
+    tractorGroup.add(headlightHalo);
+
+    // Reverse Spotlight (for night reverse docking)
+    const reverseLight = new THREE.SpotLight(0xffffff, 0, 4.5, Math.PI / 3, 0.6);
+    reverseLight.position.set(0, 0.2, -2.2);
+    reverseLight.target.position.set(0, 0, -4.5);
+    trailerGroup.add(reverseLight);
+    trailerGroup.add(reverseLight.target);
 
     scene!.add(group);
 
+    const startPos = new THREE.Vector3(0, 0, -3.2);
+    const endPos = pod.dockPosition.clone();
+    group.position.copy(startPos);
+
     const initialProgress = (idx * 0.18) % 1.0;
-    const initialSpeed = 0.14 / Math.max(0.4, (pod.millis || 150) / 200);
+    const initialSpeed = 0.12 / Math.max(0.4, (pod.millis || 150) / 220);
 
     carrierBots.push({
       id: `TRUCK-${pod.bayCode}`,
       targetPodName: pod.name,
       group,
-      cargoGroup,
-      cargoMesh,
-      scissorBed,
-      wheels: { fl: flWheel, fr: frWheel, rl: rlWheel, rr: rrWheel },
+      tractorGroup,
+      trailerGroup,
       frontSteerGroup,
+      wheels: {
+        fl: flTire.children[0] as THREE.Mesh,
+        fr: frTire.children[0] as THREE.Mesh,
+        tractorDuals,
+        trailerDuals
+      },
       headlight,
       headlightHalo,
-      roofBeacon,
-      state: 'to_pod',
+      reverseLight,
+      reverseLenses,
+      hazardLenses,
+      roofClearanceLights,
+      exhaustPipe,
+      state: 'transit_to_dock',
       progress: initialProgress,
       speed: initialSpeed,
       timer: 0,
-      liftHeight: 0,
+      pitchAngle: 0,
       startPos,
       endPos,
       lastPos: startPos.clone()
@@ -2276,9 +2628,7 @@
 
       const bot = carrierBots.find((b) => b.targetPodName === p.name);
       if (bot) {
-        const cmat = bot.cargoMesh.material as THREE.MeshStandardMaterial;
-        cmat.color.copy(color);
-        cmat.emissive.copy(color);
+        bot.headlight.color.setHex(s.up ? 0xfff6dd : 0xfca5a5);
       }
     });
   }
@@ -2356,49 +2706,25 @@
     camera.position.copy(camCurrentPos);
     camera.lookAt(camCurrentLook);
 
-    // 2. Putaran Radar, Kipas HVAC & Baling-baling Drone
+    // 2. Putaran Radar & Kipas HVAC
     if (radarAntenna) {
       radarAntenna.rotation.y += 0.024;
     }
     hvacFans.forEach((fan) => {
       fan.rotation.y += 0.09;
     });
-    dronePropellers.forEach((p) => {
-      p.rotation.y += 0.35;
-    });
 
-    // 3. Gerakan Drone Udara (Figure-8 Path)
-    if (securityDroneGroup) {
-      const droneX = Math.sin(now * 0.5) * 5.5;
-      const droneZ = Math.sin(now * 1.0) * 2.8;
-      const droneY = 5.2 + Math.cos(now * 0.8) * 0.3;
-      securityDroneGroup.position.set(droneX, droneY, droneZ);
-      securityDroneGroup.rotation.y = Math.atan2(
-        Math.cos(now * 0.5) * 5.5,
-        Math.cos(now * 1.0) * 2.8
-      );
-    }
-
-    // 4. Denyut Uap Menara Pendingin
+    // 3. Denyut Uap Menara Pendingin
     coolingVapors.forEach((v, i) => {
       const scale = 1.0 + Math.sin(now * 2.5 + i) * 0.2;
       v.scale.set(scale, scale, 1);
       (v.material as THREE.MeshBasicMaterial).opacity = 0.14 + Math.sin(now * 2.0 + i) * 0.06;
     });
 
-    // 5. Panning CCTV Kamera
+    // 4. Panning CCTV Kamera
     cctvCameras.forEach((cam, i) => {
       cam.rotation.y = Math.sin(now * 0.8 + i) * 0.6;
     });
-
-    // 6. Trolley Gantry Crane Meluncur
-    if (gantryTrolley) {
-      const craneX = Math.sin(now * 0.35) * 6.5;
-      gantryTrolley.position.x = craneX;
-      if (gantryCargoBox) {
-        gantryCargoBox.position.y = -2.4 + Math.sin(now * 0.8) * 0.18;
-      }
-    }
 
     // 7. Micro-LED Telemetry Berkedip
     microLeds.forEach((led) => {
@@ -2456,16 +2782,25 @@
       }
     }
 
-    // 10. Kinematika Armada Truk AGV
+    // 10. Kinematika Armada Semi-Rig Truk Kontainer Artikulasi
     carrierBots.forEach((bot) => {
       const targetPod = podBays.find((p) => p.name === bot.targetPodName);
       const prevPos = bot.group.position.clone();
 
-      if (bot.state === 'to_pod') {
+      if (bot.state === 'transit_to_dock') {
         bot.progress += dt * bot.speed;
+        bot.headlight.intensity = isNightOps ? 3.8 : 1.4;
+        bot.reverseLight.intensity = 0;
+        bot.reverseLenses.forEach(
+          (l) => ((l.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.1)
+        );
+        bot.hazardLenses.forEach(
+          (l) => ((l.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.1)
+        );
+
         if (bot.progress >= 1.0) {
           bot.progress = 1.0;
-          bot.state = 'lifting';
+          bot.state = 'reverse_docking';
           bot.timer = 0;
         }
 
@@ -2483,41 +2818,68 @@
           const subT = (bot.progress - 0.5) / 0.5;
           current.lerpVectors(new THREE.Vector3(0, 0, midZ), bot.endPos, subT);
           targetRotY = bot.endPos.x > 0 ? Math.PI / 2 : -Math.PI / 2;
-          steerAngle = bot.endPos.x > 0 ? 0.35 : -0.35;
+          steerAngle = bot.endPos.x > 0 ? 0.38 : -0.38;
         }
 
         bot.group.position.copy(current);
-        bot.group.rotation.y = THREE.MathUtils.lerp(bot.group.rotation.y, targetRotY, 0.2);
+        bot.tractorGroup.rotation.y = THREE.MathUtils.lerp(
+          bot.tractorGroup.rotation.y,
+          targetRotY,
+          0.18
+        );
+        bot.trailerGroup.rotation.y = THREE.MathUtils.lerp(bot.trailerGroup.rotation.y, 0, 0.12);
         bot.frontSteerGroup.rotation.y = steerAngle;
-        bot.cargoMesh.visible = true;
-      } else if (bot.state === 'lifting') {
+        bot.tractorGroup.rotation.x = THREE.MathUtils.lerp(bot.tractorGroup.rotation.x, 0, 0.1);
+      } else if (bot.state === 'reverse_docking') {
         bot.timer += dt;
-        bot.liftHeight = Math.min(0.45, bot.liftHeight + dt * 0.6);
-        bot.scissorBed.position.y = 0.22 + bot.liftHeight;
+        bot.reverseLight.intensity = isNightOps ? 3.0 : 1.2;
+        bot.reverseLenses.forEach(
+          (l) => ((l.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.2)
+        );
+        const flashHazard = Math.sin(now * 10) > 0 ? 1.2 : 0.1;
+        bot.hazardLenses.forEach(
+          (l) => ((l.material as THREE.MeshStandardMaterial).emissiveIntensity = flashHazard)
+        );
 
-        if (bot.timer > 0.8) {
-          bot.state = 'unloading';
-          bot.timer = 0;
-        }
-      } else if (bot.state === 'unloading') {
-        bot.timer += dt;
-        bot.cargoMesh.position.y = Math.sin(bot.timer * 6) * 0.08;
+        bot.pitchAngle = -0.02 * Math.sin(Math.min(Math.PI, bot.timer * 3));
+        bot.tractorGroup.rotation.x = bot.pitchAngle;
 
         if (bot.timer > 1.2) {
-          bot.state = 'lowering';
+          bot.state = 'docked_loading';
           bot.timer = 0;
         }
-      } else if (bot.state === 'lowering') {
+      } else if (bot.state === 'docked_loading') {
         bot.timer += dt;
-        bot.liftHeight = Math.max(0, bot.liftHeight - dt * 0.6);
-        bot.scissorBed.position.y = 0.22 + bot.liftHeight;
+        bot.reverseLight.intensity = 0;
+        bot.reverseLenses.forEach(
+          (l) => ((l.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.1)
+        );
+        bot.hazardLenses.forEach(
+          (l) => ((l.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.1)
+        );
+        bot.tractorGroup.rotation.x = 0;
 
-        if (bot.liftHeight <= 0.02) {
-          bot.state = 'to_hub';
+        if (targetPod?.dockLightRed && targetPod?.dockLightGreen) {
+          (targetPod.dockLightRed.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.2;
+          (targetPod.dockLightGreen.material as THREE.MeshStandardMaterial).emissiveIntensity =
+            0.15;
+        }
+
+        const turnaround = Math.max(1.6, (targetPod?.millis || 150) / 100);
+        if (bot.timer > turnaround) {
+          bot.state = 'dispatch';
+          bot.timer = 0;
           bot.progress = 0;
         }
-      } else if (bot.state === 'to_hub') {
+      } else if (bot.state === 'dispatch') {
         bot.progress += dt * bot.speed;
+        bot.headlight.intensity = isNightOps ? 3.8 : 1.4;
+
+        if (targetPod?.dockLightRed && targetPod?.dockLightGreen) {
+          (targetPod.dockLightRed.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.15;
+          (targetPod.dockLightGreen.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.2;
+        }
+
         if (bot.progress >= 1.0) {
           bot.progress = 1.0;
           bot.state = 'idle';
@@ -2533,7 +2895,7 @@
           const subT = bot.progress / 0.5;
           current.lerpVectors(bot.endPos, new THREE.Vector3(0, 0, midZ), subT);
           targetRotY = bot.endPos.x > 0 ? -Math.PI / 2 : Math.PI / 2;
-          steerAngle = bot.endPos.x > 0 ? -0.35 : 0.35;
+          steerAngle = bot.endPos.x > 0 ? -0.38 : 0.38;
         } else {
           const subT = (bot.progress - 0.5) / 0.5;
           current.lerpVectors(new THREE.Vector3(0, 0, midZ), bot.startPos, subT);
@@ -2542,34 +2904,38 @@
         }
 
         bot.group.position.copy(current);
-        bot.group.rotation.y = THREE.MathUtils.lerp(bot.group.rotation.y, targetRotY, 0.2);
+        bot.tractorGroup.rotation.y = THREE.MathUtils.lerp(
+          bot.tractorGroup.rotation.y,
+          targetRotY,
+          0.18
+        );
+        bot.trailerGroup.rotation.y = THREE.MathUtils.lerp(bot.trailerGroup.rotation.y, 0, 0.12);
         bot.frontSteerGroup.rotation.y = steerAngle;
-        bot.cargoMesh.visible = false;
       } else if (bot.state === 'idle') {
         bot.timer += dt;
         if (bot.timer > 0.8 && targetPod?.up) {
-          bot.state = 'to_pod';
+          bot.state = 'transit_to_dock';
           bot.progress = 0;
         }
       }
 
+      // 18 Roda Berputar Fisik Sesuai Jarak Tempuh
       const dist = bot.group.position.distanceTo(prevPos);
       if (dist > 0.0001) {
-        const roll = dist / 0.09;
+        const roll = dist / 0.12;
         bot.wheels.fl.rotation.x += roll;
         bot.wheels.fr.rotation.x += roll;
-        bot.wheels.rl.rotation.x += roll;
-        bot.wheels.rr.rotation.x += roll;
+        bot.wheels.tractorDuals.forEach((w) => {
+          w.rotation.x += roll;
+        });
+        bot.wheels.trailerDuals.forEach((w) => {
+          w.rotation.x += roll;
+        });
       }
 
-      const beaconFlash = Math.sin(now * 8) > 0 ? 1 : 0.2;
-      (bot.roofBeacon.material as THREE.MeshBasicMaterial).color.setHex(
-        beaconFlash > 0.5 ? 0xf59e0b : 0x553508
-      );
-
       if (trackedBotId === bot.id) {
-        camTargetLook.copy(bot.group.position).add(new THREE.Vector3(0, 0.5, 0));
-        camTargetPos.copy(bot.group.position).add(new THREE.Vector3(3.8, 3.4, 3.8));
+        camTargetLook.copy(bot.group.position).add(new THREE.Vector3(0, 0.6, 0));
+        camTargetPos.copy(bot.group.position).add(new THREE.Vector3(4.2, 3.6, 4.2));
       }
     });
 
@@ -2694,13 +3060,15 @@
 
           const bot = carrierBots.find((b) => b.targetPodName === p.name);
           const botStateText =
-            bot?.state === 'to_pod'
-              ? 'AGV TRANSIT'
-              : bot?.state === 'lifting' || bot?.state === 'unloading'
-                ? 'DOCKING // SYNCING'
-                : bot?.state === 'to_hub'
-                  ? 'RETURNING TO HQ'
-                  : 'STANDBY';
+            bot?.state === 'transit_to_dock'
+              ? 'YARD TRANSIT'
+              : bot?.state === 'reverse_docking'
+                ? 'REVERSE DOCKING'
+                : bot?.state === 'docked_loading'
+                  ? 'DOCKED // UNLOADING'
+                  : bot?.state === 'dispatch'
+                    ? 'DISPATCHING'
+                    : 'STANDBY';
 
           inspection = {
             type: 'pod',
@@ -2736,7 +3104,7 @@
     if (e.key === '1') setPreset('diorama');
     if (e.key === '2') setPreset('yard');
     if (e.key === '3') setPreset('street');
-    if (e.key === '4') setPreset('crane');
+    if (e.key === '4') setPreset('dock');
     if (e.key === '+' || e.key === '=') zoomIn();
     if (e.key === '-' || e.key === '_') zoomOut();
     if (e.key === 'n' || e.key === 'N') toggleLightingMode();
@@ -2867,11 +3235,11 @@
   });
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions a11y_click_events_have_key_events -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions a11y_click_events_have_key_events a11y_no_noninteractive_tabindex -->
 <div
   class="scene-container scene"
   bind:this={containerEl}
-  role="region"
+  role="application"
   tabindex="0"
   aria-label={t('server.title')}
   onpointerdown={handlePointerDown}
@@ -2928,14 +3296,14 @@
       <button
         type="button"
         class="tb-btn"
-        class:active={activePreset === 'crane'}
+        class:active={activePreset === 'dock'}
         onclick={(e) => {
           e.stopPropagation();
-          setPreset('crane');
+          setPreset('dock');
         }}
-        title="Sudut Pandang Gantry Crane Overhead (4)"
+        title="Sudut Pandang Loading Dock Terminal (4)"
       >
-        CRANE CAM
+        DOCK CAM
       </button>
     </div>
 
@@ -2999,9 +3367,9 @@
 
   <!-- Telemetry Coordinate & Activity Stamp -->
   <div class="scene-telemetry-stamp" aria-hidden="true">
-    <span class="coord-tag">CAMPUS // LOGISTICS_DIORAMA_03</span>
+    <span class="coord-tag">TERMINAL // FREIGHT_DEPOT_04</span>
     <span class="coord-sub">
-      FLEET: {carrierBots.length} AGV TRUCKS + 1 FORKLIFT · BAYS: {podBays.length} ACTIVE · DRONE: PATROLLING
+      FLEET: {carrierBots.length} FREIGHT RIGS · BAYS: {podBays.length} ACTIVE LOGISTICS TERMINAL
     </span>
   </div>
 
@@ -3043,7 +3411,7 @@
           </div>
           <div class="hud-metrics">
             <div class="hud-row">
-              <span class="hud-label">LOGISTICS TRUCK</span>
+              <span class="hud-label">FREIGHT RIG</span>
               <span class="bot-state-tag">{inspection.botState}</span>
             </div>
             <div class="hud-row">
