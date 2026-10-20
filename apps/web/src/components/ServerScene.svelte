@@ -1,17 +1,14 @@
 <script lang="ts">
   /**
-   * Peta operasi 3D (Three.js) — "reactive network graph".
+   * Peta operasi 3D (Three.js) — "Industrial Modular Telemetry Map".
    *
-   * Node (layanan) tersebar di grid organik (bukan orbit). Data menggerakkan:
-   *  - ukuran + denyut node mengikuti latensi & health
-   *  - aliran titik sepanjang edge (kecepatan = latensi; mati saat down)
-   *  - warna: hijau hidup, merah mati
-   * Kamera diam (breathing halus), bukan orbit.
-   *
-   * Kualitas: IBL (RoomEnvironment), material metalik, kontak shadow, bloom,
-   * background mengikuti tema kanvas (bukan hitam).
-   *
-   * Aksesibilitas: canvas aria-hidden; data yang sama ada sebagai teks di DOM.
+   * Mengikuti prinsip DESIGN.md (Dieter Rams / Teenage Engineering):
+   * - Host Core berupa rack mainframe dengan meter LED fisik untuk CPU, RAM, Disk.
+   * - Node berupa modular server blade vertikal dengan optical status lens.
+   * - Bus koneksi orthogonal (PCB traces 90°) pada calibration grid floor.
+   * - Pulsa transmisi data terarah (event-driven telemetry packet stream).
+   * - Interaktivitas: raycaster hover dengan elevasi pneumatik & precision DOM HUD.
+   * - Tipografi DOM tajam (Archivo & Mono), tanpa cosmic dust atau camera wobble liar.
    */
   import { onMount, onDestroy } from 'svelte';
   import * as THREE from 'three';
@@ -22,90 +19,128 @@
     $props();
 
   let canvasEl: HTMLCanvasElement | undefined = $state();
+  let containerEl: HTMLDivElement | undefined = $state();
   let reduced = $state(false);
   let sceneError = $state('');
+
+  // State HUD Interaktif
+  type HoverTarget =
+    | { type: 'core'; load: string; mem: string; disk: string }
+    | { type: 'node'; name: string; up: boolean; millis: number; url: string; status: number }
+    | null;
+
+  let hovered = $state<HoverTarget>(null);
+  let hudPos = $state<{ x: number; y: number } | null>(null);
 
   let renderer: THREE.WebGLRenderer | null = null;
   let scene: THREE.Scene | null = null;
   let camera: THREE.PerspectiveCamera | null = null;
   let pmrem: THREE.PMREMGenerator | null = null;
   let envRT: THREE.WebGLRenderTarget | null = null;
-  let core: THREE.Mesh | null = null;
   let raf = 0;
   let running = false;
 
-  type GraphNode = {
+  // Objek Inti Host
+  let coreGroup: THREE.Group | null = null;
+  let coreMesh: THREE.Mesh | null = null;
+  let coreBeacon: THREE.Mesh | null = null;
+  let cpuSegments: THREE.Mesh[] = [];
+  let memSegments: THREE.Mesh[] = [];
+  let diskSegments: THREE.Mesh[] = [];
+
+  // Data Blade & Trace
+  type BladeNode = {
     name: string;
-    group: THREE.Group;
-    body: THREE.Mesh;
-    edgeLines: THREE.Line[]; // garis ke node lain
-    flows: { mesh: THREE.Mesh; a: THREE.Vector3; b: THREE.Vector3; phase: number }[];
-    basePos: THREE.Vector3;
+    url: string;
     up: boolean;
     millis: number;
+    status: number;
+    group: THREE.Group;
+    body: THREE.Mesh;
+    lens: THREE.Mesh;
+    edges: THREE.LineSegments;
+    targetY: number;
+    currentY: number;
+    basePos: THREE.Vector3;
+    traceWaypoints: THREE.Vector3[];
+    packetMeshes: THREE.Mesh[];
+    packetProgress: number[];
   };
-  let gNodes: GraphNode[] = [];
-  let links: THREE.Line[] = [];
 
-  /** Baca token CSS agar scene konsisten dengan tema (light/dark). */
+  let blades: BladeNode[] = [];
+  let traceLines: THREE.Line[] = [];
+  let interactiveObjects: THREE.Object3D[] = [];
+
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2(-999, -999);
+  let targetCamOffset = { x: 0, y: 0 };
+  let currentCamOffset = { x: 0, y: 0 };
+
+  // Palet Warna Standar DESIGN.md
+  let COLOR_OK = new THREE.Color('#1f7a4d');
+  let COLOR_ACCENT = new THREE.Color('#b23a1a');
+  let COLOR_DANGER = new THREE.Color('#a5271f');
+  const COLOR_INACTIVE = new THREE.Color('#2e2b26');
+
   function cssColor(name: string, fallback: string): THREE.Color {
     if (typeof document === 'undefined') return new THREE.Color(fallback);
     const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     return new THREE.Color(v || fallback);
   }
 
-  // Warna status/aksen dari token (bukan hardcode) — dievaluasi ulang saat build.
-  let OK = new THREE.Color('#1f7a4d');
-  let ACCENT = new THREE.Color('#b23a1a');
-  let DANGER = new THREE.Color('#a5271f');
-
   function refreshColors() {
-    OK = cssColor('--ok', '#1f7a4d');
-    ACCENT = cssColor('--accent', '#b23a1a');
-    DANGER = cssColor('--danger', '#a5271f');
+    COLOR_OK = cssColor('--ok', '#1f7a4d');
+    COLOR_ACCENT = cssColor('--accent', '#b23a1a');
+    COLOR_DANGER = cssColor('--danger', '#a5271f');
   }
 
-  function themeColors() {
+  function themeInfo() {
     const dark =
       typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark';
     return {
       dark,
-      bg: cssColor('--canvas', dark ? '#141311' : '#f4f1ea')
+      bg: cssColor('--canvas', dark ? '#141311' : '#f4f1ea'),
+      gridMajor: dark ? 0x2b2721 : 0xd2cbbe,
+      gridMinor: dark ? 0x1d1b17 : 0xe4ded3,
+      chassis: dark ? 0x181614 : 0x262320,
+      traceBase: dark ? 0x24211a : 0xd8d1c2
     };
   }
 
   function buildScene() {
     if (!canvasEl) return;
     refreshColors();
-    const { dark, bg } = themeColors();
+    const { dark, bg, gridMajor, gridMinor } = themeInfo();
+
     scene = new THREE.Scene();
-    // Background solid mengikuti tema.
     scene.background = bg;
-    scene.fog = new THREE.Fog(bg.getHex(), 16, 40);
+    scene.fog = new THREE.Fog(bg.getHex(), 14, 32);
 
     const w = canvasEl.clientWidth || 600;
     const h = canvasEl.clientHeight || 360;
 
-    // Kamera sinematik: sudut rendah, lebih dekat (inti jadi hero).
-    camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 200);
-    camera.position.set(0, 5.2, 12);
-    camera.lookAt(0, 1.0, 0);
+    // Kamera presisi dengan sudut isometric terkalibrasi
+    camera = new THREE.PerspectiveCamera(32, w / h, 0.1, 100);
+    camera.position.set(0, 5.8, 11.5);
+    camera.lookAt(0, 0.6, 0);
 
-    renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true });
+    renderer = new THREE.WebGLRenderer({
+      canvas: canvasEl,
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(w, h, false);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.15;
 
-    // Environment (IBL) dibuat manual dari gradient: aman lintas versi Three,
-    // tanpa bergantung API RoomEnvironment.
+    // IBL sintetis untuk kilau metalik industrial
     const envScene = new THREE.Scene();
     {
-      const { dark } = themeColors();
-      const top = new THREE.Color(dark ? 0x3a3730 : 0xffffff);
-      const bottom = new THREE.Color(dark ? 0x14120f : 0xd8d2c4);
+      const top = new THREE.Color(dark ? 0x3e3931 : 0xffffff);
+      const bottom = new THREE.Color(dark ? 0x14120f : 0xdcd5c7);
       const g = new THREE.SphereGeometry(10, 16, 8);
       const colors: number[] = [];
       const posAttr = g.attributes.position;
@@ -130,148 +165,223 @@
       (m.material as THREE.Material)?.dispose();
     });
 
-    // Cahaya dramatis: key (shadow) + fill + rim aksen + titik fokus.
-    const key = new THREE.DirectionalLight(0xffffff, 1.7);
-    key.position.set(6, 12, 8);
-    key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
-    key.shadow.camera.near = 1;
-    key.shadow.camera.far = 40;
-    key.shadow.camera.left = -12;
-    key.shadow.camera.right = 12;
-    key.shadow.camera.top = 12;
-    key.shadow.camera.bottom = -12;
-    key.shadow.bias = -0.0005;
-    scene.add(key);
-    scene.add(new THREE.AmbientLight(0xffffff, 0.3));
-    const rim = new THREE.PointLight(ACCENT.getHex(), 3, 30);
-    rim.position.set(0, 4, -4);
-    scene.add(rim);
+    // Pencahayaan terarah bergaya instrumen studio
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.0);
+    keyLight.position.set(6, 11, 7);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 30;
+    keyLight.shadow.camera.left = -9;
+    keyLight.shadow.camera.right = 9;
+    keyLight.shadow.camera.top = 9;
+    keyLight.shadow.camera.bottom = -9;
+    keyLight.shadow.bias = -0.0004;
+    scene.add(keyLight);
 
-    // Inti host: HERO — kubus server lebih besar + halo glow berlapis (manual).
-    core = new THREE.Mesh(
-      new THREE.BoxGeometry(1.15, 0.9, 0.9),
-      new THREE.MeshStandardMaterial({
-        color: 0x14120f,
-        metalness: 0.85,
-        roughness: 0.22,
-        emissive: new THREE.Color(ACCENT),
-        emissiveIntensity: 0.85
-      })
-    );
-    core.position.y = 0.55;
-    core.castShadow = true;
-    scene.add(core);
-    const coreEdges = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(1.17, 0.92, 0.92)),
-      new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.9 })
-    );
-    coreEdges.position.copy(core.position);
-    scene.add(coreEdges);
+    const fillLight = new THREE.DirectionalLight(0xd4d8e0, 0.6);
+    fillLight.position.set(-8, 6, -3);
+    scene.add(fillLight);
 
-    // Halo glow berlapis (efek "menyala" tanpa post-processing).
-    for (let k = 0; k < 3; k++) {
-      const halo = new THREE.Mesh(
-        new THREE.BoxGeometry(1.35 + k * 0.35, 1.1 + k * 0.35, 1.1 + k * 0.35),
-        new THREE.MeshBasicMaterial({
-          color: ACCENT,
-          transparent: true,
-          opacity: 0.09 - k * 0.025,
-          side: THREE.BackSide
-        })
-      );
-      halo.position.copy(core.position);
-      scene.add(halo);
-    }
+    const rimLight = new THREE.PointLight(COLOR_ACCENT.getHex(), 2.2, 18);
+    rimLight.position.set(0, 3.5, -3.5);
+    scene.add(rimLight);
 
-    // Lantai: grid + penerima bayangan (memberi RUANG, bukan melayang).
-    const gridFloor = new THREE.GridHelper(
-      34,
-      34,
-      dark ? 0x302c25 : 0xcfc8b8,
-      dark ? 0x24211a : 0xded8ca
-    );
-    gridFloor.position.y = 0.001;
-    scene.add(gridFloor);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.25));
+
+    // Lantai instrumen: Grid primer & sekunder presisi
+    const majorGrid = new THREE.GridHelper(24, 24, gridMajor, gridMajor);
+    majorGrid.position.y = 0.001;
+    scene.add(majorGrid);
+
+    const minorGrid = new THREE.GridHelper(24, 96, gridMinor, gridMinor);
+    minorGrid.position.y = 0.0005;
+    scene.add(minorGrid);
+
+    // Catcher bayangan lembut di atas kanvas
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(80, 80),
-      new THREE.ShadowMaterial({ opacity: 0.22 })
+      new THREE.PlaneGeometry(50, 50),
+      new THREE.ShadowMaterial({ opacity: dark ? 0.45 : 0.16 })
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = 0;
     floor.receiveShadow = true;
     scene.add(floor);
 
-    // Partikel debu halus (atmosfer).
-    const pc = 220;
-    const arr = new Float32Array(pc * 3);
-    for (let i = 0; i < pc; i++) {
-      arr[i * 3] = (Math.random() - 0.5) * 36;
-      arr[i * 3 + 1] = Math.random() * 10;
-      arr[i * 3 + 2] = (Math.random() - 0.5) * 36;
-    }
-    const pg = new THREE.BufferGeometry();
-    pg.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    scene.add(
-      new THREE.Points(
-        pg,
-        new THREE.PointsMaterial({
-          color: dark ? 0x8a857a : 0x9a9285,
-          size: 0.045,
-          transparent: true,
-          opacity: 0.5
-        })
-      )
-    );
+    buildHostCore();
   }
 
+  /**
+   * Mainframe Core (Gateway Host) dengan indikator meter LED tersegmentasi.
+   */
+  function buildHostCore() {
+    if (!scene) return;
+    const { chassis, dark } = themeInfo();
+
+    coreGroup = new THREE.Group();
+    coreGroup.position.set(0, 0, 0);
+
+    // 1. Chassis Frame Utama
+    const chassisGeo = new THREE.BoxGeometry(1.6, 0.72, 1.1);
+    const chassisMat = new THREE.MeshStandardMaterial({
+      color: chassis,
+      metalness: 0.88,
+      roughness: 0.24
+    });
+    coreMesh = new THREE.Mesh(chassisGeo, chassisMat);
+    coreMesh.position.y = 0.36;
+    coreMesh.castShadow = true;
+    coreMesh.receiveShadow = true;
+    coreMesh.userData = { isCore: true };
+    coreGroup.add(coreMesh);
+    interactiveObjects.push(coreMesh);
+
+    // Garis bevel teknis
+    const edges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(chassisGeo),
+      new THREE.LineBasicMaterial({
+        color: COLOR_ACCENT,
+        transparent: true,
+        opacity: dark ? 0.75 : 0.6
+      })
+    );
+    edges.position.copy(coreMesh.position);
+    coreGroup.add(edges);
+
+    // 2. Optical Beacon di atas mainframe (Heartbeat instrumen)
+    const beaconGeo = new THREE.BoxGeometry(0.24, 0.06, 0.24);
+    const beaconMat = new THREE.MeshStandardMaterial({
+      color: COLOR_ACCENT,
+      emissive: COLOR_ACCENT,
+      emissiveIntensity: 0.9,
+      metalness: 0.2,
+      roughness: 0.1
+    });
+    coreBeacon = new THREE.Mesh(beaconGeo, beaconMat);
+    coreBeacon.position.set(0, 0.75, 0);
+    coreGroup.add(coreBeacon);
+
+    // 3. Panel meter LED fisik di muka chassis (CPU / RAM / Disk)
+    cpuSegments = [];
+    memSegments = [];
+    diskSegments = [];
+
+    const meterTypes = [
+      { name: 'cpu', x: -0.42, segments: cpuSegments },
+      { name: 'mem', x: 0.0, segments: memSegments },
+      { name: 'disk', x: 0.42, segments: diskSegments }
+    ];
+
+    const segCount = 5;
+    meterTypes.forEach((m) => {
+      // Background bezel slot
+      const slotBezel = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.38, 0.02),
+        new THREE.MeshBasicMaterial({ color: 0x0f0e0c })
+      );
+      slotBezel.position.set(m.x, 0.36, 0.552);
+      coreGroup?.add(slotBezel);
+
+      for (let s = 0; s < segCount; s++) {
+        const segGeo = new THREE.BoxGeometry(0.12, 0.045, 0.015);
+        const segMat = new THREE.MeshStandardMaterial({
+          color: COLOR_INACTIVE,
+          metalness: 0.5,
+          roughness: 0.4,
+          emissive: COLOR_INACTIVE,
+          emissiveIntensity: 0.1
+        });
+        const segMesh = new THREE.Mesh(segGeo, segMat);
+        segMesh.position.set(m.x, 0.22 + s * 0.065, 0.56);
+        coreGroup?.add(segMesh);
+        m.segments.push(segMesh);
+      }
+    });
+
+    // 4. Label teks mikro instrumen "GATEWAY // HOST"
+    const coreLabel = makeLabel('GATEWAY // HOST', '#b23a1a');
+    coreLabel.position.set(0, 0.96, 0);
+    coreGroup.add(coreLabel);
+
+    scene.add(coreGroup);
+  }
+
+  /**
+   * Pembuat sprite teks resolusi tinggi (2x crisp) untuk viewport 3D.
+   */
   function makeLabel(text: string, color = '#e8e4da'): THREE.Sprite {
-    const pad = 10;
-    const fs = 46;
+    const dpr = 2;
+    const fs = 32 * dpr;
+    const pad = 12 * dpr;
     const cv = document.createElement('canvas');
     const ctx = cv.getContext('2d')!;
-    ctx.font = `600 ${fs}px system-ui, sans-serif`;
+    ctx.font = `600 ${fs}px "Archivo", "Segoe UI", system-ui, sans-serif`;
     const w = Math.ceil(ctx.measureText(text).width) + pad * 2;
     const h = fs + pad * 2;
     cv.width = w;
     cv.height = h;
+
     const c2 = cv.getContext('2d')!;
-    c2.font = `600 ${fs}px system-ui, sans-serif`;
+    c2.font = `600 ${fs}px "Archivo", "Segoe UI", system-ui, sans-serif`;
     c2.textBaseline = 'middle';
-    c2.fillStyle = 'rgba(0,0,0,0.5)';
-    c2.fillText(text, pad + 2, h / 2 + 2);
+
+    // Background pill mikro semi-transparan untuk keterbacaan sempurna
+    c2.fillStyle = 'rgba(18, 16, 14, 0.75)';
+    c2.beginPath();
+    c2.roundRect(0, 0, w, h, 6 * dpr);
+    c2.fill();
+
+    // Border aksen tipis
+    c2.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    c2.lineWidth = 1 * dpr;
+    c2.stroke();
+
     c2.fillStyle = color;
     c2.fillText(text, pad, h / 2);
+
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
     const sprite = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })
     );
-    sprite.scale.set(w * 0.005, h * 0.005, 1);
+    sprite.scale.set((w / dpr) * 0.0038, (h / dpr) * 0.0038, 1);
     return sprite;
   }
 
-  /** Posisi deterministik dari nama (stabil antar render). */
-  function posFor(name: string, i: number, n: number): THREE.Vector3 {
-    // Sebar merata pada elips (lebar > dalam) agar semua node terlihat dari
-    // kamera depan dan tidak ada yang persis di belakang inti.
-    const count = Math.max(1, n);
-    // Hindari sudut yang tepat menutupi inti (dekat 90° di belakang): mulai
-    // dari sudut menyamping, putar merata.
-    const a = (i / count) * Math.PI * 2 + 0.6;
-    const rx = 5.2; // lebar (x)
-    const rz = 3.4; // dalam (z) lebih sempit -> tak ada yang jauh di belakang
-    // ketinggian kecil bervariasi agar tidak satu bidang datar
-    const y = 0;
-    void name;
-    return new THREE.Vector3(Math.cos(a) * rx, y, Math.sin(a) * rz);
+  /**
+   * Menghitung posisi blade modular secara terorganisir & seimbang.
+   */
+  function calculateBladePosition(
+    i: number,
+    total: number
+  ): {
+    pos: THREE.Vector3;
+    rotY: number;
+  } {
+    const count = Math.max(1, total);
+    // Distribusi arc simetris di depan kamera
+    const startAngle = Math.PI * 0.18;
+    const endAngle = Math.PI * 0.82;
+    const t = count === 1 ? 0.5 : i / (count - 1);
+    const angle = startAngle + t * (endAngle - startAngle);
+
+    const radiusX = 4.6;
+    const radiusZ = 2.8;
+    const x = Math.cos(angle) * radiusX;
+    const z = Math.sin(angle) * radiusZ + 0.3;
+
+    // Menghadap sedikit ke arah tengah host core
+    const rotY = Math.atan2(-x, -z) * 0.45;
+    return { pos: new THREE.Vector3(x, 0, z), rotY };
   }
 
   function clearGraph() {
     if (!scene) return;
-    for (const n of gNodes) {
-      scene.remove(n.group);
-      n.group.traverse((o: THREE.Object3D) => {
+
+    for (const b of blades) {
+      scene.remove(b.group);
+      b.group.traverse((o: THREE.Object3D) => {
         if ((o as THREE.Sprite).isSprite) {
           const sm = (o as THREE.Sprite).material;
           sm.map?.dispose();
@@ -284,158 +394,281 @@
         if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
         else mat?.dispose();
       });
-      for (const f of n.flows) {
-        scene.remove(f.mesh);
-        f.mesh.geometry.dispose();
-        (f.mesh.material as THREE.Material).dispose();
+      for (const p of b.packetMeshes) {
+        scene.remove(p);
+        p.geometry.dispose();
+        (p.material as THREE.Material).dispose();
       }
     }
-    for (const l of links) {
+
+    for (const l of traceLines) {
       scene.remove(l);
       l.geometry.dispose();
       (l.material as THREE.Material).dispose();
     }
-    gNodes = [];
-    links = [];
+
+    blades = [];
+    traceLines = [];
+    interactiveObjects = coreMesh ? [coreMesh] : [];
   }
 
+  /**
+   * Membangun modular blade nodes & orthogonal PCB circuit traces.
+   */
   function buildGraph(list: ServiceHealth[]) {
     if (!scene) return;
     clearGraph();
-    const n = list.length;
+    const { chassis, traceBase, dark } = themeInfo();
+    const total = list.length;
 
     list.forEach((s, i) => {
-      const pos = posFor(s.name, i, n);
-      const color = s.up ? OK : DANGER;
+      const { pos, rotY } = calculateBladePosition(i, total);
+      const color = s.up ? COLOR_OK : COLOR_DANGER;
 
       const group = new THREE.Group();
       group.position.copy(pos);
+      group.rotation.y = rotY;
 
-      const h = 0.7;
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(0.42, h, 0.38),
-        new THREE.MeshStandardMaterial({
-          color: 0x1a1815,
-          metalness: 0.9,
-          roughness: 0.25,
-          emissive: color,
-          emissiveIntensity: s.up ? 0.35 : 0.2
-        })
-      );
-      body.position.y = h / 2;
+      // 1. Blade Server Chassis
+      const bWidth = 0.52;
+      const bHeight = 0.82;
+      const bDepth = 0.34;
+      const bodyGeo = new THREE.BoxGeometry(bWidth, bHeight, bDepth);
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: chassis,
+        metalness: 0.85,
+        roughness: 0.28,
+        emissive: color,
+        emissiveIntensity: s.up ? 0.08 : 0.22
+      });
+      const body = new THREE.Mesh(bodyGeo, bodyMat);
+      body.position.y = bHeight / 2;
       body.castShadow = true;
+      body.receiveShadow = true;
+      body.userData = { bladeIndex: i };
       group.add(body);
+      interactiveObjects.push(body);
 
+      // Bevel Edges
       const edges = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(0.43, h, 0.39)),
-        new THREE.LineBasicMaterial({ color, transparent: true, opacity: s.up ? 0.8 : 0.4 })
-      );
-      edges.position.y = h / 2;
-      group.add(edges);
-
-      // Lampu unit (berkedip = aktivitas).
-      for (let u = 0; u < 3; u++) {
-        const slot = new THREE.Mesh(
-          new THREE.BoxGeometry(0.26, 0.045, 0.02),
-          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: s.up ? 0.9 : 0.35 })
-        );
-        slot.position.set(0, 0.18 + u * 0.2, 0.2);
-        group.add(slot);
-      }
-
-      // Halo glow node (efek menyala, tanpa post-processing).
-      const halo = new THREE.Mesh(
-        new THREE.BoxGeometry(0.72, h + 0.35, 0.68),
-        new THREE.MeshBasicMaterial({
+        new THREE.EdgesGeometry(bodyGeo),
+        new THREE.LineBasicMaterial({
           color,
           transparent: true,
-          opacity: s.up ? 0.12 : 0.06,
-          side: THREE.BackSide
+          opacity: s.up ? (dark ? 0.8 : 0.55) : 0.85
         })
       );
-      halo.position.y = h / 2;
-      group.add(halo);
+      edges.position.copy(body.position);
+      group.add(edges);
 
-      const label = makeLabel(s.name, s.up ? '#eae6dc' : '#f2b7ae');
-      label.position.set(0, h + 0.3, 0);
+      // 2. Optical Status Indicator Lens (Top)
+      const lensGeo = new THREE.BoxGeometry(bWidth * 0.65, 0.07, bDepth * 0.6);
+      const lensMat = new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: s.up ? 0.85 : 0.4,
+        metalness: 0.3,
+        roughness: 0.15
+      });
+      const lens = new THREE.Mesh(lensGeo, lensMat);
+      lens.position.set(0, bHeight + 0.035, 0);
+      group.add(lens);
+
+      // 3. Intake Vents (3 horizontal slots)
+      for (let v = 0; v < 3; v++) {
+        const vent = new THREE.Mesh(
+          new THREE.BoxGeometry(bWidth * 0.72, 0.03, 0.01),
+          new THREE.MeshBasicMaterial({ color: 0x11100e })
+        );
+        vent.position.set(0, 0.22 + v * 0.16, bDepth / 2 + 0.006);
+        group.add(vent);
+      }
+
+      // 4. Contact Base Pad di lantai
+      const padGeo = new THREE.BoxGeometry(bWidth + 0.08, 0.015, bDepth + 0.08);
+      const padMat = new THREE.MeshBasicMaterial({ color: traceBase });
+      const pad = new THREE.Mesh(padGeo, padMat);
+      pad.position.y = 0.008;
+      group.add(pad);
+
+      // 5. Teks Label Blade
+      const label = makeLabel(s.name, s.up ? (dark ? '#e8e4da' : '#22201d') : '#f2b7ae');
+      label.position.set(0, bHeight + 0.3, 0);
       group.add(label);
 
       scene!.add(group);
-      gNodes.push({
+
+      // 6. Orthogonal PCB Circuit Trace (90° Manhattan Route)
+      const wp0 = new THREE.Vector3(0, 0.008, 0);
+      const wp1 = new THREE.Vector3(pos.x * 0.4, 0.008, 0);
+      const wp2 = new THREE.Vector3(pos.x, 0.008, pos.z * 0.5);
+      const wp3 = new THREE.Vector3(pos.x, 0.008, pos.z);
+      const waypoints = [wp0, wp1, wp2, wp3];
+
+      // Garis track tembaga (PCB trace)
+      const traceGeo = new THREE.BufferGeometry().setFromPoints(waypoints);
+      const traceMat = new THREE.LineBasicMaterial({
+        color: s.up ? color : COLOR_DANGER,
+        transparent: true,
+        opacity: s.up ? (dark ? 0.4 : 0.3) : 0.2
+      });
+      const traceLine = new THREE.Line(traceGeo, traceMat);
+      scene!.add(traceLine);
+      traceLines.push(traceLine);
+
+      // 7. Telemetry Transmission Packets (Digital Data Streaks)
+      const packetMeshes: THREE.Mesh[] = [];
+      const packetProgress: number[] = [];
+      const packetCount = s.up ? 2 : 0;
+
+      for (let k = 0; k < packetCount; k++) {
+        const pGeo = new THREE.BoxGeometry(0.09, 0.018, 0.04);
+        const pMat = new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: 0.95
+        });
+        const pMesh = new THREE.Mesh(pGeo, pMat);
+        pMesh.position.copy(wp0);
+        scene!.add(pMesh);
+        packetMeshes.push(pMesh);
+        packetProgress.push(k / packetCount);
+      }
+
+      blades.push({
         name: s.name,
+        url: s.url,
+        up: s.up,
+        millis: s.millis,
+        status: s.status,
         group,
         body,
-        edgeLines: [],
-        flows: [],
+        lens,
+        edges,
+        targetY: 0,
+        currentY: 0,
         basePos: pos.clone(),
-        up: s.up,
-        millis: s.millis
+        traceWaypoints: waypoints,
+        packetMeshes,
+        packetProgress
       });
     });
-
-    // Edge: dari inti (0,0,0) ke tiap node + aliran.
-    for (const gn of gNodes) {
-      const color = gn.up ? OK : DANGER;
-      const a = new THREE.Vector3(0, 0.5, 0);
-      const b = gn.basePos.clone().setY(0.35);
-      const line = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([a, b]),
-        new THREE.LineBasicMaterial({ color, transparent: true, opacity: gn.up ? 0.5 : 0.25 })
-      );
-      if (scene) scene.add(line);
-      links.push(line);
-
-      const count = gn.up ? 3 : 0;
-      for (let k = 0; k < count; k++) {
-        const flow = new THREE.Mesh(
-          new THREE.SphereGeometry(0.055, 8, 8),
-          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 })
-        );
-        if (scene) scene.add(flow);
-        gn.flows.push({ mesh: flow, a: a.clone(), b: b.clone(), phase: k / count });
-      }
-    }
   }
 
   function syncGraph(list: ServiceHealth[]) {
     const same =
-      list.length === gNodes.length && list.every((s, i) => gNodes[i] && gNodes[i].name === s.name);
+      list.length === blades.length && list.every((s, i) => blades[i] && blades[i].name === s.name);
     if (!same) {
       buildGraph(list);
       return;
     }
+
     list.forEach((s, i) => {
-      const gn = gNodes[i];
-      gn.up = s.up;
-      gn.millis = s.millis;
-      const color = s.up ? OK : DANGER;
-      const bmat = gn.body.material as THREE.MeshStandardMaterial;
-      bmat.emissive.copy(color);
-      bmat.emissiveIntensity = s.up ? 0.35 : 0.2;
-      gn.group.traverse((o: THREE.Object3D) => {
-        if ((o as THREE.LineSegments).isLineSegments) {
-          const lm = (o as THREE.LineSegments).material as THREE.LineBasicMaterial;
-          lm.color.copy(color);
-          lm.opacity = s.up ? 0.8 : 0.4;
-        }
-        if ((o as THREE.Mesh).isMesh && o !== gn.body) {
-          const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial;
-          if (m && 'color' in m) {
-            m.color.copy(color);
-            m.opacity = s.up ? 0.9 : 0.35;
-          }
-        }
+      const b = blades[i];
+      b.up = s.up;
+      b.millis = s.millis;
+      b.status = s.status;
+      const color = s.up ? COLOR_OK : COLOR_DANGER;
+
+      const bodyMat = b.body.material as THREE.MeshStandardMaterial;
+      bodyMat.emissive.copy(color);
+      bodyMat.emissiveIntensity = s.up ? 0.08 : 0.22;
+
+      const lensMat = b.lens.material as THREE.MeshStandardMaterial;
+      lensMat.color.copy(color);
+      lensMat.emissive.copy(color);
+      lensMat.emissiveIntensity = s.up ? 0.85 : 0.4;
+
+      const edgeMat = b.edges.material as THREE.LineBasicMaterial;
+      edgeMat.color.copy(color);
+
+      // Trace line color
+      const trace = traceLines[i];
+      if (trace) {
+        (trace.material as THREE.LineBasicMaterial).color.copy(color);
+      }
+
+      // Update packet visibility
+      b.packetMeshes.forEach((p) => {
+        p.visible = s.up;
+        (p.material as THREE.MeshBasicMaterial).color.copy(color);
       });
     });
-    // Warna link + aliran mengikuti status.
-    gNodes.forEach((gn, idx) => {
-      const color = gn.up ? OK : DANGER;
-      const line = links[idx];
-      if (line) (line.material as THREE.LineBasicMaterial).color.copy(color);
-      for (const f of gn.flows) (f.mesh.material as THREE.MeshBasicMaterial).color.copy(color);
-      // tampilkan/sembunyikan aliran sesuai status
-      for (const f of gn.flows) f.mesh.visible = gn.up;
+  }
+
+  /**
+   * Update indikator LED fisik Core berdasarkan metrik Host sesungguhnya.
+   */
+  function updateHostIndicators(h: HostMetrics | null) {
+    if (!h) return;
+
+    // CPU Meter: Skala 0 s/d 2.0+
+    const cpuRatio = Math.min(1.0, h.load1 / 2.0);
+    const cpuActiveCount = Math.round(cpuRatio * cpuSegments.length);
+    cpuSegments.forEach((seg, idx) => {
+      const active = idx < cpuActiveCount;
+      const mat = seg.material as THREE.MeshStandardMaterial;
+      if (active) {
+        const col = cpuRatio > 0.85 ? COLOR_DANGER : COLOR_ACCENT;
+        mat.color.copy(col);
+        mat.emissive.copy(col);
+        mat.emissiveIntensity = 0.8;
+      } else {
+        mat.color.copy(COLOR_INACTIVE);
+        mat.emissive.copy(COLOR_INACTIVE);
+        mat.emissiveIntensity = 0.05;
+      }
     });
+
+    // RAM Meter: 0 s/d 100%
+    const memRatio = h.memTotalKb ? (h.memTotalKb - h.memAvailableKb) / h.memTotalKb : 0;
+    const memActiveCount = Math.round(memRatio * memSegments.length);
+    memSegments.forEach((seg, idx) => {
+      const active = idx < memActiveCount;
+      const mat = seg.material as THREE.MeshStandardMaterial;
+      if (active) {
+        const col = memRatio > 0.88 ? COLOR_DANGER : COLOR_OK;
+        mat.color.copy(col);
+        mat.emissive.copy(col);
+        mat.emissiveIntensity = 0.75;
+      } else {
+        mat.color.copy(COLOR_INACTIVE);
+        mat.emissive.copy(COLOR_INACTIVE);
+        mat.emissiveIntensity = 0.05;
+      }
+    });
+
+    // Disk Meter: 0 s/d 100%
+    const diskRatio = h.diskTotalBytes
+      ? (h.diskTotalBytes - h.diskFreeBytes) / h.diskTotalBytes
+      : 0;
+    const diskActiveCount = Math.round(diskRatio * diskSegments.length);
+    diskSegments.forEach((seg, idx) => {
+      const active = idx < diskActiveCount;
+      const mat = seg.material as THREE.MeshStandardMaterial;
+      if (active) {
+        const col = diskRatio > 0.85 ? COLOR_DANGER : COLOR_OK;
+        mat.color.copy(col);
+        mat.emissive.copy(col);
+        mat.emissiveIntensity = 0.75;
+      } else {
+        mat.color.copy(COLOR_INACTIVE);
+        mat.emissive.copy(COLOR_INACTIVE);
+        mat.emissiveIntensity = 0.05;
+      }
+    });
+  }
+
+  /**
+   * Evaluasi posisi sepanjang polyline orthogonal (trace waypoints).
+   */
+  function evaluatePolyline(wps: THREE.Vector3[], t: number): THREE.Vector3 {
+    if (wps.length < 2) return wps[0].clone();
+    const segments = wps.length - 1;
+    const scaled = t * segments;
+    const index = Math.min(Math.floor(scaled), segments - 1);
+    const subT = scaled - index;
+    return new THREE.Vector3().lerpVectors(wps[index], wps[index + 1], subT);
   }
 
   function animate() {
@@ -443,46 +676,139 @@
     raf = requestAnimationFrame(animate);
     const now = performance.now() / 1000;
 
-    // Kamera diam dengan "breathing" halus (bukan orbit).
-    const breathe = Math.sin(now * 0.25) * 0.35;
-    camera.position.set(Math.sin(now * 0.08) * 1.5, 5.2 + breathe, 12 + Math.cos(now * 0.08) * 0.8);
-    camera.lookAt(0, 1.0, 0);
+    // 1. Kamera Stabil dengan Micro-Parallax Halus (Anti-Mual)
+    currentCamOffset.x += (targetCamOffset.x - currentCamOffset.x) * 0.05;
+    currentCamOffset.y += (targetCamOffset.y - currentCamOffset.y) * 0.05;
 
-    // Inti berdenyut mengikuti load.
-    if (core) {
-      const load = host?.load1 ?? 0;
-      core.scale.setScalar(1 + Math.sin(now * (1.1 + load)) * 0.04);
-      (core.material as THREE.MeshStandardMaterial).emissiveIntensity =
-        0.4 + Math.min(0.5, load * 0.12);
+    camera.position.set(currentCamOffset.x, 5.8 + currentCamOffset.y, 11.5);
+    camera.lookAt(0, 0.6, 0);
+
+    // 2. Heartbeat Host Beacon (Denyut Terakota Elegan)
+    if (coreBeacon) {
+      const beat = 0.5 + Math.sin(now * 2.8) * 0.45;
+      (coreBeacon.material as THREE.MeshStandardMaterial).emissiveIntensity = beat;
     }
 
-    // Node: denyut + tinggi mengikuti latensi (makin lambat, makin "berat").
-    for (const gn of gNodes) {
-      const latency = gn.millis || 200;
-      // denyut halus saat hidup
-      const pulse = gn.up ? 1 + Math.sin(now * 2 + gn.basePos.x) * 0.05 : 1;
-      gn.body.scale.set(pulse, 1, pulse);
-      // tinggi mengikuti latensi (dinormalisasi, dibatasi)
-      const hScale = gn.up ? 0.75 + Math.min(0.7, latency / 600) : 0.6;
-      gn.body.scale.y = hScale;
+    // 3. Animasi Blades & Aliran Pulsa Data Telemetri
+    blades.forEach((b) => {
+      // Elevasi pneumatik halus saat node di-hover
+      b.currentY += (b.targetY - b.currentY) * 0.15;
+      b.group.position.y = b.basePos.y + b.currentY;
 
-      // aliran sepanjang edge
-      for (const f of gn.flows) {
-        const speed = 0.35 / Math.max(0.3, latency / 300);
-        const t = (now * speed + f.phase) % 1;
-        f.mesh.position.lerpVectors(f.a, f.b, t);
-        (f.mesh.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - Math.abs(t - 0.5) * 0.5);
+      if (!b.up) return;
+
+      // Lens glow micro-pulse
+      const pulse = 0.75 + Math.sin(now * 3 + b.basePos.x) * 0.25;
+      (b.lens.material as THREE.MeshStandardMaterial).emissiveIntensity = pulse;
+
+      // Perjalanan packet di atas jalur orthogonal
+      const speed = 0.38 / Math.max(0.4, (b.millis || 150) / 250);
+      b.packetMeshes.forEach((mesh, pIdx) => {
+        b.packetProgress[pIdx] = (b.packetProgress[pIdx] + 0.008 * speed) % 1.0;
+        const pt = evaluatePolyline(b.traceWaypoints, b.packetProgress[pIdx]);
+        mesh.position.copy(pt);
+        // Fade in di awal, fade out saat menyentuh blade base
+        const p = b.packetProgress[pIdx];
+        const alpha = Math.sin(p * Math.PI);
+        (mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0.1, alpha * 0.95);
+      });
+    });
+
+    // 4. Update HUD Screen Coordinates jika ada elemen aktif
+    if (hovered && canvasEl) {
+      const targetPos = new THREE.Vector3();
+      if (hovered.type === 'core') {
+        targetPos.set(0, 0.8, 0);
+      } else {
+        const found = blades.find((x) => x.name === (hovered as { name: string }).name);
+        if (found) targetPos.copy(found.group.position).add(new THREE.Vector3(0, 1.0, 0));
       }
+      const projected = targetPos.project(camera);
+      const rect = canvasEl.getBoundingClientRect();
+      const sx = ((projected.x + 1) / 2) * rect.width;
+      const sy = ((-projected.y + 1) / 2) * rect.height;
+      hudPos = { x: sx, y: sy };
     }
 
     renderer.render(scene, camera);
   }
 
+  function handlePointerMove(e: MouseEvent) {
+    if (!canvasEl || !camera) return;
+    const rect = canvasEl.getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    const ny = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
+
+    pointer.x = nx;
+    pointer.y = ny;
+
+    // Damped camera parallax
+    if (!reduced) {
+      targetCamOffset.x = nx * 0.45;
+      targetCamOffset.y = ny * 0.25;
+    }
+
+    // Raycast untuk mendeteksi hover pada Core atau Blades
+    raycaster.setFromCamera(pointer, camera);
+    const intersects = raycaster.intersectObjects(interactiveObjects, false);
+
+    if (intersects.length > 0) {
+      const hit = intersects[0].object;
+      if (hit.userData.isCore) {
+        blades.forEach((b) => (b.targetY = 0));
+        const memText = host?.memTotalKb
+          ? `${Math.round(((host.memTotalKb - host.memAvailableKb) / host.memTotalKb) * 100)}%`
+          : 'N/A';
+        const diskText = host?.diskTotalBytes
+          ? `${Math.round(((host.diskTotalBytes - host.diskFreeBytes) / host.diskTotalBytes) * 100)}%`
+          : 'N/A';
+
+        hovered = {
+          type: 'core',
+          load: host?.load1.toFixed(2) ?? '0.00',
+          mem: memText,
+          disk: diskText
+        };
+        return;
+      }
+
+      if (hit.userData.bladeIndex !== undefined) {
+        const idx = hit.userData.bladeIndex as number;
+        blades.forEach((b, i) => {
+          b.targetY = i === idx ? 0.08 : 0;
+        });
+        const b = blades[idx];
+        hovered = {
+          type: 'node',
+          name: b.name,
+          up: b.up,
+          millis: b.millis,
+          url: b.url,
+          status: b.status
+        };
+        return;
+      }
+    }
+
+    // Unhover jika pointer tidak mengenai apapun
+    blades.forEach((b) => (b.targetY = 0));
+    hovered = null;
+    hudPos = null;
+  }
+
+  function handlePointerLeave() {
+    targetCamOffset.x = 0;
+    targetCamOffset.y = 0;
+    blades.forEach((b) => (b.targetY = 0));
+    hovered = null;
+    hudPos = null;
+  }
+
   function resize() {
     if (!canvasEl || !renderer || !camera) return;
-    const host = canvasEl.parentElement as HTMLElement | null;
-    const w = host?.clientWidth || canvasEl.clientWidth;
-    const h = host?.clientHeight || canvasEl.clientHeight;
+    const parent = canvasEl.parentElement as HTMLElement | null;
+    const w = parent?.clientWidth || canvasEl.clientWidth;
+    const h = parent?.clientHeight || canvasEl.clientHeight;
     if (w === 0 || h === 0) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -497,6 +823,7 @@
     try {
       buildScene();
       syncGraph(services);
+      updateHostIndicators(host);
       resize();
     } catch (e) {
       sceneError = e instanceof Error ? e.message : String(e);
@@ -512,9 +839,9 @@
 
     const onWindowResize = () => resize();
     window.addEventListener('resize', onWindowResize);
-    // Ukur ulang saat ukuran elemen berubah (layout belum settle saat mount).
     const ro = new ResizeObserver(() => resize());
     if (canvasEl?.parentElement) ro.observe(canvasEl.parentElement);
+
     const onVis = () => {
       if (reduced) return;
       if (document.visibilityState === 'visible' && !running) {
@@ -527,15 +854,15 @@
     };
     document.addEventListener('visibilitychange', onVis);
 
-    // Ikut tema: perbarui background bila tema berubah.
     const themeObs = new MutationObserver(() => {
       if (scene) {
         refreshColors();
-        const { bg } = themeColors();
+        const { bg } = themeInfo();
         scene.background = bg;
         (scene.fog as THREE.Fog).color.copy(bg);
-        // Warna node/edge bergantung token -> bangun ulang agar ikut tema.
+        buildScene();
         buildGraph(services);
+        updateHostIndicators(host);
       }
     });
     themeObs.observe(document.documentElement, {
@@ -554,6 +881,11 @@
   $effect(() => {
     const list = services;
     if (scene) syncGraph(list);
+  });
+
+  $effect(() => {
+    const h = host;
+    if (scene) updateHostIndicators(h);
   });
 
   onDestroy(() => {
@@ -581,15 +913,82 @@
   });
 </script>
 
-<div class="scene">
+<div
+  class="scene-container"
+  bind:this={containerEl}
+  role="region"
+  aria-label={t('server.title')}
+  onpointermove={handlePointerMove}
+  onpointerleave={handlePointerLeave}
+>
   <canvas bind:this={canvasEl} aria-hidden="true"></canvas>
+
+  <!-- Technical Telemetry HUD Overlay (Crisp DOM Projection) -->
+  {#if hovered && hudPos}
+    <div
+      class="telemetry-hud"
+      style="left: {hudPos.x}px; top: {hudPos.y}px;"
+      role="tooltip"
+      aria-live="polite"
+    >
+      <div class="hud-frame">
+        <div class="hud-reticle"></div>
+        {#if hovered.type === 'core'}
+          <div class="hud-header">
+            <span class="hud-badge accent">SYS // HOST</span>
+            <span class="hud-name">CENTRAL GATEWAY</span>
+          </div>
+          <div class="hud-grid">
+            <div class="hud-col">
+              <span class="hud-label">CPU LOAD</span>
+              <span class="hud-val">{hovered.load}</span>
+            </div>
+            <div class="hud-col">
+              <span class="hud-label">MEM RAM</span>
+              <span class="hud-val">{hovered.mem}</span>
+            </div>
+            <div class="hud-col">
+              <span class="hud-label">DISK POOL</span>
+              <span class="hud-val">{hovered.disk}</span>
+            </div>
+          </div>
+        {:else}
+          <div class="hud-header">
+            <span class="hud-badge" class:ok={hovered.up} class:danger={!hovered.up}>
+              {hovered.up ? 'ONLINE // 200' : 'ALERT // DOWN'}
+            </span>
+            <span class="hud-name">{hovered.name}</span>
+          </div>
+          <div class="hud-metrics">
+            <div class="hud-col">
+              <span class="hud-label">LATENCY RTT</span>
+              <span class="hud-val" class:ok={hovered.up} class:danger={!hovered.up}>
+                {hovered.millis ? `${hovered.millis} ms` : '—'}
+              </span>
+            </div>
+            <div class="hud-col url-col">
+              <span class="hud-label">TARGET ENDPOINT</span>
+              <span class="hud-url" title={hovered.url}>{hovered.url}</span>
+            </div>
+          </div>
+        {/if}
+      </div>
+    </div>
+  {/if}
+
+  <!-- Sudut Reticle Kamera Kalibrasi -->
+  <div class="frame-tick top-left" aria-hidden="true"></div>
+  <div class="frame-tick top-right" aria-hidden="true"></div>
+  <div class="frame-tick bottom-left" aria-hidden="true"></div>
+  <div class="frame-tick bottom-right" aria-hidden="true"></div>
+
   {#if sceneError}
     <p class="scene-error">{t('scene.error')}: {sceneError}</p>
   {/if}
 </div>
 
 <style>
-  .scene {
+  .scene-container {
     position: relative;
     width: 100%;
     aspect-ratio: 21 / 9;
@@ -598,7 +997,10 @@
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     overflow: hidden;
+    cursor: crosshair;
+    user-select: none;
   }
+
   canvas {
     position: absolute;
     inset: 0;
@@ -606,6 +1008,160 @@
     width: 100%;
     height: 100%;
   }
+
+  /* Reticle pembatas teknis di pojok scene */
+  .frame-tick {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    pointer-events: none;
+    border: 1px solid var(--line);
+    opacity: 0.65;
+  }
+  .frame-tick.top-left {
+    top: 6px;
+    left: 6px;
+    border-right: none;
+    border-bottom: none;
+  }
+  .frame-tick.top-right {
+    top: 6px;
+    right: 6px;
+    border-left: none;
+    border-bottom: none;
+  }
+  .frame-tick.bottom-left {
+    bottom: 6px;
+    left: 6px;
+    border-right: none;
+    border-top: none;
+  }
+  .frame-tick.bottom-right {
+    bottom: 6px;
+    right: 6px;
+    border-left: none;
+    border-top: none;
+  }
+
+  /* Telemetry DOM HUD Overlay */
+  .telemetry-hud {
+    position: absolute;
+    transform: translate(-50%, -115%);
+    pointer-events: none;
+    z-index: 20;
+    animation: hud-appear 0.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  @keyframes hud-appear {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -105%) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, -115%) scale(1);
+    }
+  }
+
+  .hud-frame {
+    background: rgba(18, 16, 14, 0.92);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--line-strong, #3a362f);
+    border-radius: var(--radius-sm, 4px);
+    padding: 0.55rem 0.75rem;
+    color: #edeae2;
+    min-width: 190px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  }
+
+  .hud-header {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 0.4rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    padding-bottom: 0.35rem;
+  }
+
+  .hud-badge {
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 0.1rem 0.3rem;
+    border-radius: 2px;
+    background: #332f28;
+    color: #ded9cd;
+  }
+  .hud-badge.accent {
+    background: var(--accent, #b23a1a);
+    color: #fff;
+  }
+  .hud-badge.ok {
+    background: var(--ok, #1f7a4d);
+    color: #fff;
+  }
+  .hud-badge.danger {
+    background: var(--danger, #a5271f);
+    color: #fff;
+  }
+
+  .hud-name {
+    font-weight: 700;
+    font-size: 0.78rem;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  .hud-grid {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.6rem;
+  }
+
+  .hud-metrics {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .hud-col {
+    display: flex;
+    flex-direction: column;
+  }
+  .hud-col.url-col {
+    max-width: 220px;
+  }
+
+  .hud-label {
+    font-size: 0.58rem;
+    letter-spacing: 0.05em;
+    color: #8c8578;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+
+  .hud-val {
+    font-family: var(--font-mono, monospace);
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #f5f2eb;
+  }
+  .hud-val.ok {
+    color: #4ade80;
+  }
+  .hud-val.danger {
+    color: #f87171;
+  }
+
+  .hud-url {
+    font-family: var(--font-mono, monospace);
+    font-size: 0.65rem;
+    color: #aaa497;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .scene-error {
     position: absolute;
     inset: 0;
