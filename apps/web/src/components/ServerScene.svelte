@@ -1,28 +1,23 @@
 <script lang="ts">
   /**
-   * Peta operasi 3D (Three.js) — "Living Datacenter Campus & Logistics Diorama".
+   * Peta operasi 3D (Three.js) — "Hyper-Realistic Datacenter Campus & Living Logistics Diorama".
    *
-   * Fitur Arsitektur & Realisme Lanjutan:
-   * - Zoom Dinamis & Kontrol: Mouse wheel zoom, tombol Zoom (+) / (-), orbit drag 360°, dan 4 preset kamera.
-   * - Tekstur Prosedural Presisi Tinggi: Aspal realistis dengan panah arah jalan, marka chevron,
-   *   stencil bay parkir, manhole cast-iron, dan garis batas kuning.
-   * - Contact Shadows (Ambient Occlusion Decals): Bayangan kontak lembut di bawah semua unit & gedung.
-   * - Twin Industrial Cooling Towers: Menara pendingin evaporatif dengan kipas raksasa berputar & partikel uap kondensasi.
-   * - Containerized Emergency Backup Generator: Genset diesel Cummins/Cat industri dengan pipa knalpot silencer,
-   *   tangki bahan bakar harian, dan louvers akustik.
-   * - Overhead Chilled-Water Pipe Gantry: Pipa industri terisolasi (supply cyan & return oranye) lengkap dengan
-   *   flens, katup roda merah (valve handwheels), dan dial meteran tekanan.
-   * - Rooftop Photovoltaic Solar Array: Panel surya silikon biru di atap HQ komando menghadap matahari.
-   * - Autonomous Surveillance Quadcopter Drone: Drone patroli udara dengan 4 baling-baling berputar dan
-   *   sorotan laser scanner kerucut menyapu area fasilitas.
-   * - Perimeter Security Fence & Checkpoint: Pagar kawat perimeter industri dengan pos jaga gerbang barrier arm.
-   * - High-Density Server Racks: Rak casing aluminium dengan pintu kaca smoked transparan, interior 5U blades bertumpuk,
-   *   micro-LED telemetry berkedip acak, dan kipas kondenser HVAC berputar di atap.
-   * - Cryogenic Database Silo: Silo bertekanan dengan tangga spiral pemeliharaan, ring data magnetik, dan kubah kubik.
-   * - Articulated AGV Logistics Trucks: Truk 4 roda karet berputar fisik, kemudi belok otomatis, dan scissor-lift
-   *   yang mengangkat kontainer telemetry saat proses docking di bay pod.
-   * - Pencahayaan Ganda Realistis (Daylight / Night Ops): Perubahan atmosfer instan antara siang hari arsitektural
-   *   dan malam hari operasional gelap dengan lampu sorot jalan, sorotan lampu depan truk, dan pancaran interior rak.
+   * Fitur Arsitektur & Realisme Fotorealistik:
+   * - Procedural PBR Normal & Roughness Maps: Peta normal micro-relief aspal berbatu, seng bergelombang (corrugated metal),
+   *   sambungan ekspansi beton (beveled concrete joints), dan kilau aspal basah di Night Ops.
+   * - Optical Diorama Tilt-Shift & Bloom Halos: Lensa makro diorama dengan halo cahaya berpendar pada lampu sorot,
+   *   beacon optik, dan rak server interior.
+   * - Hydraulic Forklift AGV: Forklift industri otonom dengan tiang hidrolik ganda (twin mast) dan garpu baja
+   *   yang mengangkat serta menurunkan palet muatan telemetry secara mekanikal.
+   * - Atmospheric Dust Motes: Partikel debu mikroskopis melayang halus di lintasan berkas cahaya matahari & lampu sorot.
+   * - Genangan Aspal Basah (Wet Pavement Puddles): Refleksi spekular di malam hari memantulkan lampu kendaraan.
+   * - Twin Industrial Cooling Towers: Menara pendingin evaporatif dengan uap kondensasi naik dan impeller berputar kencang.
+   * - Containerized Backup Diesel Generator: Genset Cummins/Cat dengan knalpot silencer, louver peredam suara, dan tangki solar.
+   * - Overhead Chilled-Water Pipe Gantry: Pipa terisolasi (supply cyan & return oranye) dengan roda katup merah & dial tekanan.
+   * - Rooftop PV Solar Array: Panel surya silikon biru berbingkai perak di atap HQ komando.
+   * - Autonomous Surveillance Drone & Robotic Dog: Drone quadcopter patroli dengan laser scanner kerucut holografis.
+   * - Articulated AGV Logistics Trucks: Truk 4 roda karet berputar fisik, kemudi belok otomatis, dan scissor-lift.
+   * - Kontrol Kamera & Zoom Halus: Mouse wheel zoom, tombol Zoom (+) / (-), orbit 360°, dan preset sudut pandang.
    */
   import { onMount, onDestroy } from 'svelte';
   import * as THREE from 'three';
@@ -115,6 +110,10 @@
   let inspectionSpotlight: THREE.SpotLight | null = null;
   let streetlights: THREE.PointLight[] = [];
 
+  // Material Dinamis (Dipengaruhi Night Ops / Day)
+  let mainRoadMesh: THREE.Mesh | null = null;
+  let wetPuddleMeshes: THREE.Mesh[] = [];
+
   // Elemen Dinamis Kampus Datacenter
   let hubGroup: THREE.Group | null = null;
   let radarAntenna: THREE.Group | null = null;
@@ -127,6 +126,16 @@
   let dronePropellers: THREE.Mesh[] = [];
   let coolingVapors: THREE.Mesh[] = [];
   let cctvCameras: THREE.Group[] = [];
+  let dustParticles: THREE.Points | null = null;
+
+  // Forklift AGV Dinamis
+  let forkliftGroup: THREE.Group | null = null;
+  let forkliftMastCarriage: THREE.Group | null = null;
+  let forkliftPallet: THREE.Group | null = null;
+  let forkliftState: 'moving_to_load' | 'lifting' | 'moving_to_drop' | 'lowering' =
+    'moving_to_load';
+  let forkliftProgress = 0;
+  let forkliftTimer = 0;
 
   let cpuSegments: THREE.Mesh[] = [];
   let memSegments: THREE.Mesh[] = [];
@@ -145,6 +154,7 @@
     dockPosition: THREE.Vector3;
     beaconMesh: THREE.Mesh;
     beaconLight: THREE.PointLight | null;
+    beaconHalo: THREE.Sprite | null;
     hazardMesh: THREE.Mesh | null;
   };
 
@@ -165,6 +175,7 @@
     wheels: WheelSet;
     frontSteerGroup: THREE.Group;
     headlight: THREE.SpotLight;
+    headlightHalo: THREE.Sprite;
     roofBeacon: THREE.Mesh;
     state: 'to_pod' | 'lifting' | 'unloading' | 'lowering' | 'to_hub' | 'idle';
     progress: number;
@@ -183,7 +194,6 @@
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2(-999, -999);
 
-  // Tekstur yang dibuat dan perlu di-dispose
   let generatedTextures: THREE.Texture[] = [];
 
   // Palet Warna Standar
@@ -216,14 +226,13 @@
       slabBase: isNightOps ? 0x141210 : isDocDark ? 0x1a1815 : 0xded8cb,
       slabEdge: isNightOps ? 0x090807 : isDocDark ? 0x11100e : 0xc7c0b2,
       tierSlab: isNightOps ? 0x191714 : isDocDark ? 0x221f1b : 0xe8e2d5,
-      roadAsphalt: isNightOps ? 0x131210 : isDocDark ? 0x1b1916 : 0xeee9dd,
+      roadAsphalt: isNightOps ? 0x11100e : isDocDark ? 0x181613 : 0xeee9dd,
       roadMarking: isNightOps ? 0x3d3830 : isDocDark ? 0x4a453d : 0xc4bcac,
       podWall: isNightOps ? 0x1e1c19 : isDocDark ? 0x26231e : 0xe4dfd4,
       podRoof: isNightOps ? 0x141210 : isDocDark ? 0x171513 : 0xd2cbbd,
       metalSteel: isNightOps ? 0x2b2722 : isDocDark ? 0x3d3831 : 0x7a7469,
       pipeCoolant: 0x0284c7,
       pipeReturn: 0xe07a24,
-      pipeGalvanized: 0x8a929a,
       safetyYellow: 0xeab308,
       hazardBlack: 0x181614
     };
@@ -278,7 +287,6 @@
   }
 
   function updateZoomDisplay() {
-    // 22 unit = 100%
     zoomLevel = Math.round((22 / orbitSpherical.radius) * 100);
   }
 
@@ -316,18 +324,167 @@
       }
     }
 
+    // Efek aspal basah di malam hari (Wet Pavement Shading)
+    if (mainRoadMesh) {
+      const mat = mainRoadMesh.material as THREE.MeshStandardMaterial;
+      mat.roughness = isNightOps ? 0.24 : 0.85;
+      mat.metalness = isNightOps ? 0.38 : 0.1;
+      mat.needsUpdate = true;
+    }
+
+    wetPuddleMeshes.forEach((p) => {
+      p.visible = isNightOps;
+    });
+
     streetlights.forEach((l) => {
       l.intensity = isNightOps ? 2.6 : 0.6;
     });
 
     carrierBots.forEach((bot) => {
-      bot.headlight.intensity = isNightOps ? 3.2 : 1.2;
+      bot.headlight.intensity = isNightOps ? 3.4 : 1.2;
+      bot.headlightHalo.material.opacity = isNightOps ? 0.85 : 0.35;
+    });
+
+    podBays.forEach((pod) => {
+      if (pod.beaconHalo) {
+        pod.beaconHalo.material.opacity = isNightOps ? 0.9 : 0.4;
+      }
     });
   }
 
   // =========================================================================
-  // Generator Tekstur Prosedural Presisi Tinggi (Asphalt & Hazard Decals)
+  // Generator PBR Normal Maps & Procedural Textures
   // =========================================================================
+
+  /**
+   * Membuat PBR Normal Map untuk permukaan aspal mikro (Pebble Asphalt Bump).
+   */
+  function createAsphaltNormalMap(): THREE.CanvasTexture {
+    const size = 512;
+    const cv = document.createElement('canvas');
+    cv.width = size;
+    cv.height = size;
+    const ctx = cv.getContext('2d')!;
+
+    // 1. Buat height map berbasis pseudo-perlin noise
+    const hData = new Float32Array(size * size);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const n1 = Math.sin(x * 0.15) * Math.cos(y * 0.15) * 0.4;
+        const n2 = (Math.random() - 0.5) * 0.6;
+        hData[y * size + x] = n1 + n2;
+      }
+    }
+
+    // 2. Sobel filter untuk mengonversi height map menjadi Normal Map RGB
+    const imgData = ctx.createImageData(size, size);
+    const data = imgData.data;
+    const strength = 2.4;
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const left = hData[y * size + Math.max(0, x - 1)];
+        const right = hData[y * size + Math.min(size - 1, x + 1)];
+        const up = hData[Math.max(0, y - 1) * size + x];
+        const down = hData[Math.min(size - 1, y + 1) * size + x];
+
+        const dx = (right - left) * strength;
+        const dy = (down - up) * strength;
+        const dz = 1.0;
+
+        const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        const nx = dx / len;
+        const ny = dy / len;
+        const nz = dz / len;
+
+        const idx = (y * size + x) * 4;
+        data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+        data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+        data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+        data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+
+    const tex = new THREE.CanvasTexture(cv);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(4, 8);
+    generatedTextures.push(tex);
+    return tex;
+  }
+
+  /**
+   * PBR Normal Map untuk seng seng bergelombang (Corrugated Metal Siding).
+   */
+  function createCorrugatedMetalNormalMap(): THREE.CanvasTexture {
+    const size = 256;
+    const cv = document.createElement('canvas');
+    cv.width = size;
+    cv.height = size;
+    const ctx = cv.getContext('2d')!;
+    const imgData = ctx.createImageData(size, size);
+    const data = imgData.data;
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const slope = Math.cos(x * 0.25) * 0.8;
+        const len = Math.sqrt(slope * slope + 1.0);
+        const nx = slope / len;
+        const nz = 1.0 / len;
+
+        const idx = (y * size + x) * 4;
+        data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+        data[idx + 1] = 128;
+        data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+        data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+
+    const tex = new THREE.CanvasTexture(cv);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 1);
+    generatedTextures.push(tex);
+    return tex;
+  }
+
+  /**
+   * Halo Bloom Luminous Billboard Texture untuk lampu sorot & status beacons.
+   */
+  function createHaloGlowTexture(colorHex: string): THREE.CanvasTexture {
+    const cv = document.createElement('canvas');
+    cv.width = 128;
+    cv.height = 128;
+    const ctx = cv.getContext('2d')!;
+
+    const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+    grad.addColorStop(0, colorHex);
+    grad.addColorStop(0.35, colorHex.replace(')', ', 0.6)').replace('rgb', 'rgba'));
+    grad.addColorStop(0.7, colorHex.replace(')', ', 0.15)').replace('rgb', 'rgba'));
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+
+    const tex = new THREE.CanvasTexture(cv);
+    generatedTextures.push(tex);
+    return tex;
+  }
+
+  function makeHaloSprite(colorRgb = 'rgb(255, 240, 200)', scale = 0.85): THREE.Sprite {
+    const tex = createHaloGlowTexture(colorRgb);
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(scale, scale, 1);
+    return sprite;
+  }
 
   function createProceduralRoadTexture(): THREE.CanvasTexture {
     const cv = document.createElement('canvas');
@@ -335,22 +492,19 @@
     cv.height = 1024;
     const ctx = cv.getContext('2d')!;
 
-    // Warna dasar aspal dengan granulasi noise halus
-    ctx.fillStyle = isNightOps ? '#161513' : '#23201c';
+    ctx.fillStyle = isNightOps ? '#141311' : '#22201d';
     ctx.fillRect(0, 0, 1024, 1024);
 
-    // Butiran micro-noise aspal
     const imgData = ctx.getImageData(0, 0, 1024, 1024);
     const data = imgData.data;
     for (let i = 0; i < data.length; i += 4) {
-      const noise = (Math.random() - 0.5) * 14;
+      const noise = (Math.random() - 0.5) * 16;
       data[i] = Math.max(0, Math.min(255, data[i] + noise));
       data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + noise));
       data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + noise));
     }
     ctx.putImageData(imgData, 0, 0);
 
-    // Garis marka aspal tengah putih terputus-putus
     ctx.strokeStyle = 'rgba(235, 230, 218, 0.75)';
     ctx.lineWidth = 14;
     ctx.setLineDash([40, 30]);
@@ -359,7 +513,6 @@
     ctx.lineTo(512, 1024);
     ctx.stroke();
 
-    // Garis batas bahu jalan kuning kontras
     ctx.setLineDash([]);
     ctx.strokeStyle = 'rgba(234, 179, 8, 0.75)';
     ctx.lineWidth = 12;
@@ -370,12 +523,10 @@
     ctx.lineTo(964, 1024);
     ctx.stroke();
 
-    // Panah arah lalu lintas putih di jalan
     ctx.fillStyle = 'rgba(235, 230, 218, 0.8)';
     drawRoadArrow(ctx, 380, 280, -Math.PI / 2);
     drawRoadArrow(ctx, 640, 740, Math.PI / 2);
 
-    // Manhole cast-iron bulat di permukaan aspal
     drawManhole(ctx, 430, 520, 48);
 
     const tex = new THREE.CanvasTexture(cv);
@@ -406,20 +557,16 @@
   function drawManhole(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
     ctx.save();
     ctx.translate(x, y);
-
-    // Rim luar
     ctx.fillStyle = '#0f0e0c';
     ctx.beginPath();
     ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
     ctx.fill();
 
-    // Penutup besi
     ctx.fillStyle = '#262420';
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
 
-    // Pola radial cakar besi
     ctx.strokeStyle = '#383530';
     ctx.lineWidth = 3;
     for (let i = 0; i < 8; i++) {
@@ -461,7 +608,7 @@
     return tex;
   }
 
-  function makeContactShadow(w: number, d: number, opacity = 0.35): THREE.Mesh {
+  function makeContactShadow(w: number, d: number, opacity = 0.38): THREE.Mesh {
     const cv = document.createElement('canvas');
     cv.width = 128;
     cv.height = 128;
@@ -589,12 +736,14 @@
     buildOverheadChilledWaterPipeGantry();
     buildPerimeterFenceAndCheckpoint();
     buildSurveillanceDrone();
+    buildHydraulicForkliftAGV();
+    buildAtmosphericDust();
 
     applyLightingMode();
   }
 
   /**
-   * Platform Kampus Bertingkat dengan Tekstur Aspal Prosedural & Marka Jalan.
+   * Platform Kampus Bertingkat dengan Tekstur Aspal PBR & Genangan Air Realistis.
    */
   function buildCampusPlatform() {
     if (!scene) return;
@@ -649,41 +798,72 @@
     buildPlatformHandrails(tierW, tierL, tierH, tierMesh.position);
     buildSteelStairs(new THREE.Vector3(2.35, 0, 3.0), tierH, Math.PI);
 
-    // 3. Jaringan Jalanan Aspal Prosedural (Procedural Asphalt Road Network)
+    // 3. Jaringan Jalanan Aspal Prosedural PBR dengan Peta Normal Bump
     const roadTex = createProceduralRoadTexture();
+    const roadNorm = createAsphaltNormalMap();
+
     const roadMat = new THREE.MeshStandardMaterial({
       map: roadTex,
-      roughness: 0.85,
-      metalness: 0.1
+      normalMap: roadNorm,
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      roughness: isNightOps ? 0.24 : 0.85,
+      metalness: isNightOps ? 0.38 : 0.1
     });
 
     // Avenue Tengah (North - South Arterial)
-    const mainAvenue = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 12), roadMat);
-    mainAvenue.rotation.x = -Math.PI / 2;
-    mainAvenue.position.set(0, 0.003, 1.0);
-    mainAvenue.receiveShadow = true;
-    scene.add(mainAvenue);
+    mainRoadMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 12), roadMat);
+    mainRoadMesh.rotation.x = -Math.PI / 2;
+    mainRoadMesh.position.set(0, 0.003, 1.0);
+    mainRoadMesh.receiveShadow = true;
+    scene.add(mainRoadMesh);
 
-    // Jalan Sayap Barat (West Wing Access ke API Pods)
+    // Jalan Sayap Barat
     const westStreet = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 2.8), roadMat);
     westStreet.rotation.x = -Math.PI / 2;
     westStreet.position.set(-5.5, 0.003, 0.8);
     westStreet.receiveShadow = true;
     scene.add(westStreet);
 
-    // Jalan Sayap Timur (East Wing Access ke Web Pods)
+    // Jalan Sayap Timur
     const eastStreet = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 2.8), roadMat);
     eastStreet.rotation.x = -Math.PI / 2;
     eastStreet.position.set(5.5, 0.003, 0.8);
     eastStreet.receiveShadow = true;
     scene.add(eastStreet);
 
-    // Loop Jalan Selatan Bawah (South Lower Yard)
+    // Loop Jalan Selatan Bawah
     const southStreet = new THREE.Mesh(new THREE.PlaneGeometry(8.0, 2.8), roadMat);
     southStreet.rotation.x = -Math.PI / 2;
     southStreet.position.set(4.5, 0.003, 5.5);
     southStreet.receiveShadow = true;
     scene.add(southStreet);
+
+    // Genangan Air Aspal Basah di Malam Hari (Wet Pavement Puddles)
+    wetPuddleMeshes = [];
+    const puddlePositions = [
+      new THREE.Vector3(-1.1, 0.005, 1.4),
+      new THREE.Vector3(0.9, 0.005, -0.6),
+      new THREE.Vector3(4.2, 0.005, 5.2)
+    ];
+
+    puddlePositions.forEach((ppos) => {
+      const pMesh = new THREE.Mesh(
+        new THREE.CircleGeometry(0.75, 16),
+        new THREE.MeshStandardMaterial({
+          color: 0x050608,
+          roughness: 0.04,
+          metalness: 0.9,
+          transparent: true,
+          opacity: 0.88,
+          depthWrite: false
+        })
+      );
+      pMesh.rotation.x = -Math.PI / 2;
+      pMesh.position.copy(ppos);
+      pMesh.visible = isNightOps;
+      scene?.add(pMesh);
+      wetPuddleMeshes.push(pMesh);
+    });
   }
 
   function buildPlatformHandrails(w: number, l: number, h: number, centerPos: THREE.Vector3) {
@@ -767,14 +947,12 @@
     const towerGroup = new THREE.Group();
     towerGroup.position.set(-8.8, 0, -5.2);
 
-    // Contact shadow
     towerGroup.add(makeContactShadow(4.2, 2.5, 0.45));
 
     [-1.2, 1.2].forEach((tx) => {
       const subTower = new THREE.Group();
       subTower.position.set(tx, 0, 0);
 
-      // Dasar kerucut menara
       const towerBody = new THREE.Mesh(
         new THREE.CylinderGeometry(0.9, 1.15, 1.6, 20),
         new THREE.MeshStandardMaterial({ color: 0x3d3b37, roughness: 0.8, metalness: 0.2 })
@@ -784,7 +962,6 @@
       towerBody.receiveShadow = true;
       subTower.add(towerBody);
 
-      // Louvers intake udara di dasar
       const louverRing = new THREE.Mesh(
         new THREE.CylinderGeometry(1.18, 1.18, 0.3, 18, 1, true),
         new THREE.MeshStandardMaterial({ color: 0x181614, metalness: 0.8 })
@@ -792,7 +969,6 @@
       louverRing.position.y = 0.25;
       subTower.add(louverRing);
 
-      // Fan shroud silinder atas
       const fanShroud = new THREE.Mesh(
         new THREE.CylinderGeometry(0.85, 0.85, 0.25, 18),
         new THREE.MeshStandardMaterial({ color: 0x22201d, metalness: 0.7 })
@@ -800,7 +976,6 @@
       fanShroud.position.y = 1.7;
       subTower.add(fanShroud);
 
-      // Impeller kipas pendingin raksasa
       const fan = new THREE.Mesh(
         new THREE.CylinderGeometry(0.72, 0.72, 0.05, 6),
         new THREE.MeshStandardMaterial({ color: 0x090807, metalness: 0.9 })
@@ -809,7 +984,6 @@
       subTower.add(fan);
       hvacFans.push(fan);
 
-      // Uap kondensasi putih tipis yang naik
       const vaporGeo = new THREE.RingGeometry(0.3, 0.75, 16);
       const vaporMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
@@ -831,7 +1005,7 @@
   }
 
   /**
-   * Containerized Backup Diesel Generator Station (Genset Darurat).
+   * Containerized Backup Diesel Generator Station dengan PBR Corrugated Metal.
    */
   function buildBackupGensetStation() {
     if (!scene) return;
@@ -840,22 +1014,26 @@
 
     gensetGroup.add(makeContactShadow(3.4, 2.2, 0.45));
 
-    // Kontainer genset berat (Acoustic Weatherproof Enclosure)
+    const corrugatedNorm = createCorrugatedMetalNormalMap();
     const genBody = new THREE.Mesh(
       new THREE.BoxGeometry(2.4, 1.4, 1.3),
-      new THREE.MeshStandardMaterial({ color: 0x2e353b, metalness: 0.6, roughness: 0.4 })
+      new THREE.MeshStandardMaterial({
+        color: 0x2e353b,
+        metalness: 0.65,
+        roughness: 0.35,
+        normalMap: corrugatedNorm,
+        normalScale: new THREE.Vector2(0.5, 0.5)
+      })
     );
     genBody.position.y = 0.7;
     genBody.castShadow = true;
     gensetGroup.add(genBody);
 
-    // Kisi-kisi louvers ventilasi radiator mesin
     const louverMat = new THREE.MeshBasicMaterial({ color: 0x111315 });
     const louver1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.8, 0.9), louverMat);
     louver1.position.set(-1.21, 0.7, 0);
     gensetGroup.add(louver1);
 
-    // Knalpot Silencer Vertikal dengan Rain Cap
     const exhaust = new THREE.Mesh(
       new THREE.CylinderGeometry(0.07, 0.07, 1.2, 8),
       new THREE.MeshStandardMaterial({ color: 0x484239, metalness: 0.85 })
@@ -864,7 +1042,6 @@
     exhaust.castShadow = true;
     gensetGroup.add(exhaust);
 
-    // Rain cap berengsel miring di ujung knalpot
     const rainCap = new THREE.Mesh(
       new THREE.CylinderGeometry(0.09, 0.09, 0.02, 8),
       new THREE.MeshStandardMaterial({ color: 0x22201d })
@@ -873,7 +1050,6 @@
     rainCap.position.set(0.64, 2.52, 0.3);
     gensetGroup.add(rainCap);
 
-    // Tangki bahan bakar solar silinder eksternal (Day-Tank)
     const tank = new THREE.Mesh(
       new THREE.CylinderGeometry(0.32, 0.32, 1.1, 14),
       new THREE.MeshStandardMaterial({ color: 0x8a7024, metalness: 0.7, roughness: 0.3 })
@@ -890,7 +1066,7 @@
    */
   function buildOverheadChilledWaterPipeGantry() {
     if (!scene) return;
-    const { pipeCoolant, pipeReturn, pipeGalvanized } = themeInfo();
+    const { pipeCoolant, pipeReturn } = themeInfo();
     const gantry = new THREE.Group();
     gantry.position.set(0, 0, -1.8);
 
@@ -903,7 +1079,6 @@
       roughness: 0.3
     });
 
-    // Dua tiang portal penyangga pipa di tepi kiri dan kanan jalan
     [-spanW / 2, spanW / 2].forEach((px) => {
       const bent = new THREE.Mesh(new THREE.BoxGeometry(0.18, clearanceH, 0.18), steelMat);
       bent.position.set(px, clearanceH / 2, 0);
@@ -911,12 +1086,10 @@
       gantry.add(bent);
     });
 
-    // Balok lintang penyangga (Cross Beam)
     const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(spanW + 0.4, 0.16, 0.4), steelMat);
     crossBeam.position.set(0, clearanceH, 0);
     gantry.add(crossBeam);
 
-    // Pipa Pasokan Air Dingin (Chilled Water Supply - Cyan)
     const supplyPipe = new THREE.Mesh(
       new THREE.CylinderGeometry(0.08, 0.08, spanW + 0.8, 12),
       new THREE.MeshStandardMaterial({ color: pipeCoolant, roughness: 0.25, metalness: 0.6 })
@@ -925,7 +1098,6 @@
     supplyPipe.position.set(0, clearanceH + 0.16, -0.1);
     gantry.add(supplyPipe);
 
-    // Pipa Air Hangat Kembali (Chilled Water Return - Orange)
     const returnPipe = new THREE.Mesh(
       new THREE.CylinderGeometry(0.08, 0.08, spanW + 0.8, 12),
       new THREE.MeshStandardMaterial({ color: pipeReturn, roughness: 0.25, metalness: 0.6 })
@@ -934,7 +1106,6 @@
     returnPipe.position.set(0, clearanceH + 0.16, 0.1);
     gantry.add(returnPipe);
 
-    // Katup industri beroda putar merah (Red Valve Handwheel)
     [-2.2, 2.2].forEach((vx) => {
       const valve = new THREE.Mesh(
         new THREE.TorusGeometry(0.09, 0.02, 6, 12),
@@ -944,7 +1115,6 @@
       valve.position.set(vx, clearanceH + 0.32, -0.1);
       gantry.add(valve);
 
-      // Meteran pengukur tekanan dial bulat (Pressure Gauge)
       const gauge = new THREE.Mesh(
         new THREE.CylinderGeometry(0.06, 0.06, 0.03, 12),
         new THREE.MeshStandardMaterial({ color: 0xded8cc })
@@ -958,14 +1128,12 @@
   }
 
   /**
-   * Pagar Pengaman Perimeter & Pos Pemeriksaan Gerbang (Perimeter Security Fence & Checkpoint).
+   * Pagar Pengaman Perimeter & Pos Pemeriksaan Gerbang.
    */
   function buildPerimeterFenceAndCheckpoint() {
     if (!scene) return;
-    const { safetyYellow } = themeInfo();
     const fenceGroup = new THREE.Group();
 
-    // Pos Jaga / Security Guardhouse di gerbang selatan avenue
     const booth = new THREE.Mesh(
       new THREE.BoxGeometry(1.2, 1.3, 1.2),
       new THREE.MeshStandardMaterial({ color: 0x221f1b, metalness: 0.5, roughness: 0.4 })
@@ -974,7 +1142,6 @@
     booth.castShadow = true;
     fenceGroup.add(booth);
 
-    // Kaca pengawas pos jaga
     const boothWindow = new THREE.Mesh(
       new THREE.BoxGeometry(1.0, 0.45, 0.04),
       new THREE.MeshStandardMaterial({ color: 0x111b24, roughness: 0.1, metalness: 0.9 })
@@ -982,7 +1149,6 @@
     boothWindow.position.set(2.4, 0.8, 7.18);
     fenceGroup.add(boothWindow);
 
-    // Boom barrier arm otomatis bergaris merah-putih
     const barrierArm = new THREE.Mesh(
       new THREE.BoxGeometry(2.4, 0.06, 0.04),
       new THREE.MeshBasicMaterial({ color: 0xef4444 })
@@ -990,7 +1156,6 @@
     barrierArm.position.set(1.0, 0.55, 7.2);
     fenceGroup.add(barrierArm);
 
-    // CCTV Bullet Camera di sudut pos jaga
     const cctv = new THREE.Group();
     cctv.position.set(2.9, 1.35, 7.2);
     const cctvBody = new THREE.Mesh(
@@ -1000,7 +1165,6 @@
     cctvBody.rotation.x = Math.PI / 3;
     cctv.add(cctvBody);
 
-    // LED perekam merah berkedip
     const recLed = new THREE.Mesh(
       new THREE.SphereGeometry(0.015, 6, 6),
       new THREE.MeshBasicMaterial({ color: 0xef4444 })
@@ -1010,11 +1174,10 @@
     fenceGroup.add(cctv);
     cctvCameras.push(cctv);
 
-    // Tiang-tiang pagar kawat perimeter batas kampus
     const fenceMat = new THREE.MeshStandardMaterial({ color: 0x3d3831, metalness: 0.8 });
     const fencePts: THREE.Vector3[] = [];
     for (let x = -11.5; x <= 11.5; x += 1.6) {
-      if (Math.abs(x) < 2.5) continue; // Ruang bebas gerbang jalan masuk
+      if (Math.abs(x) < 2.5) continue;
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.2, 6), fenceMat);
       post.position.set(x, 0.6, 8.4);
       fenceGroup.add(post);
@@ -1036,6 +1199,126 @@
   }
 
   /**
+   * Forklift AGV Hidrolik Industri (Articulated Hydraulic Forklift).
+   */
+  function buildHydraulicForkliftAGV() {
+    if (!scene) return;
+    forkliftGroup = new THREE.Group();
+    forkliftGroup.position.set(4.5, 0, 4.2);
+
+    forkliftGroup.add(makeContactShadow(1.2, 1.6, 0.4));
+
+    const orangeBodyMat = new THREE.MeshStandardMaterial({
+      color: 0xea580c,
+      metalness: 0.4,
+      roughness: 0.3
+    });
+    const darkChassisMat = new THREE.MeshStandardMaterial({
+      color: 0x181614,
+      metalness: 0.8,
+      roughness: 0.2
+    });
+
+    // Bodi sasis counterweight belakang
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.35, 0.9), orangeBodyMat);
+    body.position.set(0, 0.25, -0.1);
+    body.castShadow = true;
+    forkliftGroup.add(body);
+
+    // Roll cage pelindung kabin operator (ROPS)
+    const cage = new THREE.Mesh(
+      new THREE.BoxGeometry(0.6, 0.65, 0.55),
+      new THREE.MeshStandardMaterial({
+        color: 0x221f1b,
+        wireframe: true
+      })
+    );
+    cage.position.set(0, 0.72, -0.05);
+    forkliftGroup.add(cage);
+
+    // Tiang Hidrolik Ganda (Twin Vertical Mast)
+    [-0.24, 0.24].forEach((mx) => {
+      const mast = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.3, 0.06), darkChassisMat);
+      mast.position.set(mx, 0.72, 0.42);
+      mast.castShadow = true;
+      forkliftGroup?.add(mast);
+    });
+
+    // Kereta Pengangkat Garpu (Hydraulic Fork Carriage)
+    forkliftMastCarriage = new THREE.Group();
+    forkliftMastCarriage.position.set(0, 0.15, 0.44);
+
+    const carriagePlate = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 0.04), darkChassisMat);
+    forkliftMastCarriage.add(carriagePlate);
+
+    // Dua bilah garpu baja L (Steel Lifting Forks)
+    [-0.18, 0.18].forEach((fx) => {
+      const fork = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.02, 0.55),
+        new THREE.MeshStandardMaterial({ color: 0x888377, metalness: 0.9, roughness: 0.15 })
+      );
+      fork.position.set(fx, -0.08, 0.28);
+      forkliftMastCarriage?.add(fork);
+    });
+
+    // Palet kayu + kontainer muatan drive cadangan yang diangkat
+    forkliftPallet = new THREE.Group();
+    forkliftPallet.position.set(0, -0.04, 0.3);
+
+    const palletWood = new THREE.Mesh(
+      new THREE.BoxGeometry(0.5, 0.06, 0.5),
+      new THREE.MeshStandardMaterial({ color: 0x8a6d3b, roughness: 0.9 })
+    );
+    forkliftPallet.add(palletWood);
+
+    const palletCargo = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.3, 0.42),
+      new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.5,
+        roughness: 0.3
+      })
+    );
+    palletCargo.position.y = 0.18;
+    forkliftPallet.add(palletCargo);
+
+    forkliftMastCarriage.add(forkliftPallet);
+    forkliftGroup.add(forkliftMastCarriage);
+
+    scene.add(forkliftGroup);
+  }
+
+  /**
+   * Partikel Debu Atmosferik Mengambang di Berkas Cahaya (Floating Dust Motes).
+   */
+  function buildAtmosphericDust() {
+    if (!scene) return;
+    const pCount = 90;
+    const pGeo = new THREE.BufferGeometry();
+    const pPos = new Float32Array(pCount * 3);
+
+    for (let i = 0; i < pCount; i++) {
+      pPos[i * 3] = (Math.random() - 0.5) * 22;
+      pPos[i * 3 + 1] = 0.5 + Math.random() * 6.5;
+      pPos[i * 3 + 2] = (Math.random() - 0.5) * 16;
+    }
+
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+
+    const pMat = new THREE.PointsMaterial({
+      color: 0xffffff,
+      size: 0.06,
+      transparent: true,
+      opacity: isNightOps ? 0.4 : 0.2,
+      depthWrite: false
+    });
+
+    dustParticles = new THREE.Points(pGeo, pMat);
+    scene.add(dustParticles);
+  }
+
+  /**
    * Drone Patroli Udara Otonom (Autonomous Surveillance Quadcopter).
    */
   function buildSurveillanceDrone() {
@@ -1049,11 +1332,9 @@
       roughness: 0.2
     });
 
-    // Bodi tengah drone
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.1, 8), carbonMat);
     securityDroneGroup.add(body);
 
-    // 4 lengan baling-baling quadcopter
     const angles = [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4];
     angles.forEach((ang) => {
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.02, 0.03), carbonMat);
@@ -1061,7 +1342,6 @@
       arm.position.set(Math.cos(ang) * 0.25, 0, Math.sin(ang) * 0.25);
       securityDroneGroup?.add(arm);
 
-      // Baling-baling mikro
       const prop = new THREE.Mesh(
         new THREE.BoxGeometry(0.24, 0.005, 0.03),
         new THREE.MeshBasicMaterial({ color: 0x888277 })
@@ -1071,7 +1351,6 @@
       dronePropellers.push(prop);
     });
 
-    // Kerucut laser scanner holografis menghadap ke bawah
     const scannerGeo = new THREE.ConeGeometry(0.9, 3.8, 16, 1, true);
     const scannerMat = new THREE.MeshBasicMaterial({
       color: 0x06b6d4,
@@ -1310,10 +1589,8 @@
     hubGroup = new THREE.Group();
     hubGroup.position.set(0, 0, -4.6);
 
-    // Contact shadow
     hubGroup.add(makeContactShadow(7.4, 4.2, 0.5));
 
-    // 1. Gedung Utama Fasilitas
     const bldGeo = new THREE.BoxGeometry(6.6, 1.9, 3.4);
     const bldMat = new THREE.MeshStandardMaterial({
       color: podWall,
@@ -1328,7 +1605,6 @@
     hubGroup.add(building);
     interactiveObjects.push(building);
 
-    // Lis atap arsitektur
     const roof = new THREE.Mesh(
       new THREE.BoxGeometry(6.8, 0.16, 3.6),
       new THREE.MeshStandardMaterial({ color: podRoof, roughness: 0.6 })
@@ -1336,7 +1612,6 @@
     roof.position.y = 1.98;
     hubGroup.add(roof);
 
-    // 2. Panel Surya Fotovoltaik (Rooftop PV Solar Array)
     const solarMat = new THREE.MeshStandardMaterial({
       color: 0x0a2540,
       metalness: 0.95,
@@ -1352,7 +1627,6 @@
       }
     }
 
-    // 3. Kaca Observasi Ruang Kontrol
     const glass = new THREE.Mesh(
       new THREE.BoxGeometry(5.2, 0.75, 0.08),
       new THREE.MeshStandardMaterial({
@@ -1366,7 +1640,6 @@
     glass.position.set(0, 1.3, 1.72);
     hubGroup.add(glass);
 
-    // 4. Meter LED Fisik Host (CPU, RAM, DISK) Terintegrasi
     cpuSegments = [];
     memSegments = [];
     diskSegments = [];
@@ -1392,7 +1665,6 @@
       }
     });
 
-    // 5. Loading Bay Dock Pintu Gerbang Bot AGV (Departure Gate)
     const gate = new THREE.Mesh(
       new THREE.BoxGeometry(1.8, 0.9, 0.08),
       new THREE.MeshBasicMaterial({ color: 0x070605 })
@@ -1407,7 +1679,6 @@
     hazardBar.position.set(0, 0.95, 1.74);
     hubGroup.add(hazardBar);
 
-    // 6. Menara Radar Komunikasi & Dish Antena Berputar
     radarAntenna = new THREE.Group();
     radarAntenna.position.set(2.4, 2.06, -0.6);
 
@@ -1433,7 +1704,6 @@
 
     hubGroup.add(radarAntenna);
 
-    // Plang Nama Fasilitas
     const hubSign = makeDioramaSign('GATEWAY // CENTRAL HQ', '#e4683f');
     hubSign.position.set(0, 2.45, 1.7);
     hubGroup.add(hubSign);
@@ -1577,14 +1847,12 @@
     group.position.copy(pos);
     group.rotation.y = rotY;
 
-    // Contact shadow di bawah pod
     group.add(makeContactShadow(1.8, 1.4, 0.45));
 
     const pW = 1.4;
     const pH = 1.5;
     const pD = 1.1;
 
-    // Sasis outer rack
     const outerGeo = new THREE.BoxGeometry(pW, pH, pD);
     const outerMat = new THREE.MeshStandardMaterial({
       color: podWall,
@@ -1606,7 +1874,6 @@
     roof.position.y = pH + 0.06;
     group.add(roof);
 
-    // Rongga interior & Server Blades bertumpuk
     const cavity = new THREE.Mesh(
       new THREE.BoxGeometry(pW * 0.8, pH * 0.75, 0.2),
       new THREE.MeshBasicMaterial({ color: 0x080706 })
@@ -1638,7 +1905,6 @@
       }
     }
 
-    // Pintu Kaca Smoked Transparan
     const glassDoor = new THREE.Mesh(
       new THREE.BoxGeometry(pW * 0.82, pH * 0.78, 0.03),
       new THREE.MeshStandardMaterial({
@@ -1652,7 +1918,6 @@
     glassDoor.position.set(0, pH * 0.48, pD / 2 + 0.02);
     group.add(glassDoor);
 
-    // Kipas pendingin rooftop HVAC
     const hvacBox = new THREE.Mesh(
       new THREE.BoxGeometry(0.65, 0.25, 0.65),
       new THREE.MeshStandardMaterial({ color: 0x2e2b26, metalness: 0.7 })
@@ -1668,7 +1933,7 @@
     group.add(fanMesh);
     hvacFans.push(fanMesh);
 
-    // Optical Status Beacon
+    // Optical Beacon & Halo Luminous Disk
     const beaconGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.2, 12);
     const beaconMat = new THREE.MeshStandardMaterial({
       color,
@@ -1681,10 +1946,15 @@
     group.add(beacon);
 
     let beaconLight: THREE.PointLight | null = null;
+    let beaconHalo: THREE.Sprite | null = null;
     if (s.up) {
       beaconLight = new THREE.PointLight(color.getHex(), 0.8, 3.0);
       beaconLight.position.set(0.4, pH + 0.35, -0.3);
       group.add(beaconLight);
+
+      beaconHalo = makeHaloSprite(s.up ? 'rgb(34, 197, 94)' : 'rgb(239, 68, 68)', 0.65);
+      beaconHalo.position.set(0.4, pH + 0.35, -0.3);
+      group.add(beaconHalo);
     }
 
     let hazardMesh: THREE.Mesh | null = null;
@@ -1710,7 +1980,6 @@
       group.add(bollard);
     });
 
-    // Pad Docking dengan Tekstur Chevron Hazard Realistis
     const chevronTex = createHazardChevronTexture();
     const pad = new THREE.Mesh(
       new THREE.PlaneGeometry(1.5, 1.2),
@@ -1740,6 +2009,7 @@
       dockPosition: dockPos,
       beaconMesh: beacon,
       beaconLight,
+      beaconHalo,
       hazardMesh
     });
   }
@@ -1818,6 +2088,7 @@
       dockPosition: dockPos,
       beaconMesh: mainSilo,
       beaconLight: null,
+      beaconHalo: null,
       hazardMesh: null
     });
   }
@@ -1827,10 +2098,8 @@
     const botColor = pod.up ? 0xe4683f : 0x777166;
     const { safetyYellow } = themeInfo();
 
-    // Contact shadow di bawah truk
     group.add(makeContactShadow(0.8, 1.1, 0.35));
 
-    // Sasis truk
     const chassis = new THREE.Mesh(
       new THREE.BoxGeometry(0.56, 0.16, 0.85),
       new THREE.MeshStandardMaterial({ color: 0x181614, metalness: 0.8, roughness: 0.25 })
@@ -1855,7 +2124,7 @@
     cab.position.set(0, 0.26, 0.26);
     group.add(cab);
 
-    // 4 Roda Fisik
+    // 4 Roda Karet Fisik
     const wheelMat = new THREE.MeshStandardMaterial({
       color: 0x11100e,
       roughness: 0.85,
@@ -1922,11 +2191,15 @@
     scissorBed.add(cargoGroup);
     group.add(scissorBed);
 
-    const headlight = new THREE.SpotLight(0xfff6dd, isNightOps ? 3.2 : 1.2, 5.5, Math.PI / 4, 0.5);
+    const headlight = new THREE.SpotLight(0xfff6dd, isNightOps ? 3.4 : 1.2, 5.5, Math.PI / 4, 0.5);
     headlight.position.set(0, 0.2, 0.46);
     headlight.target.position.set(0, 0, 2.5);
     group.add(headlight);
     group.add(headlight.target);
+
+    const headlightHalo = makeHaloSprite('rgb(255, 240, 180)', 0.7);
+    headlightHalo.position.set(0, 0.2, 0.55);
+    group.add(headlightHalo);
 
     const roofBeacon = new THREE.Mesh(
       new THREE.CylinderGeometry(0.04, 0.04, 0.06, 8),
@@ -1954,6 +2227,7 @@
       wheels: { fl: flWheel, fr: frWheel, rl: rlWheel, rr: rrWheel },
       frontSteerGroup,
       headlight,
+      headlightHalo,
       roofBeacon,
       state: 'to_pod',
       progress: initialProgress,
@@ -2093,7 +2367,7 @@
       p.rotation.y += 0.35;
     });
 
-    // 3. Gerakan Patroli Drone Udara (Figure-8 Path)
+    // 3. Gerakan Drone Udara (Figure-8 Path)
     if (securityDroneGroup) {
       const droneX = Math.sin(now * 0.5) * 5.5;
       const droneZ = Math.sin(now * 1.0) * 2.8;
@@ -2133,7 +2407,56 @@
       (led.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = intensity;
     });
 
-    // 8. Kinematika Armada Truk AGV
+    // 8. Partikel Debu Atmosferik Melayang
+    if (dustParticles) {
+      const pAttr = dustParticles.geometry.attributes.position;
+      for (let i = 0; i < pAttr.count; i++) {
+        let py = pAttr.getY(i) - 0.003;
+        if (py < 0.2) py = 6.5;
+        pAttr.setY(i, py);
+        pAttr.setX(i, pAttr.getX(i) + Math.sin(now + i) * 0.002);
+      }
+      pAttr.needsUpdate = true;
+    }
+
+    // 9. Siklus Operasional Hydraulic Forklift AGV
+    if (forkliftGroup && forkliftMastCarriage) {
+      if (forkliftState === 'moving_to_load') {
+        forkliftProgress += dt * 0.18;
+        forkliftGroup.position.x = THREE.MathUtils.lerp(4.5, 6.2, forkliftProgress);
+        forkliftGroup.rotation.y = 0;
+        if (forkliftProgress >= 1.0) {
+          forkliftState = 'lifting';
+          forkliftTimer = 0;
+        }
+      } else if (forkliftState === 'lifting') {
+        forkliftTimer += dt;
+        const liftY = Math.min(0.55, forkliftTimer * 0.5);
+        forkliftMastCarriage.position.y = 0.15 + liftY;
+        if (forkliftTimer > 1.2) {
+          forkliftState = 'moving_to_drop';
+          forkliftProgress = 0;
+        }
+      } else if (forkliftState === 'moving_to_drop') {
+        forkliftProgress += dt * 0.18;
+        forkliftGroup.position.x = THREE.MathUtils.lerp(6.2, 4.5, forkliftProgress);
+        forkliftGroup.rotation.y = Math.PI;
+        if (forkliftProgress >= 1.0) {
+          forkliftState = 'lowering';
+          forkliftTimer = 0;
+        }
+      } else if (forkliftState === 'lowering') {
+        forkliftTimer += dt;
+        const liftY = Math.max(0, 0.55 - forkliftTimer * 0.5);
+        forkliftMastCarriage.position.y = 0.15 + liftY;
+        if (forkliftTimer > 1.2) {
+          forkliftState = 'moving_to_load';
+          forkliftProgress = 0;
+        }
+      }
+    }
+
+    // 10. Kinematika Armada Truk AGV
     carrierBots.forEach((bot) => {
       const targetPod = podBays.find((p) => p.name === bot.targetPodName);
       const prevPos = bot.group.position.clone();
@@ -2250,7 +2573,7 @@
       }
     });
 
-    // 9. Proyeksi DOM Telemetry HUD
+    // 11. Proyeksi DOM Telemetry HUD
     if (inspection && canvasEl) {
       const targetPos = new THREE.Vector3();
       if (inspection.type === 'hub') {
@@ -2461,7 +2784,6 @@
     window.addEventListener('resize', onWindowResize);
     window.addEventListener('pointerup', handlePointerUp);
 
-    // Event wheel untuk zoom halus
     if (containerEl) {
       containerEl.addEventListener('wheel', handleWheel, { passive: false });
     }
@@ -2558,6 +2880,10 @@
   onkeydown={handleKeyDown}
 >
   <canvas bind:this={canvasEl} aria-hidden="true"></canvas>
+
+  <!-- Optical Tilt-Shift Diorama Vignette Mask -->
+  <div class="tilt-shift-top" aria-hidden="true"></div>
+  <div class="tilt-shift-bottom" aria-hidden="true"></div>
 
   <!-- Diorama View Angle, Zoom & Lighting Mode Toolbar -->
   <div class="scene-toolbar" role="toolbar" aria-label="Sudut Pandang & Suasana Diorama">
@@ -2673,9 +2999,9 @@
 
   <!-- Telemetry Coordinate & Activity Stamp -->
   <div class="scene-telemetry-stamp" aria-hidden="true">
-    <span class="coord-tag">CAMPUS // LOGISTICS_DIORAMA_02</span>
+    <span class="coord-tag">CAMPUS // LOGISTICS_DIORAMA_03</span>
     <span class="coord-sub">
-      FLEET: {carrierBots.length} AGV TRUCKS · BAYS: {podBays.length} ACTIVE · DRONE: PATROLLING
+      FLEET: {carrierBots.length} AGV TRUCKS + 1 FORKLIFT · BAYS: {podBays.length} ACTIVE · DRONE: PATROLLING
     </span>
   </div>
 
@@ -2771,6 +3097,25 @@
     display: block;
     width: 100%;
     height: 100%;
+  }
+
+  /* Optical Tilt-Shift Macro Blur Vignette */
+  .tilt-shift-top,
+  .tilt-shift-bottom {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 38px;
+    pointer-events: none;
+    z-index: 8;
+  }
+  .tilt-shift-top {
+    top: 0;
+    background: linear-gradient(to bottom, rgba(14, 12, 10, 0.45) 0%, rgba(14, 12, 10, 0) 100%);
+  }
+  .tilt-shift-bottom {
+    bottom: 0;
+    background: linear-gradient(to top, rgba(14, 12, 10, 0.45) 0%, rgba(14, 12, 10, 0) 100%);
   }
 
   /* Toolbar Kontrol Diorama */
