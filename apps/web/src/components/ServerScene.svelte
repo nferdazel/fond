@@ -69,6 +69,7 @@
   let envRT: THREE.WebGLRenderTarget | null = null;
   let raf = 0;
   let running = false;
+  let lastFrameTime = 0;
 
   // Camera: High-Altitude Grand Panoramic Perspective
   const PANORAMA_POS = new THREE.Vector3(0, 110, 135);
@@ -949,7 +950,7 @@
     fleetSpecs.forEach((spec) => {
       for (let i = 0; i < spec.count; i++) {
         const startT = (vehIdx / 11) * Math.PI * 2;
-        const targetDistrictIdx = (vehIdx % 5) + 1; // 1 to 5
+        const targetDistrictIdx = (vehIdx * 2 + 1) % 6; // distribute across all 6 buildings
         const veh = createKinematicVehicle(
           spec.type,
           `VEH-${vehIdx + 1}`,
@@ -1335,7 +1336,8 @@
     if (!running || !renderer || !scene || !camera) return;
     raf = requestAnimationFrame(animate);
     const now = performance.now() / 1000;
-    const dt = 0.016;
+    const dt = lastFrameTime === 0 ? 0.016 : Math.min(0.05, Math.max(0.005, now - lastFrameTime));
+    lastFrameTime = now;
 
     // 1. Camera Tracking Focus
     if (activeTrack && activeTrack.type === 'vehicle') {
@@ -1381,11 +1383,12 @@
   }
 
   function stepRealisticVehicle(v: KinematicVehicle, dt: number, now: number) {
-    const targetBld = buildings[v.targetDistrictIdx] || buildings[1];
+    const targetBld = buildings[v.targetDistrictIdx] || buildings[0];
     let blinkLeft = false;
     let blinkRight = false;
 
     // Angular delta to target building (which is on the LEFT)
+    // Positive means target building is ahead of the vehicle in the direction of travel
     let angleDelta = targetBld.angle - v.t;
     while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
     while (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
@@ -1394,58 +1397,67 @@
       v.targetLateral = -1.8; // Right lane (Express Overtake)
       v.targetSpeed = v.baseSpeed;
 
-      // Approaching building on the left -> signal left and prepare to merge to left curb
-      if (angleDelta > 0.06 && angleDelta < 0.36) {
+      // Approaching destination building on the left -> signal left and prepare to merge to left laybay
+      if (angleDelta > 0.08 && angleDelta < 0.42) {
         v.state = 'braking_dropoff';
       }
     } else if (v.state === 'braking_dropoff') {
       blinkLeft = true;
-      v.targetLateral = 4.8; // Move outward to the LEFT into building's dropoff laybay
-      v.targetSpeed = 0.0; // Smooth braking to stop
+      v.targetLateral = 4.6; // Move outward to the LEFT into building's dropoff laybay
 
-      if (Math.abs(angleDelta) < 0.04 && v.speed < 0.05) {
+      // Decelerate smoothly proportional to remaining distance to the building laybay
+      const approachRatio = Math.max(0.18, angleDelta / 0.42);
+      v.targetSpeed = v.baseSpeed * Math.min(1.0, approachRatio);
+
+      // Transition to halt when arriving at the dropoff line
+      if (angleDelta <= 0.04 || angleDelta < 0) {
         v.speed = 0;
+        v.targetSpeed = 0;
         v.state = 'service_halt';
         v.timer = 0;
       }
     } else if (v.state === 'service_halt') {
       v.timer += dt;
+      v.speed = 0;
+      v.targetSpeed = 0;
       blinkLeft = true;
       blinkRight = true; // hazard lights
-      v.doorProgress = Math.min(1.0, v.doorProgress + dt * 2.5);
+      v.doorProgress = Math.min(1.0, v.doorProgress + dt * 3.0);
 
-      // Service time directly derived from actual telemetry latency
-      const turnaround = Math.max(1.8, (targetBld?.millis || 55) / 40);
+      // Service turnaround time directly derived from actual telemetry latency
+      const turnaround = Math.max(1.4, Math.min(3.2, (targetBld?.millis || 50) / 45));
       if (v.timer >= turnaround) {
-        v.doorProgress = Math.max(0.0, v.doorProgress - dt * 2.5);
+        v.doorProgress = Math.max(0.0, v.doorProgress - dt * 3.0);
         if (v.doorProgress <= 0.05) {
           v.state = 'accelerating_merge';
+          // Progress to the next district around the ring
+          v.targetDistrictIdx = (v.targetDistrictIdx + 1) % (buildings.length || 6);
           v.timer = 0;
         }
       }
     } else if (v.state === 'accelerating_merge') {
+      v.timer += dt;
       blinkRight = true;
       v.targetLateral = -1.8; // Accelerate back to inner express lane
       v.targetSpeed = v.baseSpeed;
 
-      if (Math.abs(v.lateralOffset - -1.8) < 0.3) {
+      if (Math.abs(v.lateralOffset - -1.8) < 0.35 || v.timer > 2.5) {
         v.state = 'cruising_express';
-        v.targetDistrictIdx = (v.targetDistrictIdx % 5) + 1;
       }
     }
 
     // A. Acceleration & Braking with Smoothing
     const prevSpeed = v.speed;
-    v.speed = THREE.MathUtils.lerp(v.speed, v.targetSpeed, dt * 2.5);
+    v.speed = THREE.MathUtils.lerp(v.speed, v.targetSpeed, dt * 2.8);
     v.accel = (v.speed - prevSpeed) / dt;
 
     // B. Lateral Merge to Left / Right
     const prevLateral = v.lateralOffset;
-    v.lateralOffset = THREE.MathUtils.lerp(v.lateralOffset, v.targetLateral, dt * 2.8);
+    v.lateralOffset = THREE.MathUtils.lerp(v.lateralOffset, v.targetLateral, dt * 2.5);
     const lateralRate = (v.lateralOffset - prevLateral) / dt;
 
-    // C. Forward Progress around Beltway Loop
-    v.t = (v.t + v.speed * dt * 0.42) % (Math.PI * 2);
+    // C. Forward Progress around Beltway Loop (Counterclockwise)
+    v.t = (v.t + v.speed * dt + Math.PI * 2) % (Math.PI * 2);
 
     // D. 3D Coordinates (Road Center + Left Normal Offset)
     const roadPt = getRoadCenter(v.t);
@@ -1767,12 +1779,9 @@
       return;
     }
 
-    if (!reduced) {
-      running = true;
-      animate();
-    } else if (renderer && scene && camera) {
-      renderer.render(scene, camera);
-    }
+    running = true;
+    lastFrameTime = 0;
+    animate();
 
     const onWindowResize = () => resize();
     window.addEventListener('resize', onWindowResize);
@@ -1789,9 +1798,9 @@
     containerEl?.addEventListener('wheel', handleWheel, { passive: false });
 
     const onVis = () => {
-      if (reduced) return;
       if (document.visibilityState === 'visible' && !running) {
         running = true;
+        lastFrameTime = 0;
         animate();
       } else if (document.visibilityState !== 'visible') {
         running = false;
@@ -1825,6 +1834,7 @@
   onDestroy(() => {
     running = false;
     cancelAnimationFrame(raf);
+    lastFrameTime = 0;
     pmrem?.dispose();
     envRT?.dispose();
     contactShadowTex = null;
