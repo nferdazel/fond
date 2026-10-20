@@ -13,14 +13,19 @@
    */
   import { onMount, onDestroy } from 'svelte';
   import type { HostMetrics, ServiceHealth } from '$lib/types';
+  import type { MonitorStatus } from '$lib/monitors';
   import { t } from '$lib/i18n.svelte';
 
   let {
     services = [],
-    host = null
+    host = null,
+    dbMonitor = null,
+    backupMonitor = null
   }: {
     services: ServiceHealth[];
     host: HostMetrics | null;
+    dbMonitor?: MonitorStatus | null;
+    backupMonitor?: MonitorStatus | null;
   } = $props();
 
   let canvasEl: HTMLCanvasElement | undefined = $state();
@@ -28,7 +33,7 @@
 
   interface FlowPacket {
     id: number;
-    nodeIdx: number;
+    nodeIdx: number | 'db';
     t: number;
     speed: number;
     inbound: boolean;
@@ -39,7 +44,7 @@
   interface LayoutNode {
     id: string;
     name: string;
-    category: 'hq' | 'api' | 'web' | 'infra';
+    category: 'hq' | 'api' | 'web' | 'infra' | 'db';
     url: string;
     up: boolean;
     millis: number;
@@ -49,6 +54,8 @@
     width: number;
     height: number;
     isHq: boolean;
+    isDb?: boolean;
+    backupUp?: boolean;
   }
 
   // Viewfinder Camera State
@@ -179,6 +186,28 @@
       });
     }
 
+    // 3. Core Database Vault Node (Direct High-Speed Bus to Gateway)
+    const dbUp = dbMonitor ? dbMonitor.up === true : true;
+    const dbMillis = dbMonitor?.latencyMs ?? 0;
+    const backupUp = backupMonitor ? backupMonitor.up === true : true;
+
+    nodes.push({
+      id: 'db-vault',
+      name: 'POSTGRES DATA VAULT',
+      category: 'db',
+      url: dbMonitor?.url || 'qouver-postgres:5432',
+      up: dbUp,
+      millis: dbMillis,
+      status: 200,
+      x: cx,
+      y: cy + 130,
+      width: 172,
+      height: 48,
+      isHq: false,
+      isDb: true,
+      backupUp
+    });
+
     return nodes;
   }
 
@@ -260,7 +289,8 @@
 
     const nodes = getNodes(width, height);
     const hqNode = nodes[0];
-    const satellites = nodes.slice(1);
+    const satellites = nodes.filter((n) => !n.isHq && !n.isDb);
+    const dbNode = nodes.find((n) => n.isDb);
 
     // Infinite schematic grid
     ctx.strokeStyle = colors.lineSubtle;
@@ -323,6 +353,29 @@
       ctx.setLineDash([]);
     });
 
+    // Dedicated High-Speed Storage Bus (Gateway -> Postgres Data Vault)
+    if (dbNode) {
+      const p0 = { x: hqNode.x, y: hqNode.y + hqNode.height / 2 };
+      const p1 = { x: dbNode.x, y: dbNode.y - dbNode.height / 2 };
+
+      ctx.lineWidth = 1.8;
+      if (!dbNode.up) {
+        ctx.strokeStyle = colors.err;
+        ctx.setLineDash([4, 4]);
+      } else {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.setLineDash([]);
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(p0.x - 5, p0.y);
+      ctx.lineTo(p1.x - 5, p1.y);
+      ctx.moveTo(p0.x + 5, p0.y);
+      ctx.lineTo(p1.x + 5, p1.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
     // 4. Spawn & Animate Live Packets along Traces
     packetSpawnTimer += dt;
     const spawnThreshold = Math.max(0.18, 0.45 - (host?.load1 || 0.4) * 0.15);
@@ -342,6 +395,19 @@
           size: isInbound ? 3.4 : 3.8
         });
       });
+
+      if (dbNode && dbNode.up) {
+        const isInbound = Math.random() > 0.5;
+        packets.push({
+          id: nextPacketId++,
+          nodeIdx: 'db',
+          t: 0,
+          speed: 0.55 + Math.random() * 0.25,
+          inbound: isInbound,
+          color: '#38bdf8',
+          size: 3.6
+        });
+      }
     }
 
     // Update and draw packets
@@ -351,6 +417,37 @@
 
       if (pkt.t >= 1) {
         packets.splice(p, 1);
+        continue;
+      }
+
+      if (pkt.nodeIdx === 'db') {
+        if (!dbNode || !dbNode.up) {
+          packets.splice(p, 1);
+          continue;
+        }
+        const p0 = pkt.inbound
+          ? { x: dbNode.x, y: dbNode.y - dbNode.height / 2 }
+          : { x: hqNode.x, y: hqNode.y + hqNode.height / 2 };
+        const p1 = pkt.inbound
+          ? { x: hqNode.x, y: hqNode.y + hqNode.height / 2 }
+          : { x: dbNode.x, y: dbNode.y - dbNode.height / 2 };
+
+        const ptX = p0.x + (p1.x - p0.x) * pkt.t;
+        const ptY = p0.y + (p1.y - p0.y) * pkt.t;
+        const trailY = p0.y + (p1.y - p0.y) * Math.max(0, pkt.t - 0.08);
+
+        ctx.strokeStyle = pkt.color;
+        ctx.lineWidth = pkt.size * 0.9;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(ptX, trailY);
+        ctx.lineTo(ptX, ptY);
+        ctx.stroke();
+
+        ctx.fillStyle = pkt.color;
+        ctx.beginPath();
+        ctx.arc(ptX, ptY, pkt.size, 0, Math.PI * 2);
+        ctx.fill();
         continue;
       }
 
@@ -475,7 +572,113 @@
       ctx.fillText(statusText, rx + 14, ry + 32);
     });
 
-    // 6. Draw Central Gateway HQ Node
+    // 6. Draw Postgres Data Vault Node
+    if (dbNode) {
+      const isHovered = hoveredNodeId === dbNode.id;
+      const isSelected = selectedNode?.id === dbNode.id;
+
+      const halfW = dbNode.width / 2;
+      const halfH = dbNode.height / 2;
+      const rx = dbNode.x - halfW;
+      const ry = dbNode.y - halfH;
+
+      // Glow behind DB Vault
+      const dbGlow = ctx.createRadialGradient(
+        dbNode.x,
+        dbNode.y,
+        8,
+        dbNode.x,
+        dbNode.y,
+        dbNode.width * 0.6
+      );
+      dbGlow.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+      dbGlow.addColorStop(1, 'transparent');
+      ctx.fillStyle = dbGlow;
+      ctx.beginPath();
+      ctx.arc(dbNode.x, dbNode.y, dbNode.width * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Card background
+      ctx.fillStyle = isSelected ? colors.surface2 : colors.surface;
+      ctx.strokeStyle = isSelected
+        ? '#38bdf8'
+        : isHovered
+          ? colors.textMuted
+          : dbNode.up
+            ? '#38bdf8'
+            : colors.err;
+      ctx.lineWidth = isSelected ? 2 : 1.2;
+
+      ctx.beginPath();
+      ctx.roundRect(rx, ry, dbNode.width, dbNode.height, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Technical Corner Bracket Reticle when hovered/selected
+      if (isHovered || isSelected) {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.5;
+        const bLen = 6;
+        // Top-left
+        ctx.beginPath();
+        ctx.moveTo(rx - 3, ry + bLen);
+        ctx.lineTo(rx - 3, ry - 3);
+        ctx.lineTo(rx + bLen, ry - 3);
+        ctx.stroke();
+        // Top-right
+        ctx.beginPath();
+        ctx.moveTo(rx + dbNode.width + 3 - bLen, ry - 3);
+        ctx.lineTo(rx + dbNode.width + 3, ry - 3);
+        ctx.lineTo(rx + dbNode.width + 3, ry + bLen);
+        ctx.stroke();
+        // Bottom-right
+        ctx.beginPath();
+        ctx.moveTo(rx + dbNode.width + 3, ry + dbNode.height + 3 - bLen);
+        ctx.lineTo(rx + dbNode.width + 3, ry + dbNode.height + 3);
+        ctx.lineTo(rx + dbNode.width + 3 - bLen, ry + dbNode.height + 3);
+        ctx.stroke();
+        // Bottom-left
+        ctx.beginPath();
+        ctx.moveTo(rx - 3 + bLen, ry + dbNode.height + 3);
+        ctx.lineTo(rx - 3, ry + dbNode.height + 3);
+        ctx.lineTo(rx - 3, ry + dbNode.height + 3 - bLen);
+        ctx.stroke();
+      }
+
+      // Database Status Dot
+      const dotColor = dbNode.up ? '#38bdf8' : colors.err;
+      ctx.fillStyle = dotColor;
+      ctx.beginPath();
+      ctx.arc(rx + 14, ry + 15, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Pulsing halo
+      if (dbNode.up) {
+        const pulse = (Math.sin(now * 3.5 + dbNode.x) + 1) / 2;
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.lineWidth = 1 + pulse * 1.5;
+        ctx.beginPath();
+        ctx.arc(rx + 14, ry + 15, 4 + pulse * 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Title
+      ctx.fillStyle = colors.text;
+      ctx.font = 'bold 11px monospace';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(dbNode.name, rx + 24, ry + 15, dbNode.width - 28);
+
+      // Latency & Backup Telemetry
+      ctx.fillStyle = colors.textMuted;
+      ctx.font = '600 10px monospace';
+      const backupStr = dbNode.backupUp ? 'BKUP: OK' : 'BKUP: WARN';
+      const dbStatusText = dbNode.up
+        ? `${dbNode.millis}ms · PORT 5432 · ${backupStr}`
+        : 'OFFLINE · ERR';
+      ctx.fillText(dbStatusText, rx + 14, ry + 32);
+    }
+
+    // 7. Draw Central Gateway HQ Node
     {
       const isHovered = hoveredNodeId === hqNode.id;
       const isSelected = selectedNode?.id === hqNode.id;
@@ -817,6 +1020,24 @@
           <span class="hud-val url" title={selectedNode.url}>{selectedNode.url}</span>
         </div>
 
+        {#if selectedNode.isDb}
+          <div class="hud-divider"></div>
+          <div class="hud-stat-row">
+            <span class="hud-label">Engine</span>
+            <span class="hud-val">PostgreSQL 18</span>
+          </div>
+          <div class="hud-stat-row">
+            <span class="hud-label">Port</span>
+            <span class="hud-val">5432 (Internal TCP)</span>
+          </div>
+          <div class="hud-stat-row">
+            <span class="hud-label">Automated Backup</span>
+            <span class="hud-val {selectedNode.backupUp ? 'ok' : 'err'}">
+              {selectedNode.backupUp ? 'ACTIVE (Daily 02:00 UTC)' : 'DEGRADED / CHECK'}
+            </span>
+          </div>
+        {/if}
+
         {#if selectedNode.isHq && host}
           <div class="hud-divider"></div>
           <div class="hud-stat-row">
@@ -984,6 +1205,14 @@
   .hud-val.bold {
     color: var(--accent);
     font-weight: 700;
+  }
+
+  .hud-val.ok {
+    color: var(--ok, #22c55e);
+  }
+
+  .hud-val.err {
+    color: var(--danger, #ef4444);
   }
 
   .hud-val.url {

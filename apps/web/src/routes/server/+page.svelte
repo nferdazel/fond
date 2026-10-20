@@ -129,10 +129,10 @@
     return Math.round(kb / 1024) + ' MB';
   }
 
-  type MonitorCategory = 'api' | 'web' | 'infra';
+  type MonitorCategory = 'api' | 'web';
   let activeFilter = $state<'all' | MonitorCategory>('all');
 
-  function categorizeMonitor(m: MonitorStatus): MonitorCategory {
+  function categorizeMonitor(m: MonitorStatus): MonitorCategory | 'infra' {
     const name = m.name.toLowerCase();
     if (name.endsWith(' api') || name.includes(' api')) return 'api';
     if (name.endsWith(' web') || name.includes(' web')) return 'web';
@@ -141,17 +141,25 @@
 
   const apiMonitors = $derived(monitors.filter((m) => categorizeMonitor(m) === 'api'));
   const webMonitors = $derived(monitors.filter((m) => categorizeMonitor(m) === 'web'));
-  const infraMonitors = $derived(monitors.filter((m) => categorizeMonitor(m) === 'infra'));
+  const appMonitors = $derived(monitors.filter((m) => categorizeMonitor(m) !== 'infra'));
 
   const sections = $derived(
     [
       { id: 'api' as const, title: t('server.secApi'), items: apiMonitors },
-      { id: 'web' as const, title: t('server.secWeb'), items: webMonitors },
-      { id: 'infra' as const, title: t('server.secInfra'), items: infraMonitors }
+      { id: 'web' as const, title: t('server.secWeb'), items: webMonitors }
     ].filter((s) => (activeFilter === 'all' || s.id === activeFilter) && s.items.length > 0)
   );
 
-  const upCount = $derived(monitors.filter((m) => m.up === true).length);
+  const dbMonitor = $derived(
+    monitors.find(
+      (m) => m.name.toLowerCase().includes('database') || m.name.toLowerCase().includes('postgres')
+    ) ?? null
+  );
+  const backupMonitor = $derived(
+    monitors.find((m) => m.name.toLowerCase().includes('backup')) ?? null
+  );
+
+  const upCount = $derived(appMonitors.filter((m) => m.up === true).length);
 
   function formatIncident(inc: { startedAt: string; resolvedAt: string | null }): string {
     const start = new Date(inc.startedAt);
@@ -202,14 +210,14 @@
         {/if}
       </div>
       <span class="summary-ok">
-        {t('server.servicesUp', { up: upCount, total: monitors.length })}
+        {t('server.servicesUp', { up: upCount, total: appMonitors.length })}
       </span>
     </div>
 
     <!-- Grid: kiri scene + metrik, kanan daftar layanan -->
     <div class="grid">
       <section class="left">
-        <ServerScene {services} {host} />
+        <ServerScene {services} {host} {dbMonitor} {backupMonitor} />
 
         <div class="metrics">
           <div class="metric">
@@ -249,7 +257,7 @@
         <div class="right-header">
           <h2>{t('server.monitorsTitle')}</h2>
           <span class="monitors-total">
-            {upCount}/{monitors.length}
+            {upCount}/{appMonitors.length}
             {t('server.up').toLowerCase()}
           </span>
         </div>
@@ -263,7 +271,7 @@
             onclick={() => (activeFilter = 'all')}
           >
             <span>{t('server.filterAll')}</span>
-            <span class="count">{monitors.length}</span>
+            <span class="count">{appMonitors.length}</span>
           </button>
           <button
             type="button"
@@ -284,16 +292,6 @@
           >
             <span>{t('server.filterWeb')}</span>
             <span class="count">{webMonitors.length}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeFilter === 'infra'}
-            class:active={activeFilter === 'infra'}
-            onclick={() => (activeFilter = 'infra')}
-          >
-            <span>{t('server.filterInfra')}</span>
-            <span class="count">{infraMonitors.length}</span>
           </button>
         </div>
 
