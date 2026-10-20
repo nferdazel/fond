@@ -28,7 +28,7 @@
   let sceneError = $state('');
 
   // Mode Kamera & Toolbar
-  type ViewPreset = 'diorama' | 'yard' | 'street' | 'dock';
+  type ViewPreset = 'diorama' | 'yard' | 'street' | 'dock' | 'stackyard';
   let activePreset = $state<ViewPreset>('diorama');
   let isNightOps = $state<boolean>(false);
   let selectedPodId = $state<string | null>(null);
@@ -68,31 +68,36 @@
     { pos: THREE.Vector3; target: THREE.Vector3; radius: number }
   > = {
     diorama: {
-      pos: new THREE.Vector3(13.5, 12.0, 15.0),
-      target: new THREE.Vector3(0, 0.6, 0.5),
-      radius: 22
+      pos: new THREE.Vector3(26, 22, 28),
+      target: new THREE.Vector3(0, 1.0, 0),
+      radius: 44
     },
     yard: {
-      pos: new THREE.Vector3(0.1, 18.0, 9.0),
-      target: new THREE.Vector3(0, 0.5, 1.0),
-      radius: 20
+      pos: new THREE.Vector3(0.1, 38.0, 18.0),
+      target: new THREE.Vector3(0, 0.5, 0),
+      radius: 42
     },
     street: {
-      pos: new THREE.Vector3(7.5, 3.8, 8.5),
-      target: new THREE.Vector3(-0.5, 0.8, -0.5),
-      radius: 12
+      pos: new THREE.Vector3(8.5, 4.2, 12.5),
+      target: new THREE.Vector3(-0.5, 1.0, -1.0),
+      radius: 16
     },
     dock: {
-      pos: new THREE.Vector3(-4.8, 3.6, 7.5),
-      target: new THREE.Vector3(-4.8, 1.2, 0.0),
-      radius: 9.5
+      pos: new THREE.Vector3(-6.2, 4.2, 8.5),
+      target: new THREE.Vector3(-5.2, 1.2, 0.0),
+      radius: 12
+    },
+    stackyard: {
+      pos: new THREE.Vector3(-26, 14, 10),
+      target: new THREE.Vector3(-17, 2.5, -3),
+      radius: 28
     }
   };
 
-  let camCurrentPos = new THREE.Vector3(13.5, 12.0, 15.0);
-  let camTargetPos = new THREE.Vector3(13.5, 12.0, 15.0);
-  let camCurrentLook = new THREE.Vector3(0, 0.6, 0.5);
-  let camTargetLook = new THREE.Vector3(0, 0.6, 0.5);
+  let camCurrentPos = new THREE.Vector3(26, 22, 28);
+  let camTargetPos = new THREE.Vector3(26, 22, 28);
+  let camCurrentLook = new THREE.Vector3(0, 1.0, 0);
+  let camTargetLook = new THREE.Vector3(0, 1.0, 0);
 
   let isDragging = false;
   let previousMousePosition = { x: 0, y: 0 };
@@ -104,6 +109,7 @@
   let ambientLight: THREE.AmbientLight | null = null;
   let inspectionSpotlight: THREE.SpotLight | null = null;
   let streetlights: THREE.PointLight[] = [];
+  let towerFloodlights: THREE.SpotLight[] = [];
 
   // Material Dinamis (Dipengaruhi Night Ops / Day)
   let mainRoadMesh: THREE.Mesh | null = null;
@@ -315,8 +321,8 @@
     scene.background = bg;
     if (scene.fog instanceof THREE.Fog) {
       scene.fog.color.copy(bg);
-      scene.fog.near = isNightOps ? 18 : 24;
-      scene.fog.far = isNightOps ? 54 : 60;
+      scene.fog.near = isNightOps ? 36 : 48;
+      scene.fog.far = isNightOps ? 105 : 125;
     }
 
     if (sunLight && skyFillLight && ambientLight) {
@@ -336,6 +342,10 @@
         ambientLight.intensity = 0.45;
       }
     }
+
+    towerFloodlights.forEach((spot) => {
+      spot.intensity = isNightOps ? 3.6 : 0.8;
+    });
 
     // Efek aspal basah di malam hari (Wet Pavement Shading)
     if (mainRoadMesh) {
@@ -757,12 +767,12 @@
 
     scene = new THREE.Scene();
     scene.background = bg;
-    scene.fog = new THREE.Fog(bg.getHex(), isNightOps ? 18 : 24, isNightOps ? 54 : 60);
+    scene.fog = new THREE.Fog(bg.getHex(), isNightOps ? 36 : 48, isNightOps ? 105 : 125);
 
     const w = canvasEl.clientWidth || 600;
     const h = canvasEl.clientHeight || 480;
 
-    camera = new THREE.PerspectiveCamera(35, w / h, 0.1, 100);
+    camera = new THREE.PerspectiveCamera(35, w / h, 0.1, 250);
     setPreset('diorama');
     camera.position.copy(camTargetPos);
     camera.lookAt(camTargetLook);
@@ -810,36 +820,40 @@
 
     // Sumber Cahaya Utama
     sunLight = new THREE.DirectionalLight(0xfffaed, 2.4);
-    sunLight.position.set(14, 20, 14);
+    sunLight.position.set(24, 32, 24);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.mapSize.set(2048, 2048);
     sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 50;
-    sunLight.shadow.camera.left = -16;
-    sunLight.shadow.camera.right = 16;
-    sunLight.shadow.camera.top = 16;
-    sunLight.shadow.camera.bottom = -16;
-    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.camera.far = 100;
+    sunLight.shadow.camera.left = -32;
+    sunLight.shadow.camera.right = 32;
+    sunLight.shadow.camera.top = 32;
+    sunLight.shadow.camera.bottom = -32;
+    sunLight.shadow.bias = -0.0003;
     scene.add(sunLight);
 
     skyFillLight = new THREE.DirectionalLight(0xdbe3ed, 0.7);
-    skyFillLight.position.set(-12, 10, -8);
+    skyFillLight.position.set(-18, 16, -14);
     scene.add(skyFillLight);
 
     ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
     scene.add(ambientLight);
 
     // Spotlight inspeksi interaktif yang menyorot pod/hub terpilih
-    inspectionSpotlight = new THREE.SpotLight(0xffffff, 0, 26, Math.PI / 5.5, 0.35, 1.2);
-    inspectionSpotlight.position.set(0, 10, 0);
+    inspectionSpotlight = new THREE.SpotLight(0xffffff, 0, 36, Math.PI / 5.5, 0.35, 1.2);
+    inspectionSpotlight.position.set(0, 14, 0);
     inspectionSpotlight.castShadow = true;
     scene.add(inspectionSpotlight);
     scene.add(inspectionSpotlight.target);
 
-    // Bangun elemen kampus lengkap
+    // Bangun elemen kampus mega-terminal logistik lengkap
     buildCampusPlatform();
     buildCentralCommandHQ();
     buildIndustrialStreetlights();
+    buildHighMastLatticeFloodlights();
+    buildContainerStackingYard();
+    buildWeighStationAndCheckpoint();
+    buildYardLivingPropsAndClutter();
     buildTransformerSubstation();
     buildCoolingTowers();
     buildBackupGensetStation();
@@ -858,10 +872,10 @@
     if (!scene) return;
     const { slabBase, slabEdge, tierSlab } = themeInfo();
 
-    // 1. Slab Dasar Utama (Level 0 - Ground Logistics Yard)
-    const slabW = 24;
-    const slabL = 18;
-    const slabH = 0.6;
+    // 1. Slab Dasar Utama (Level 0 - Ground Mega Logistics Yard 56x44)
+    const slabW = 56;
+    const slabL = 44;
+    const slabH = 0.8;
 
     const slabGeo = new THREE.BoxGeometry(slabW, slabH, slabL);
     const slabMat = new THREE.MeshStandardMaterial({
@@ -882,8 +896,8 @@
     scene.add(slabEdges);
 
     // 2. Elevated Mezzanine Platform (Level 1: High Security Tier di South-West, Y = 0.75)
-    const tierW = 10.5;
-    const tierL = 4.8;
+    const tierW = 12.0;
+    const tierL = 7.5;
     const tierH = 0.75;
     const tierGeo = new THREE.BoxGeometry(tierW, tierH, tierL);
     const tierMat = new THREE.MeshStandardMaterial({
@@ -892,7 +906,7 @@
       metalness: 0.15
     });
     const tierMesh = new THREE.Mesh(tierGeo, tierMat);
-    tierMesh.position.set(-3.2, tierH / 2, 5.4);
+    tierMesh.position.set(-6.8, tierH / 2, 8.8);
     tierMesh.receiveShadow = true;
     tierMesh.castShadow = true;
     scene.add(tierMesh);
@@ -905,7 +919,7 @@
     scene.add(tierEdgeLine);
 
     buildPlatformHandrails(tierW, tierL, tierH, tierMesh.position);
-    buildSteelStairs(new THREE.Vector3(2.35, 0, 3.0), tierH, Math.PI);
+    buildSteelStairs(new THREE.Vector3(-0.6, 0, 5.0), tierH, Math.PI);
 
     // 3. Jaringan Jalanan Aspal Prosedural PBR dengan Peta Normal Bump
     const roadTex = createProceduralRoadTexture();
@@ -919,45 +933,100 @@
       metalness: isNightOps ? 0.38 : 0.1
     });
 
-    // Avenue Tengah (North - South Arterial)
-    mainRoadMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 12), roadMat);
+    // Avenue Tengah Utama (North - South Arterial Boulevard)
+    mainRoadMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 38), roadMat);
     mainRoadMesh.rotation.x = -Math.PI / 2;
-    mainRoadMesh.position.set(0, 0.003, 1.0);
+    mainRoadMesh.position.set(0, 0.003, 0);
     mainRoadMesh.receiveShadow = true;
     scene.add(mainRoadMesh);
 
-    // Jalan Sayap Barat
-    const westStreet = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 2.8), roadMat);
+    // Jalan Lingkar Sayap Barat (West Arterial Loop)
+    const westStreet = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 38), roadMat);
     westStreet.rotation.x = -Math.PI / 2;
-    westStreet.position.set(-5.5, 0.003, 0.8);
+    westStreet.position.set(-18.5, 0.003, 0);
     westStreet.receiveShadow = true;
     scene.add(westStreet);
 
-    // Jalan Sayap Timur
-    const eastStreet = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 2.8), roadMat);
+    // Jalan Lingkar Sayap Timur (East Arterial Loop)
+    const eastStreet = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 38), roadMat);
     eastStreet.rotation.x = -Math.PI / 2;
-    eastStreet.position.set(5.5, 0.003, 0.8);
+    eastStreet.position.set(18.5, 0.003, 0);
     eastStreet.receiveShadow = true;
     scene.add(eastStreet);
 
-    // Loop Jalan Selatan Bawah
-    const southStreet = new THREE.Mesh(new THREE.PlaneGeometry(8.0, 2.8), roadMat);
+    // Boulevard Lingkar Utara (North Perimeter Boulevard)
+    const northStreet = new THREE.Mesh(new THREE.PlaneGeometry(41, 4.4), roadMat);
+    northStreet.rotation.x = -Math.PI / 2;
+    northStreet.position.set(0, 0.003, -16);
+    northStreet.receiveShadow = true;
+    scene.add(northStreet);
+
+    // Boulevard Lingkar Selatan (South Perimeter Boulevard)
+    const southStreet = new THREE.Mesh(new THREE.PlaneGeometry(41, 4.4), roadMat);
     southStreet.rotation.x = -Math.PI / 2;
-    southStreet.position.set(4.5, 0.003, 5.5);
+    southStreet.position.set(0, 0.003, 16);
     southStreet.receiveShadow = true;
     scene.add(southStreet);
+
+    // Jalan Penghubung Melintang Tengah (Cross Avenue)
+    const crossStreet = new THREE.Mesh(new THREE.PlaneGeometry(41, 4.2), roadMat);
+    crossStreet.rotation.x = -Math.PI / 2;
+    crossStreet.position.set(0, 0.003, 0);
+    crossStreet.receiveShadow = true;
+    scene.add(crossStreet);
+
+    // Trotoar / Curb Beton Sepanjang Jalan
+    const curbMat = new THREE.MeshStandardMaterial({
+      color: 0x9e988e,
+      roughness: 0.85,
+      metalness: 0.1
+    });
+    [-2.68, 2.68].forEach((cx) => {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 38), curbMat);
+      curb.position.set(cx, 0.04, 0);
+      curb.receiveShadow = true;
+      scene?.add(curb);
+    });
+
+    // Tutup Manhole Besi Cor Saluran Drainase (Cast-Iron Stormwater Manholes)
+    const manholeMat = new THREE.MeshStandardMaterial({
+      color: 0x181614,
+      metalness: 0.85,
+      roughness: 0.35
+    });
+    const manholeGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.02, 16);
+    [
+      new THREE.Vector3(-2.95, 0.01, -8),
+      new THREE.Vector3(2.95, 0.01, -8),
+      new THREE.Vector3(-2.95, 0.01, 8),
+      new THREE.Vector3(2.95, 0.01, 8),
+      new THREE.Vector3(-16.2, 0.01, -8),
+      new THREE.Vector3(16.2, 0.01, -8),
+      new THREE.Vector3(-16.2, 0.01, 8),
+      new THREE.Vector3(16.2, 0.01, 8),
+      new THREE.Vector3(0, 0.01, 14),
+      new THREE.Vector3(0, 0.01, -14)
+    ].forEach((mPos) => {
+      const mh = new THREE.Mesh(manholeGeo, manholeMat);
+      mh.position.copy(mPos);
+      mh.receiveShadow = true;
+      scene?.add(mh);
+    });
 
     // Genangan Air Aspal Basah di Malam Hari (Wet Pavement Puddles)
     wetPuddleMeshes = [];
     const puddlePositions = [
-      new THREE.Vector3(-1.1, 0.005, 1.4),
-      new THREE.Vector3(0.9, 0.005, -0.6),
-      new THREE.Vector3(4.2, 0.005, 5.2)
+      new THREE.Vector3(-1.4, 0.005, 2.4),
+      new THREE.Vector3(1.2, 0.005, -2.6),
+      new THREE.Vector3(6.2, 0.005, 7.2),
+      new THREE.Vector3(-17.2, 0.005, -5.2),
+      new THREE.Vector3(17.2, 0.005, 4.8),
+      new THREE.Vector3(-4.5, 0.005, -15.5)
     ];
 
     puddlePositions.forEach((ppos) => {
       const pMesh = new THREE.Mesh(
-        new THREE.CircleGeometry(0.75, 16),
+        new THREE.CircleGeometry(0.9, 16),
         new THREE.MeshStandardMaterial({
           color: 0x050608,
           roughness: 0.04,
@@ -986,10 +1055,13 @@
       { pos: new THREE.Vector3(1.8, 0.004, 0.8), rot: Math.PI },
       { pos: new THREE.Vector3(-4.8, 0.004, 0.5), rot: Math.PI / 2 },
       { pos: new THREE.Vector3(4.8, 0.004, 0.5), rot: -Math.PI / 2 },
-      { pos: new THREE.Vector3(0, 0.004, 2.8), rot: 0.8 }
+      { pos: new THREE.Vector3(0, 0.004, 2.8), rot: 0.8 },
+      { pos: new THREE.Vector3(0, 0.004, -8.2), rot: 0 },
+      { pos: new THREE.Vector3(-18.5, 0.004, -4.0), rot: Math.PI / 3 },
+      { pos: new THREE.Vector3(18.5, 0.004, 5.0), rot: -Math.PI / 3 }
     ];
     skidPositions.forEach((s) => {
-      const sm = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), skidMat);
+      const sm = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), skidMat);
       sm.rotation.x = -Math.PI / 2;
       sm.rotation.z = s.rot;
       sm.position.copy(s.pos);
@@ -1071,12 +1143,658 @@
   }
 
   /**
+   * Container Stacking Yard: Blok tumpukan kontainer intermodal 20ft/40ft bertingkat 2-3 tier
+   * dengan gang rute forklift & marka slot kontainer.
+   */
+  function buildContainerStackingYard() {
+    if (!scene) return;
+    const yardGroup = new THREE.Group();
+    yardGroup.position.set(-16.5, 0, -3.5);
+
+    // Landasan Beton Tebal Heavy-Duty Container Yard
+    const padMat = new THREE.MeshStandardMaterial({
+      color: 0x2a2824,
+      roughness: 0.8,
+      metalness: 0.2
+    });
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.12, 22), padMat);
+    pad.position.y = 0.06;
+    pad.receiveShadow = true;
+    yardGroup.add(pad);
+
+    // Garis Pandu & Marka Kuning Slot Kontainer
+    const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xeab308 });
+    [-4.5, -0.8, 2.8].forEach((lx) => {
+      const line = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 21), yellowLineMat);
+      line.rotation.x = -Math.PI / 2;
+      line.position.set(lx, 0.125, 0);
+      yardGroup.add(line);
+    });
+
+    const cNorm = createCorrugatedContainerNormalMap();
+    const cornerMat = new THREE.MeshStandardMaterial({
+      color: 0x161514,
+      metalness: 0.9,
+      roughness: 0.2
+    });
+
+    // Definisi Blok Tumpukan Kontainer (Stack Specs)
+    const containerColors = [
+      0x008fa8, // Maersk Cyan
+      0x1b365d, // Ocean Navy
+      0xc2410c, // Hapag Rust Orange
+      0x14532d, // Evergreen Dark Green
+      0x831843, // ONE Magenta
+      0xb45309 // Yang Ming Gold
+    ];
+
+    function makeStackContainer(len: number, colorHex: number): THREE.Group {
+      const cg = new THREE.Group();
+      const w = 1.35;
+      const h = 1.35;
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        normalMap: cNorm,
+        normalScale: new THREE.Vector2(1.2, 1.2),
+        roughness: 0.45,
+        metalness: 0.55
+      });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, len), bodyMat);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      cg.add(body);
+
+      // 8 ISO Corner Castings
+      [-w / 2 + 0.03, w / 2 - 0.03].forEach((cx) => {
+        [-h / 2 + 0.03, h / 2 - 0.03].forEach((cy) => {
+          [-len / 2 + 0.03, len / 2 - 0.03].forEach((cz) => {
+            const cc = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), cornerMat);
+            cc.position.set(cx, cy, cz);
+            cg.add(cc);
+          });
+        });
+      });
+
+      // Pintu Belakang Ganda & Batang Pengunci Baja
+      const door = new THREE.Mesh(
+        new THREE.PlaneGeometry(w * 0.92, h * 0.92),
+        new THREE.MeshStandardMaterial({ color: 0x181716, roughness: 0.5, metalness: 0.5 })
+      );
+      door.position.set(0, 0, -len / 2 - 0.005);
+      door.rotation.y = Math.PI;
+      cg.add(door);
+
+      const rodMat = new THREE.MeshStandardMaterial({
+        color: 0xd4d4d8,
+        metalness: 0.9,
+        roughness: 0.2
+      });
+      [-0.32, -0.1, 0.1, 0.32].forEach((rx) => {
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, h * 0.88, 6), rodMat);
+        rod.position.set(rx, 0, -len / 2 - 0.015);
+        cg.add(rod);
+      });
+
+      return cg;
+    }
+
+    // Grid Penempatan Tumpukan Kontainer: Row 1, Row 2, Row 3
+    const stackLayout = [
+      // Row A (X = -3.2): 40ft (len=4.4) bertingkat 3
+      { x: -3.2, z: -7.5, tiers: 3, len: 4.4, color: 0 },
+      { x: -3.2, z: -2.8, tiers: 3, len: 4.4, color: 1 },
+      { x: -3.2, z: 2.0, tiers: 2, len: 4.4, color: 2 },
+      { x: -3.2, z: 6.8, tiers: 3, len: 4.4, color: 3 },
+
+      // Row B (X = 0.8): 20ft & 40ft bertingkat 2-3
+      { x: 0.8, z: -8.5, tiers: 2, len: 2.3, color: 4 },
+      { x: 0.8, z: -5.8, tiers: 2, len: 2.3, color: 5 },
+      { x: 0.8, z: -1.5, tiers: 3, len: 4.4, color: 0 },
+      { x: 0.8, z: 3.5, tiers: 3, len: 4.4, color: 2 },
+      { x: 0.8, z: 7.8, tiers: 2, len: 2.3, color: 1 },
+
+      // Row C (X = 4.2): 40ft bertingkat 2-3
+      { x: 4.2, z: -7.0, tiers: 3, len: 4.4, color: 3 },
+      { x: 4.2, z: -2.2, tiers: 2, len: 4.4, color: 5 },
+      { x: 4.2, z: 2.8, tiers: 3, len: 4.4, color: 4 },
+      { x: 4.2, z: 7.5, tiers: 2, len: 4.4, color: 0 }
+    ];
+
+    stackLayout.forEach((spec, sIdx) => {
+      for (let tier = 0; tier < spec.tiers; tier++) {
+        const colIdx = (spec.color + tier * 2 + sIdx) % containerColors.length;
+        const cont = makeStackContainer(spec.len, containerColors[colIdx]);
+        cont.position.set(spec.x, 0.12 + 0.68 + tier * 1.38, spec.z);
+        yardGroup.add(cont);
+      }
+    });
+
+    scene.add(yardGroup);
+  }
+
+  /**
+   * Tower Lampu Sorot Industri Tinggi (High-Mast Steel Lattice Towers)
+   * di 4 sudut terminal untuk pencahayaan spektakuler.
+   */
+  function buildHighMastLatticeFloodlights() {
+    if (!scene) return;
+    towerFloodlights = [];
+
+    const corners = [
+      new THREE.Vector3(-22, 0, -18),
+      new THREE.Vector3(22, 0, -18),
+      new THREE.Vector3(-22, 0, 18),
+      new THREE.Vector3(22, 0, 18)
+    ];
+
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: 0x3d3830,
+      metalness: 0.85,
+      roughness: 0.3
+    });
+
+    corners.forEach((pos, idx) => {
+      const tower = new THREE.Group();
+      tower.position.copy(pos);
+
+      // Fondasi Beton Persegi
+      const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.5, 1.6), steelMat);
+      baseMesh.position.y = 0.25;
+      baseMesh.castShadow = true;
+      tower.add(baseMesh);
+
+      // Tiang Rangka Baja Kisi-kisi (Lattice Truss Legs)
+      const mastHeight = 10.0;
+      const bottomW = 0.85;
+      const topW = 0.4;
+
+      [-1, 1].forEach((sx) => {
+        [-1, 1].forEach((sz) => {
+          const legGeo = new THREE.CylinderGeometry(0.035, 0.045, mastHeight, 6);
+          const leg = new THREE.Mesh(legGeo, steelMat);
+          leg.position.set(
+            (bottomW * sx + topW * sx) / 4,
+            mastHeight / 2 + 0.5,
+            (bottomW * sz + topW * sz) / 4
+          );
+          leg.castShadow = true;
+          tower.add(leg);
+        });
+      });
+
+      // Bracing Cincin Horisontal setiap 1.8 unit
+      for (let h = 2.0; h < mastHeight; h += 1.8) {
+        const ringW = THREE.MathUtils.lerp(bottomW, topW, h / mastHeight);
+        const ring = new THREE.Mesh(new THREE.BoxGeometry(ringW, 0.05, ringW), steelMat);
+        ring.position.y = h + 0.5;
+        tower.add(ring);
+      }
+
+      // Platform Catwalk Pemeliharaan di Puncak
+      const platGeo = new THREE.BoxGeometry(1.8, 0.12, 1.8);
+      const plat = new THREE.Mesh(platGeo, steelMat);
+      plat.position.y = mastHeight + 0.5;
+      tower.add(plat);
+
+      // Handrails Pengaman Kuning Catwalk
+      const railGeo = new THREE.BoxGeometry(1.8, 0.45, 1.8);
+      const rail = new THREE.Mesh(
+        railGeo,
+        new THREE.MeshStandardMaterial({ color: 0xeab308, wireframe: true })
+      );
+      rail.position.y = mastHeight + 0.75;
+      tower.add(rail);
+
+      // Rak Lampu Sorot LED Ganda 5 Unit
+      const crossbar = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.2), steelMat);
+      crossbar.position.set(0, mastHeight + 0.95, pos.z < 0 ? 0.6 : -0.6);
+      tower.add(crossbar);
+
+      for (let l = -2; l <= 2; l++) {
+        const lamp = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, 0.18, 0.14),
+          new THREE.MeshStandardMaterial({ color: 0x161514, metalness: 0.9 })
+        );
+        lamp.position.set(l * 0.35, mastHeight + 0.95, pos.z < 0 ? 0.72 : -0.72);
+        lamp.rotation.x = pos.z < 0 ? Math.PI / 4 : -Math.PI / 4;
+        tower.add(lamp);
+
+        const lens = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.22, 0.16),
+          new THREE.MeshBasicMaterial({ color: 0xfff6e5 })
+        );
+        lens.position.set(0, 0, 0.075);
+        lamp.add(lens);
+      }
+
+      // Lampu Sorot Tembus Tiga Dimensi (Three.js SpotLight)
+      const spot = new THREE.SpotLight(
+        0xfff3db,
+        isNightOps ? 3.6 : 0.8,
+        48,
+        Math.PI / 3.8,
+        0.45,
+        1.2
+      );
+      spot.position.set(0, mastHeight + 0.9, 0);
+      spot.target.position.set(pos.x < 0 ? 8 : -8, 0, pos.z < 0 ? 6 : -6);
+      tower.add(spot);
+      tower.add(spot.target);
+      towerFloodlights.push(spot);
+
+      // Lampu Indikator Bahaya Penerbangan Merah Berkedip di Titik Tertinggi
+      const beaconGeo = new THREE.SphereGeometry(0.08, 8, 8);
+      const beaconMat = new THREE.MeshStandardMaterial({
+        color: 0xef4444,
+        emissive: 0xef4444,
+        emissiveIntensity: 1.5
+      });
+      const aviationBeacon = new THREE.Mesh(beaconGeo, beaconMat);
+      aviationBeacon.position.set(0, mastHeight + 1.2, 0);
+      tower.add(aviationBeacon);
+      microLeds.push({ mesh: aviationBeacon, rate: 4.0, offset: idx * 0.7 });
+
+      scene?.add(tower);
+    });
+  }
+
+  /**
+   * Pos Timbang & Gerbang Barrier: Checkpoint masuk/keluar dengan jembatan timbang,
+   * pos satpam kaca, palang otomatis, dan papan digital.
+   */
+  function buildWeighStationAndCheckpoint() {
+    if (!scene) return;
+    const gateGroup = new THREE.Group();
+    gateGroup.position.set(0, 0, -17.5);
+
+    // Pulau Pembatas Lalu Lintas Beton Kuning
+    const islandMat = new THREE.MeshStandardMaterial({ color: 0x26231e, roughness: 0.7 });
+    const island = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.16, 7.5), islandMat);
+    island.position.y = 0.08;
+    island.receiveShadow = true;
+    gateGroup.add(island);
+
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.4 });
+    const islandCurb = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.08, 7.6), curbMat);
+    islandCurb.position.y = 0.04;
+    gateGroup.add(islandCurb);
+
+    // Jembatan Timbang Kendaraan Berat (Heavy-Duty Truck Scale Platform)
+    const scaleMat = new THREE.MeshStandardMaterial({
+      color: 0x1f1d1a,
+      metalness: 0.85,
+      roughness: 0.3
+    });
+    const scalePlatform = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.04, 6.2), scaleMat);
+    scalePlatform.position.set(2.2, 0.02, 0);
+    scalePlatform.receiveShadow = true;
+    gateGroup.add(scalePlatform);
+
+    // Border Kuning Plat Timbang
+    const scaleBorder = new THREE.Mesh(
+      new THREE.BoxGeometry(3.3, 0.02, 6.3),
+      new THREE.MeshStandardMaterial({ color: 0xeab308 })
+    );
+    scaleBorder.position.set(2.2, 0.01, 0);
+    gateGroup.add(scaleBorder);
+
+    // Papan Indikator Timbangan Digital LED (Scoreboard Display)
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x3d3830, metalness: 0.8 });
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.8, 8), postMat);
+    post.position.set(4.0, 0.9, -1.5);
+    gateGroup.add(post);
+
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.85, 0.45, 0.12),
+      new THREE.MeshStandardMaterial({ color: 0x11100e, roughness: 0.5 })
+    );
+    signBoard.position.set(4.0, 1.8, -1.5);
+    gateGroup.add(signBoard);
+
+    const ledScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.78, 0.38),
+      new THREE.MeshBasicMaterial({ color: 0x22c55e })
+    );
+    ledScreen.position.set(4.0, 1.8, -1.435);
+    gateGroup.add(ledScreen);
+
+    // Pos Keamanan Kaca & Baja Modern
+    const boothGroup = new THREE.Group();
+    boothGroup.position.set(-0.02, 0, 0.8);
+
+    const boothBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 1.6, 1.8),
+      new THREE.MeshStandardMaterial({ color: 0x181614, metalness: 0.7, roughness: 0.3 })
+    );
+    boothBody.position.y = 0.96;
+    boothBody.castShadow = true;
+    boothGroup.add(boothBody);
+
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x0a141c,
+      metalness: 0.9,
+      roughness: 0.1,
+      transparent: true,
+      opacity: 0.85
+    });
+    const boothGlass = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.65, 1.4), glassMat);
+    boothGlass.position.y = 1.15;
+    boothGroup.add(boothGlass);
+
+    const boothRoof = new THREE.Mesh(
+      new THREE.BoxGeometry(1.2, 0.1, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0x282520, roughness: 0.5 })
+    );
+    boothRoof.position.y = 1.82;
+    boothGroup.add(boothRoof);
+
+    // Lampu Interior Pos
+    const boothLight = new THREE.PointLight(0xfff3db, 1.2, 3.5);
+    boothLight.position.set(0, 1.6, 0);
+    boothGroup.add(boothLight);
+
+    gateGroup.add(boothGroup);
+
+    // Palang Gerbang Barrier Otomatis (Merah-Putih)
+    const armMat = new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.2 });
+    [-2.2, 2.2].forEach((bx) => {
+      const stand = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.85, 0.25), postMat);
+      stand.position.set(bx > 0 ? 0.35 : -0.35, 0.42, bx > 0 ? 2.2 : -2.2);
+      gateGroup.add(stand);
+
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.06, 0.04), armMat);
+      arm.position.set(bx > 0 ? 1.45 : -1.45, 0.75, bx > 0 ? 2.2 : -2.2);
+      gateGroup.add(arm);
+    });
+
+    // Portal Kanopi Rambu Atas Gerbang (Overhead Gantry Sign)
+    const gantryBeam = new THREE.Mesh(
+      new THREE.BoxGeometry(9.5, 0.25, 0.35),
+      new THREE.MeshStandardMaterial({ color: 0x2e2b26, metalness: 0.8 })
+    );
+    gantryBeam.position.set(0, 3.4, -3.2);
+    gateGroup.add(gantryBeam);
+
+    [-4.6, 4.6].forEach((gx) => {
+      const gPost = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.4, 8), postMat);
+      gPost.position.set(gx, 1.7, -3.2);
+      gateGroup.add(gPost);
+    });
+
+    const gantrySign = makeDioramaSign('GATE 01 // INTERMODAL FREIGHT TERMINAL', '#eab308');
+    gantrySign.position.set(0, 3.85, -3.2);
+    gateGroup.add(gantrySign);
+
+    scene.add(gateGroup);
+  }
+
+  /**
+   * Aset Hidup Pelengkap Lapangan: Palet kayu bertumpuk, safety cones, drum minyak,
+   * dumpster industri, dan mobil patroli keamanan kargo.
+   */
+  function buildYardLivingPropsAndClutter() {
+    if (!scene) return;
+    const clutterGroup = new THREE.Group();
+
+    // Material Bersama untuk Props
+    const woodMat = new THREE.MeshStandardMaterial({
+      color: 0x856638,
+      roughness: 0.9,
+      metalness: 0.05
+    });
+    const drumYellowMat = new THREE.MeshStandardMaterial({
+      color: 0xeab308,
+      metalness: 0.7,
+      roughness: 0.35
+    });
+    const drumBlueMat = new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      metalness: 0.7,
+      roughness: 0.35
+    });
+    const drumBlackMat = new THREE.MeshStandardMaterial({
+      color: 0x181614,
+      metalness: 0.85,
+      roughness: 0.25
+    });
+    const coneMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 });
+    const dumpsterMat = new THREE.MeshStandardMaterial({
+      color: 0x1e3a2b,
+      metalness: 0.65,
+      roughness: 0.45
+    });
+    const jerseyMat = new THREE.MeshStandardMaterial({ color: 0xb5afa4, roughness: 0.85 });
+
+    // 1. Tumpukan Palet Kayu Euro (Pallet Stacks)
+    function makePalletStack(count: number): THREE.Group {
+      const pg = new THREE.Group();
+      for (let i = 0; i < count; i++) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.1, 0.65), woodMat);
+        p.position.y = 0.05 + i * 0.105;
+        p.rotation.y = (Math.random() - 0.5) * 0.08;
+        p.castShadow = true;
+        p.receiveShadow = true;
+        pg.add(p);
+      }
+      return pg;
+    }
+
+    const palletLocations = [
+      new THREE.Vector3(-9.2, 0, -1.8),
+      new THREE.Vector3(-9.2, 0, 2.2),
+      new THREE.Vector3(9.2, 0, -1.8),
+      new THREE.Vector3(9.2, 0, 2.2),
+      new THREE.Vector3(-12.5, 0, -8.5),
+      new THREE.Vector3(12.5, 0, -8.5),
+      new THREE.Vector3(-14.0, 0, 6.0)
+    ];
+    palletLocations.forEach((pos, idx) => {
+      const stack = makePalletStack(4 + (idx % 3));
+      stack.position.copy(pos);
+      clutterGroup.add(stack);
+    });
+
+    // 2. Gugus Drum Minyak 55-Gallon (Oil Drum Clusters)
+    const drumGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.75, 12);
+    const drumBundMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.5 });
+
+    const drumLocations = [
+      new THREE.Vector3(7.5, 0, -3.2),
+      new THREE.Vector3(7.5, 0, 4.5),
+      new THREE.Vector3(-7.5, 0, -3.2),
+      new THREE.Vector3(-15.2, 0, 6.5)
+    ];
+
+    drumLocations.forEach((pos) => {
+      const dg = new THREE.Group();
+      dg.position.copy(pos);
+
+      // Spill Containment Bund (Palet Penampung Tumpahan Kuning)
+      const bund = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.1, 1.2), drumBundMat);
+      bund.position.y = 0.05;
+      dg.add(bund);
+
+      const dColors = [drumYellowMat, drumBlueMat, drumBlackMat, drumYellowMat];
+      [-0.26, 0.26].forEach((dx, xi) => {
+        [-0.26, 0.26].forEach((dz, zi) => {
+          const drum = new THREE.Mesh(drumGeo, dColors[(xi * 2 + zi) % dColors.length]);
+          drum.position.set(dx, 0.48, dz);
+          drum.castShadow = true;
+          dg.add(drum);
+        });
+      });
+
+      clutterGroup.add(dg);
+    });
+
+    // 3. Traffic Safety Cones (Kerucut Pembatas Oranye Reflektif)
+    const coneGeo = new THREE.ConeGeometry(0.12, 0.42, 10);
+    const collarMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+    const coneLocations = [
+      new THREE.Vector3(-2.6, 0, -4.5),
+      new THREE.Vector3(2.6, 0, -4.5),
+      new THREE.Vector3(-2.6, 0, -1.0),
+      new THREE.Vector3(2.6, 0, -1.0),
+      new THREE.Vector3(-2.6, 0, 3.5),
+      new THREE.Vector3(2.6, 0, 3.5),
+      new THREE.Vector3(0.5, 0, -12.5),
+      new THREE.Vector3(-0.5, 0, -12.5),
+      new THREE.Vector3(-11.5, 0, 0),
+      new THREE.Vector3(-11.5, 0, 2.5)
+    ];
+
+    coneLocations.forEach((cPos) => {
+      const cone = new THREE.Group();
+      cone.position.copy(cPos);
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.025, 0.24), coneMat);
+      base.position.y = 0.0125;
+      cone.add(base);
+
+      const body = new THREE.Mesh(coneGeo, coneMat);
+      body.position.y = 0.22;
+      body.castShadow = true;
+      cone.add(body);
+
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.08, 10), collarMat);
+      band.position.y = 0.24;
+      cone.add(band);
+
+      clutterGroup.add(cone);
+    });
+
+    // 4. Commercial Dumpster Bins (Bak Sampah Kontainer Industri)
+    const dumpsterLocations = [
+      new THREE.Vector3(10.2, 0, -6.5),
+      new THREE.Vector3(-10.2, 0, -6.5),
+      new THREE.Vector3(10.2, 0, 7.5)
+    ];
+    dumpsterLocations.forEach((dPos) => {
+      const dump = new THREE.Group();
+      dump.position.copy(dPos);
+
+      const dBody = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.95, 1.05), dumpsterMat);
+      dBody.position.y = 0.55;
+      dBody.castShadow = true;
+      dump.add(dBody);
+
+      const lid = new THREE.Mesh(
+        new THREE.BoxGeometry(1.54, 0.06, 1.1),
+        new THREE.MeshStandardMaterial({ color: 0x11100e, roughness: 0.6 })
+      );
+      lid.position.y = 1.05;
+      dump.add(lid);
+
+      [-0.6, 0.6].forEach((wx) => {
+        [-0.4, 0.4].forEach((wz) => {
+          const wheel = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.06, 0.06, 0.04, 8),
+            new THREE.MeshStandardMaterial({ color: 0x090807, metalness: 0.8 })
+          );
+          wheel.rotation.z = Math.PI / 2;
+          wheel.position.set(wx, 0.06, wz);
+          dump.add(wheel);
+        });
+      });
+
+      clutterGroup.add(dump);
+    });
+
+    // 5. Pembatas Beton Jalan (Concrete Jersey Barriers)
+    const jerseyLocations = [
+      { pos: new THREE.Vector3(-3.2, 0, -11.5), rot: 0 },
+      { pos: new THREE.Vector3(3.2, 0, -11.5), rot: 0 },
+      { pos: new THREE.Vector3(-3.2, 0, 11.5), rot: 0 },
+      { pos: new THREE.Vector3(3.2, 0, 11.5), rot: 0 },
+      { pos: new THREE.Vector3(-12.0, 0, -13.0), rot: Math.PI / 2 },
+      { pos: new THREE.Vector3(12.0, 0, -13.0), rot: Math.PI / 2 }
+    ];
+    jerseyLocations.forEach((j) => {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.45, 0.28), jerseyMat);
+      bar.position.set(j.pos.x, 0.225, j.pos.z);
+      bar.rotation.y = j.rot;
+      bar.castShadow = true;
+      clutterGroup.add(bar);
+    });
+
+    // 6. Mobil Patroli Keamanan Logistik Terparkir (Security Patrol Pickup Truck)
+    const patrolGroup = new THREE.Group();
+    patrolGroup.position.set(3.2, 0, -14.5);
+    patrolGroup.rotation.y = -Math.PI / 5;
+
+    const truckWhiteMat = new THREE.MeshStandardMaterial({
+      color: 0xded8ce,
+      metalness: 0.5,
+      roughness: 0.3
+    });
+    const truckDarkMat = new THREE.MeshStandardMaterial({
+      color: 0x161514,
+      metalness: 0.8,
+      roughness: 0.3
+    });
+
+    // Sasis & Kabin
+    const pCab = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.55, 1.6), truckWhiteMat);
+    pCab.position.y = 0.45;
+    pCab.castShadow = true;
+    patrolGroup.add(pCab);
+
+    const pCabin = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.4, 0.8), truckWhiteMat);
+    pCabin.position.set(0, 0.8, -0.15);
+    patrolGroup.add(pCabin);
+
+    const pGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(0.8, 0.32, 0.72),
+      new THREE.MeshStandardMaterial({
+        color: 0x0a141c,
+        metalness: 0.95,
+        roughness: 0.05,
+        transparent: true,
+        opacity: 0.85
+      })
+    );
+    pGlass.position.set(0, 0.8, -0.15);
+    patrolGroup.add(pGlass);
+
+    // Lampu Strobo Amber di Atap
+    const strobeBar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.5, 0.06, 0.12),
+      new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 1.4
+      })
+    );
+    strobeBar.position.set(0, 1.04, -0.15);
+    patrolGroup.add(strobeBar);
+    microLeds.push({ mesh: strobeBar, rate: 6.0, offset: 0 });
+
+    // Roda
+    [-0.42, 0.42].forEach((wx) => {
+      [-0.45, 0.45].forEach((wz) => {
+        const wheel = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.15, 0.15, 0.08, 12),
+          truckDarkMat
+        );
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(wx, 0.15, wz);
+        patrolGroup.add(wheel);
+      });
+    });
+
+    clutterGroup.add(patrolGroup);
+
+    scene.add(clutterGroup);
+  }
+
+  /**
    * Menara Pendingin Evaporatif Ganda (Twin Industrial Cooling Towers) dengan Uap Kondensasi.
    */
   function buildCoolingTowers() {
     if (!scene) return;
     const towerGroup = new THREE.Group();
-    towerGroup.position.set(-8.8, 0, -5.2);
+    towerGroup.position.set(-6.8, 0.75, 10.5);
 
     towerGroup.add(makeContactShadow(4.2, 2.5, 0.45));
 
@@ -1141,7 +1859,7 @@
   function buildBackupGensetStation() {
     if (!scene) return;
     const gensetGroup = new THREE.Group();
-    gensetGroup.position.set(8.6, 0, -4.5);
+    gensetGroup.position.set(16.5, 0, -5.5);
 
     gensetGroup.add(makeContactShadow(3.4, 2.2, 0.45));
 
@@ -1264,60 +1982,47 @@
   function buildPerimeterFenceAndCheckpoint() {
     if (!scene) return;
     const fenceGroup = new THREE.Group();
-
-    const booth = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 1.3, 1.2),
-      new THREE.MeshStandardMaterial({ color: 0x221f1b, metalness: 0.5, roughness: 0.4 })
-    );
-    booth.position.set(2.4, 0.65, 7.8);
-    booth.castShadow = true;
-    fenceGroup.add(booth);
-
-    const boothWindow = new THREE.Mesh(
-      new THREE.BoxGeometry(1.0, 0.45, 0.04),
-      new THREE.MeshStandardMaterial({ color: 0x111b24, roughness: 0.1, metalness: 0.9 })
-    );
-    boothWindow.position.set(2.4, 0.8, 7.18);
-    fenceGroup.add(boothWindow);
-
-    const barrierArm = new THREE.Mesh(
-      new THREE.BoxGeometry(2.4, 0.06, 0.04),
-      new THREE.MeshBasicMaterial({ color: 0xef4444 })
-    );
-    barrierArm.position.set(1.0, 0.55, 7.2);
-    fenceGroup.add(barrierArm);
-
-    const cctv = new THREE.Group();
-    cctv.position.set(2.9, 1.35, 7.2);
-    const cctvBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.035, 0.045, 0.14, 8),
-      new THREE.MeshStandardMaterial({ color: 0xd8d4cc })
-    );
-    cctvBody.rotation.x = Math.PI / 3;
-    cctv.add(cctvBody);
-
-    const recLed = new THREE.Mesh(
-      new THREE.SphereGeometry(0.015, 6, 6),
-      new THREE.MeshBasicMaterial({ color: 0xef4444 })
-    );
-    recLed.position.set(0, -0.04, 0.06);
-    cctv.add(recLed);
-    fenceGroup.add(cctv);
-    cctvCameras.push(cctv);
-
     const fenceMat = new THREE.MeshStandardMaterial({ color: 0x3d3831, metalness: 0.8 });
     const fencePts: THREE.Vector3[] = [];
-    for (let x = -11.5; x <= 11.5; x += 1.6) {
-      if (Math.abs(x) < 2.5) continue;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.2, 6), fenceMat);
-      post.position.set(x, 0.6, 8.4);
+
+    // Pagar Keliling Sisi Selatan (Z = 21.2)
+    for (let x = -26.0; x <= 26.0; x += 2.0) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.4, 6), fenceMat);
+      post.position.set(x, 0.7, 21.2);
       fenceGroup.add(post);
 
-      fencePts.push(new THREE.Vector3(x - 0.8, 0.3, 8.4));
-      fencePts.push(new THREE.Vector3(x + 0.8, 0.3, 8.4));
-      fencePts.push(new THREE.Vector3(x - 0.8, 0.9, 8.4));
-      fencePts.push(new THREE.Vector3(x + 0.8, 0.9, 8.4));
+      fencePts.push(new THREE.Vector3(x - 1.0, 0.4, 21.2));
+      fencePts.push(new THREE.Vector3(x + 1.0, 0.4, 21.2));
+      fencePts.push(new THREE.Vector3(x - 1.0, 1.1, 21.2));
+      fencePts.push(new THREE.Vector3(x + 1.0, 1.1, 21.2));
     }
+
+    // Pagar Keliling Sisi Utara (Z = -21.2, membuka di pintu gerbang)
+    for (let x = -26.0; x <= 26.0; x += 2.0) {
+      if (Math.abs(x) < 5.0) continue; // Pintu gerbang utama
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.4, 6), fenceMat);
+      post.position.set(x, 0.7, -21.2);
+      fenceGroup.add(post);
+
+      fencePts.push(new THREE.Vector3(x - 1.0, 0.4, -21.2));
+      fencePts.push(new THREE.Vector3(x + 1.0, 0.4, -21.2));
+      fencePts.push(new THREE.Vector3(x - 1.0, 1.1, -21.2));
+      fencePts.push(new THREE.Vector3(x + 1.0, 1.1, -21.2));
+    }
+
+    // Pagar Keliling Sisi Barat (X = -27.0) & Timur (X = 27.0)
+    [-27.0, 27.0].forEach((fx) => {
+      for (let z = -20.5; z <= 20.5; z += 2.0) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.4, 6), fenceMat);
+        post.position.set(fx, 0.7, z);
+        fenceGroup.add(post);
+
+        fencePts.push(new THREE.Vector3(fx, 0.4, z - 1.0));
+        fencePts.push(new THREE.Vector3(fx, 0.4, z + 1.0));
+        fencePts.push(new THREE.Vector3(fx, 1.1, z - 1.0));
+        fencePts.push(new THREE.Vector3(fx, 1.1, z + 1.0));
+      }
+    });
 
     const wireGeo = new THREE.BufferGeometry().setFromPoints(fencePts);
     const wireLines = new THREE.LineSegments(
@@ -1425,14 +2130,14 @@
    */
   function buildAtmosphericDust() {
     if (!scene) return;
-    const pCount = 90;
+    const pCount = 180;
     const pGeo = new THREE.BufferGeometry();
     const pPos = new Float32Array(pCount * 3);
 
     for (let i = 0; i < pCount; i++) {
-      pPos[i * 3] = (Math.random() - 0.5) * 22;
-      pPos[i * 3 + 1] = 0.5 + Math.random() * 6.5;
-      pPos[i * 3 + 2] = (Math.random() - 0.5) * 16;
+      pPos[i * 3] = (Math.random() - 0.5) * 48;
+      pPos[i * 3 + 1] = 0.5 + Math.random() * 8.0;
+      pPos[i * 3 + 2] = (Math.random() - 0.5) * 38;
     }
 
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
@@ -1457,11 +2162,18 @@
     streetlights = [];
 
     const lightPositions = [
-      new THREE.Vector3(-8.8, 0, -2.5),
-      new THREE.Vector3(-8.8, 0, 3.8),
-      new THREE.Vector3(8.8, 0, -2.5),
-      new THREE.Vector3(8.8, 0, 3.8),
-      new THREE.Vector3(0.0, 0, 7.2)
+      new THREE.Vector3(-3.2, 0, -12.0),
+      new THREE.Vector3(3.2, 0, -12.0),
+      new THREE.Vector3(-3.2, 0, -4.5),
+      new THREE.Vector3(3.2, 0, -4.5),
+      new THREE.Vector3(-3.2, 0, 3.5),
+      new THREE.Vector3(3.2, 0, 3.5),
+      new THREE.Vector3(-3.2, 0, 11.5),
+      new THREE.Vector3(3.2, 0, 11.5),
+      new THREE.Vector3(-16.0, 0, -12.0),
+      new THREE.Vector3(16.0, 0, -12.0),
+      new THREE.Vector3(-16.0, 0, 12.0),
+      new THREE.Vector3(16.0, 0, 12.0)
     ];
 
     lightPositions.forEach((pos) => {
@@ -1517,7 +2229,7 @@
   function buildTransformerSubstation() {
     if (!scene) return;
     const subGroup = new THREE.Group();
-    subGroup.position.set(8.2, 0, 5.8);
+    subGroup.position.set(16.5, 0, 7.5);
 
     subGroup.add(makeContactShadow(2.4, 2.0, 0.45));
 
@@ -1561,7 +2273,7 @@
     const { podWall, podRoof } = themeInfo();
 
     hubGroup = new THREE.Group();
-    hubGroup.position.set(0, 0, -4.6);
+    hubGroup.position.set(0, 0, -8.5);
 
     hubGroup.add(makeContactShadow(7.4, 4.2, 0.5));
 
@@ -1792,12 +2504,12 @@
     infraList.forEach((s, idx) => {
       const bayCode = `INF-${String(idx + 1).padStart(2, '0')}`;
       if (s.name.toLowerCase().includes('database') || s.name.toLowerCase().includes('postgres')) {
-        const xPos = -5.0 + idx * 3.4;
-        const zPos = 5.4;
+        const xPos = -8.0 + idx * 3.2;
+        const zPos = 8.8;
         createCryogenicDbSilo(s, bayCode, new THREE.Vector3(xPos, 0.75, zPos));
       } else {
-        const xPos = 3.6 + idx * 2.0;
-        const zPos = 5.5;
+        const xPos = 4.2 + idx * 2.4;
+        const zPos = 8.5;
         createFreightLoadingBay(s, 'infra', bayCode, new THREE.Vector3(xPos, 0, zPos), Math.PI);
       }
     });
@@ -2062,15 +2774,15 @@
       outboundP1 = new THREE.Vector3(0.8, 0, pos.z);
       outboundP2 = new THREE.Vector3(0, 0, Math.max(4.0, pos.z + 3.2));
     } else {
-      dockPos = new THREE.Vector3(pos.x, 0, 4.2);
-      stagingPos = new THREE.Vector3(pos.x, 0, 1.2);
+      dockPos = new THREE.Vector3(pos.x, 0, 7.2);
+      stagingPos = new THREE.Vector3(pos.x, 0, 2.0);
       dockHeading = 0;
-      inboundP0 = new THREE.Vector3(0, 0, 1.2);
-      inboundP1 = new THREE.Vector3(pos.x * 0.8, 0, 1.8);
-      inboundP2 = new THREE.Vector3(pos.x, 0, 4.2);
-      outboundP0 = new THREE.Vector3(pos.x, 0, 4.2);
-      outboundP1 = new THREE.Vector3(pos.x * 0.8, 0, 1.8);
-      outboundP2 = new THREE.Vector3(0, 0, 0.5);
+      inboundP0 = new THREE.Vector3(0, 0, 2.0);
+      inboundP1 = new THREE.Vector3(pos.x * 0.8, 0, 3.5);
+      inboundP2 = new THREE.Vector3(pos.x, 0, 7.2);
+      outboundP0 = new THREE.Vector3(pos.x, 0, 7.2);
+      outboundP1 = new THREE.Vector3(pos.x * 0.8, 0, 3.5);
+      outboundP2 = new THREE.Vector3(0, 0, 1.0);
     }
 
     scene!.add(group);
@@ -2161,15 +2873,15 @@
     sign.position.set(0, 2.5, 0);
     group.add(sign);
 
-    const dockPos = new THREE.Vector3(pos.x, 0, 4.2);
-    const stagingPos = new THREE.Vector3(pos.x, 0, 1.2);
+    const dockPos = new THREE.Vector3(pos.x, 0, 7.2);
+    const stagingPos = new THREE.Vector3(pos.x, 0, 2.0);
     const dockHeading = 0;
-    const inboundP0 = new THREE.Vector3(0, 0, 1.2);
-    const inboundP1 = new THREE.Vector3(pos.x * 0.8, 0, 1.8);
-    const inboundP2 = new THREE.Vector3(pos.x, 0, 4.2);
-    const outboundP0 = new THREE.Vector3(pos.x, 0, 4.2);
-    const outboundP1 = new THREE.Vector3(pos.x * 0.8, 0, 1.8);
-    const outboundP2 = new THREE.Vector3(0, 0, 0.5);
+    const inboundP0 = new THREE.Vector3(0, 0, 2.0);
+    const inboundP1 = new THREE.Vector3(pos.x * 0.8, 0, 3.5);
+    const inboundP2 = new THREE.Vector3(pos.x, 0, 7.2);
+    const outboundP0 = new THREE.Vector3(pos.x, 0, 7.2);
+    const outboundP1 = new THREE.Vector3(pos.x * 0.8, 0, 3.5);
+    const outboundP2 = new THREE.Vector3(0, 0, 1.0);
 
     scene!.add(group);
 
@@ -3098,7 +3810,7 @@
     if (inspection && canvasEl) {
       const targetPos = new THREE.Vector3();
       if (inspection.type === 'hub') {
-        targetPos.set(0, 2.2, -4.6);
+        targetPos.set(0, 2.2, -8.5);
       } else {
         const found = podBays.find((x) => x.name === (inspection as { name: string }).name);
         if (found) targetPos.copy(found.podGroup.position).add(new THREE.Vector3(0, 2.0, 0));
@@ -3258,6 +3970,7 @@
     if (e.key === '2') setPreset('yard');
     if (e.key === '3') setPreset('street');
     if (e.key === '4') setPreset('dock');
+    if (e.key === '5') setPreset('stackyard');
     if (e.key === '+' || e.key === '=') zoomIn();
     if (e.key === '-' || e.key === '_') zoomOut();
     if (e.key === 'n' || e.key === 'N') toggleLightingMode();
@@ -3457,6 +4170,18 @@
         title="Sudut Pandang Loading Dock Terminal (4)"
       >
         DOCK CAM
+      </button>
+      <button
+        type="button"
+        class="tb-btn"
+        class:active={activePreset === 'stackyard'}
+        onclick={(e) => {
+          e.stopPropagation();
+          setPreset('stackyard');
+        }}
+        title="Sudut Pandang Container Stacking Yard (5)"
+      >
+        STACK YARD
       </button>
     </div>
 
