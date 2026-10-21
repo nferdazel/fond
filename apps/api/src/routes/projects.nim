@@ -106,20 +106,16 @@ proc registerRoutes*(db: Db) =
       await ctx.req.respond(Http404, "", newHttpHeaders())
       return
     let filter = if q.ada: some(q.nilai) else: none(int64)
-    try:
-      await send(ctx, Http200, renderProjects(listProjects(db, filter)))
-    except ApiError as e:
-      await fail(ctx, e))
+    apiTry(ctx):
+      await send(ctx, Http200, renderProjects(listProjects(db, filter))))
 
   get("/api/projects/{id}", proc (ctx: Ctx) {.async, gcsafe.} =
     let id = pathId(ctx)
     if id.isNone:
       await ctx.req.respond(Http404, "", newHttpHeaders())
       return
-    try:
-      await send(ctx, Http200, renderProject(getProject(db, id.get)))
-    except ApiError as e:
-      await fail(ctx, e))
+    apiTry(ctx):
+      await send(ctx, Http200, renderProject(getProject(db, id.get))))
 
   post("/api/projects", proc (ctx: Ctx) {.async, gcsafe.} =
     let body = parseRawBody(ctx)
@@ -130,10 +126,8 @@ proc registerRoutes*(db: Db) =
     if ps.len > 0:
       await ctx.error(Http400, ps.join("; "))
       return
-    try:
-      await send(ctx, Http201, renderProject(createProject(db, inp)))
-    except ApiError as e:
-      await fail(ctx, e))
+    apiTry(ctx):
+      await send(ctx, Http201, renderProject(createProject(db, inp))))
 
   put("/api/projects/{id}", proc (ctx: Ctx) {.async, gcsafe.} =
     let id = pathId(ctx)
@@ -148,18 +142,14 @@ proc registerRoutes*(db: Db) =
     if ps.len > 0:
       await ctx.error(Http400, ps.join("; "))
       return
-    try:
-      await send(ctx, Http200, renderProject(updateProject(db, id.get, inp)))
-    except ApiError as e:
-      await fail(ctx, e))
+    apiTry(ctx):
+      await send(ctx, Http200, renderProject(updateProject(db, id.get, inp))))
 
   delete("/api/projects/{id}", proc (ctx: Ctx) {.async, gcsafe.} =
     let id = pathId(ctx)
     if id.isNone:
       await ctx.req.respond(Http404, "", newHttpHeaders())
       return
-    try:
+    apiTry(ctx):
       deleteProject(db, id.get)
-      await ctx.req.respond(Http204, "", newHttpHeaders())
-    except ApiError as e:
-      await fail(ctx, e))
+      await ctx.req.respond(Http204, "", newHttpHeaders()))

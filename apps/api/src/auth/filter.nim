@@ -27,7 +27,7 @@ const publicPaths = [
 proc makeAuthFilter*(db: Db): BeforeHandler =
   result = proc (ctx: Ctx): Future[bool] {.async, gcsafe.} =
     var path = ctx.req.url.path
-    if path.startsWith("/"):
+    while path.startsWith("/"):
       path = path[1 .. ^1]
     if not path.startsWith("api/"):
       return true

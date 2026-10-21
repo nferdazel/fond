@@ -235,14 +235,30 @@ proc respond*(req: Request, code: HttpCode, content: string,
     return
   var kepala = "HTTP/1.1 " & $int(code) & " " & alasan(code) & "\r\n"
   var adaPanjang = false
+  var adaNosniff = false
+  var adaFrame = false
+  var adaReferrer = false
   if headers != nil:
     for kunci, nilaiList in headers.table:
       for nilai in nilaiList:
-        if kunci == "content-length":
+        let kLower = kunci.toLowerAscii()
+        if kLower == "content-length":
           adaPanjang = true
-        if kunci == "connection":
+        if kLower == "connection":
           continue
+        if kLower == "x-content-type-options":
+          adaNosniff = true
+        if kLower == "x-frame-options":
+          adaFrame = true
+        if kLower == "referrer-policy":
+          adaReferrer = true
         kepala.add kunci & ": " & nilai & "\r\n"
+  if not adaNosniff:
+    kepala.add "X-Content-Type-Options: nosniff\r\n"
+  if not adaFrame:
+    kepala.add "X-Frame-Options: DENY\r\n"
+  if not adaReferrer:
+    kepala.add "Referrer-Policy: strict-origin-when-cross-origin\r\n"
   # RFC 7230 §3.3.2: respons tanpa badan (204/304/1xx) tidak boleh membawa
   # `Content-Length`. Klien ketat dan sebagian proxy menolaknya.
   let tanpaBadan = int(code) == 204 or int(code) == 304 or int(code) < 200

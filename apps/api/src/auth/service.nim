@@ -40,7 +40,8 @@ proc login*(db: Db, username, password: string): Option[LoginResult] =
     discard verifyPassword(password, dummyHashValue())
     return none(LoginResult)
   let rec = record.get
-  if not rec.active or not verifyPassword(password, rec.passwordHash):
+  let validPassword = verifyPassword(password, rec.passwordHash)
+  if not validPassword or not rec.active:
     return none(LoginResult)
   let user = db.findById(rec.id)
   if user.isNone:
