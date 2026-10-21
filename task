@@ -127,6 +127,13 @@ cmd_test() {
   log "seluruh test suite lolos"
 }
 
+cmd_test_e2e() {
+  log "test:e2e (automated end-to-end user journeys)"
+  have node || die "node tidak terpasang di PATH"
+  node "$ROOT/tests/e2e/runner.ts" "$@"
+  ok "seluruh skenario E2E lolos"
+}
+
 cmd_build_api() {
   log "build:api (nim binary)"
   have nim || die "nim tidak terpasang di PATH"
@@ -193,6 +200,7 @@ Perintah:
   ./task test           Jalankan unit test web & test offline api
   ./task test:api       Jalankan test api (gunakan --all untuk test integrasi DB)
   ./task test:web       Jalankan test web vitest
+  ./task test:e2e       Jalankan end-to-end integration test suite (semua user journey)
   ./task build          Bangun biner Nim (apps/api/build/fond) & web static bundle
   ./task build:api      Bangun biner backend saja
   ./task build:web      Bangun bundle frontend saja
@@ -213,6 +221,7 @@ case "$cmd" in
   test)        cmd_test "$@" ;;
   test:api)    cmd_test_api "$@" ;;
   test:web)    cmd_test_web ;;
+  test:e2e|e2e) cmd_test_e2e "$@" ;;
   build)       cmd_build ;;
   build:api)   cmd_build_api ;;
   build:web)   cmd_build_web ;;
