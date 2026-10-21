@@ -78,14 +78,14 @@
   }
 
   .gridline {
-    stroke: var(--border);
+    stroke: var(--line);
     stroke-width: 0.75;
     stroke-dasharray: 2 4;
     opacity: 0.5;
   }
 
   .baseline {
-    stroke: var(--border);
+    stroke: var(--line);
     stroke-width: 0.75;
     opacity: 0.6;
   }

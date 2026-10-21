@@ -377,9 +377,13 @@
     }
 
     // 4. Spawn & Animate Live Packets along Traces
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
     packetSpawnTimer += dt;
     const spawnThreshold = Math.max(0.18, 0.45 - (host?.load1 || 0.4) * 0.15);
-    if (packetSpawnTimer >= spawnThreshold) {
+    if (!prefersReduced && packetSpawnTimer >= spawnThreshold) {
       packetSpawnTimer = 0;
       satellites.forEach((sat, idx) => {
         if (!sat.up) return;
@@ -1095,12 +1099,11 @@
     position: absolute;
     width: 290px;
     background: var(--surface);
-    backdrop-filter: blur(14px);
     border: 1px solid var(--accent);
     border-radius: var(--radius-sm);
     padding: 12px 14px;
     color: var(--text);
-    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
     pointer-events: auto;
     z-index: 20;
     font-family: inherit;

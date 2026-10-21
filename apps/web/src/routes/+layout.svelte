@@ -225,6 +225,11 @@
       padding: var(--space-4) var(--space-3);
       padding-bottom: calc(64px + env(safe-area-inset-bottom) + var(--space-4));
     }
+    .content.full {
+      height: auto;
+      min-height: 100dvh;
+      overflow: visible;
+    }
     .bottom-nav {
       display: flex;
       position: fixed;
@@ -236,6 +241,11 @@
     }
     .bottom-nav a {
       flex: 1;
+      min-height: 44px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
       padding: 0.5rem 0.35rem;
       text-align: center;
       font-size: 0.72rem;

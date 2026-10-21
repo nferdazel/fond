@@ -386,6 +386,7 @@
             <input
               class="item-desc"
               placeholder={t('invoices.itemDesc')}
+              aria-label={t('invoices.itemDesc')}
               value={item.description}
               oninput={(e) => setItem(i, 'description', e.currentTarget.value)}
               required

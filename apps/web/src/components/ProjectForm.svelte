@@ -9,12 +9,14 @@
     project = null,
     clientId = null,
     onSaved,
-    onError
+    onError,
+    onCancel
   }: {
     project?: Project | null;
     clientId: number | null;
     onSaved: () => void;
     onError: (msg: string) => void;
+    onCancel?: () => void;
   } = $props();
 
   let form = $state<ProjectInput>(empty());
@@ -121,6 +123,11 @@
     </FormField>
   </div>
   <div class="form-actions">
+    {#if onCancel}
+      <button type="button" class="secondary" onclick={onCancel} disabled={saving}>
+        {t('common.cancel')}
+      </button>
+    {/if}
     <button class="primary" type="submit" disabled={saving}>
       {saving ? t('common.saving') : t('common.save')}
     </button>
@@ -137,5 +144,11 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--space-3);
+  }
+  .form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
   }
 </style>

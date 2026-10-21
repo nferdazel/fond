@@ -222,6 +222,7 @@
       toast.show(t('common.created'));
     }}
     onError={(m) => (error = m)}
+    onCancel={() => (clientDialog = { open: false, editing: null })}
   />
 </Modal>
 
@@ -239,6 +240,7 @@
       toast.show(t('common.created'));
     }}
     onError={(m) => (error = m)}
+    onCancel={() => (projectDialog = { open: false, editing: null })}
   />
 </Modal>
 
@@ -265,7 +267,7 @@
     min-height: 30px;
     padding: 0.25rem 0.6rem;
     font-size: 0.85rem;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
   }
   .clients-bar button.active {
     background: var(--accent);

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { t } from '$lib/i18n.svelte';
 
   /**
    * Pembungkus tabel seragam: styling, empty state, dan slot header/body.
@@ -8,7 +9,7 @@
    */
   let {
     empty = false,
-    emptyText = 'Nothing here yet.',
+    emptyText = '',
     caption = '',
     head,
     body
@@ -32,7 +33,7 @@
 </script>
 
 {#if empty}
-  <p class="empty">{emptyText}</p>
+  <p class="empty">{emptyText || t('common.empty')}</p>
 {:else}
   <div class="wrap">
     <table bind:this={tableEl}>

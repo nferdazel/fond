@@ -205,7 +205,7 @@
         <span>{live ? t('server.live') : t('server.disconnected')} · {lastRefresh}</span>
         {#if clientRtt !== null}
           <span class="client-rtt-tag" title="Round Trip Time nyata dari browser Anda ke server">
-            ⚡ Client RTT: <strong>{clientRtt}ms</strong>
+            Client RTT: <strong>{clientRtt}ms</strong>
           </span>
         {/if}
       </div>
@@ -693,8 +693,11 @@
     font-size: 0.7rem;
     font-weight: 700;
     background: var(--danger);
-    color: #fff;
+    color: var(--canvas, #141311);
     flex: none;
+  }
+  :global([data-theme='light']) .badge {
+    color: #ffffff;
   }
   .badge.ok {
     background: var(--ok);

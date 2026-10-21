@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { t } from '$lib/i18n.svelte';
 
   /** Modal generik: overlay + panel, Escape, focus trap, kembalikan fokus. */
   let {
@@ -54,7 +55,13 @@
 <svelte:window onkeydown={open ? onKeydown : undefined} />
 
 {#if open}
-  <div class="backdrop">
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+  <div
+    class="backdrop"
+    onclick={(e) => {
+      if (e.target === e.currentTarget) onClose();
+    }}
+  >
     <div
       bind:this={panelEl}
       class="modal"
@@ -63,9 +70,14 @@
       aria-label={title}
       tabindex="-1"
     >
-      {#if title}
-        <h2>{title}</h2>
-      {/if}
+      <div class="modal-header">
+        {#if title}
+          <h2>{title}</h2>
+        {/if}
+        <button type="button" class="modal-close" onclick={onClose} aria-label={t('common.close')}
+          >×</button
+        >
+      </div>
       {@render children()}
     </div>
   </div>
@@ -94,8 +106,34 @@
     overflow-y: auto;
     box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
   }
-  h2 {
-    font-size: var(--fs-h2);
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
     margin: 0 0 var(--space-4);
+  }
+  .modal-header h2 {
+    font-size: var(--fs-h2);
+    margin: 0;
+  }
+  .modal-close {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1.5rem;
+    line-height: 1;
+    min-width: 36px;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+    padding: 0;
+  }
+  .modal-close:hover {
+    color: var(--text);
+    background: var(--surface-hover);
   }
 </style>
