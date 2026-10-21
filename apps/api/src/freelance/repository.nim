@@ -126,6 +126,9 @@ proc findProjectById*(db: Db, id: int64): Option[Project] =
   let row = db.queryOne(projectSelect & "WHERE p.id = ?", arg($id))
   if row.isSome: some(toProject(row.get)) else: none(Project)
 
+proc projectExists*(db: Db, id: int64): bool =
+  db.queryOne("SELECT 1 AS one FROM project WHERE id = ?", arg($id)).isSome
+
 proc createProject*(db: Db, clientId: int64, name: string, status: Option[string],
     price, hours: Option[string], currency: string, startedAt, endedAt: Option[string]): int64 =
   let row = db.queryOne(

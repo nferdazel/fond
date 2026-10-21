@@ -18,6 +18,7 @@ import errors
 import types
 import invoice_repo
 import settle
+from ../freelance/repository as freelanceRepo import clientExists, projectExists
 
 const
   validStatus = ["draft", "sent", "paid", "void"]
@@ -28,13 +29,11 @@ proc zeroPad(n, width: int): string =
     result = "0" & result
 
 proc requireClient(db: Db, clientId: int) =
-  if db.queryOne("SELECT 1 AS x FROM client WHERE id = ?", arg(clientId)).isNone:
+  if not freelanceRepo.clientExists(db, int64(clientId)):
     raiseApi(Http400, "klien tidak ditemukan")
 
 proc requireProject(db: Db, projectId: Option[int]) =
-  if projectId.isSome and
-      db.queryOne("SELECT 1 AS x FROM project WHERE id = ?",
-        arg(projectId.get)).isNone:
+  if projectId.isSome and not freelanceRepo.projectExists(db, int64(projectId.get)):
     raiseApi(Http400, "project tidak ditemukan")
 
 proc fitsNumeric(value: Money, precision, scale: int): bool =

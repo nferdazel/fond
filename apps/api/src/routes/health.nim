@@ -54,14 +54,7 @@ proc registerRoutes*(db: Db = nil) =
   get("/q/health/live", liveHandler)
 
   get("/q/health/ready", proc (ctx: Ctx) {.async, gcsafe.} =
-    var hidup = false
-    if db != nil:
-      try:
-        # Koneksi mati dideteksi pool dan dibuka ulang (`acquireConn`), jadi
-        # pemeriksaan ini benar-benar mengukur DB, bukan status koneksi lama.
-        hidup = db.queryOne("SELECT 1 AS x").isSome
-      except DbError:
-        hidup = false
+    let hidup = db != nil and db.ping()
     if hidup:
       await ctx.req.respond(Http200, readyBody, healthHeaders())
     else:

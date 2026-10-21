@@ -272,6 +272,14 @@ proc queryOne*(db: Db, sql: string, args: varargs[Arg]): Option[Row] =
   if rows.len > 0:
     result = some(rows[0])
 
+proc ping*(db: Db): bool =
+  ## Tes konektivitas database; mengembalikan true bila query `SELECT 1` berhasil.
+  if db == nil: return false
+  try:
+    db.queryOne("SELECT 1 AS x").isSome
+  except DbError:
+    false
+
 # ---------------------------------------------------------------------------
 # Baca kolom
 # ---------------------------------------------------------------------------

@@ -73,8 +73,14 @@ proc create*(db: Db, input: MonitorInput): Monitor =
     raise apiError(400, "kind harus http|push")
   let intervalSec = if input.intervalSec <= 0: 60 else: input.intervalSec
   withTx(db):
-    let id = repository.create(db, input.name.strip, input.url.strip, kind,
-      intervalSec)
+    var id: int64
+    try:
+      id = repository.create(db, input.name.strip, input.url.strip, kind,
+        intervalSec)
+    except DbError as e:
+      if e.msg.contains("duplicate key") or e.msg.contains("unique") or e.msg.contains("monitor_name_key"):
+        raise apiError(409, "nama monitor sudah dipakai")
+      raise e
     if kind == "push":
       discard repository.createPushToken(db, id)
     let created = repository.findById(db, id)
