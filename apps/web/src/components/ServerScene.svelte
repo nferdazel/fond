@@ -1,15 +1,16 @@
 <script lang="ts">
   /**
    * Fond 2D Operational Topology & Real-Time Traffic Flow Canvas
+   * Precision Industrial / Aerospace Telemetry Console
    *
-   * Viewfinder & Navigation Features:
-   * - Grand Bird's-Eye Viewfinder by default (0.72x expansive schematic overview).
-   * - Smooth Camera Pan & Zoom: Mouse wheel zooming (0.4x to 2.4x) and canvas dragging.
-   * - Click-to-Focus: Clicking any node smoothly zooms and pans the camera into that node.
-   * - Industrial Viewfinder Overlay: Optical reticle, crosshair ticks, coordinate telemetry.
-   * - Real-time animated data packets streaming along multi-lane circuit traces.
-   * - Packet speed and pulse frequency dynamically driven by actual latency and host load.
-   * - 60 FPS flat, <1% CPU, 0MB WebGL textures.
+   * Features:
+   * - 100% harmonized with fond tokens (terracotta accent, paper-canvas/dark-canvas, industrial lines).
+   * - Central Gateway HQ, Satellite APIs, and Postgres Data Vault with corner reticles and industrial typography.
+   * - Dedicated dual-conduit bus to Postgres Data Vault with distinct cyan vault telemetry.
+   * - Smooth data packet flows driven by actual latency and host load.
+   * - Strict `prefers-reduced-motion` compliance (static schematic state with no moving particles).
+   * - Tactile Viewfinder controls (drag, mouse wheel, tap-to-focus, zoom toolbar, double-click/ESC reset).
+   * - Precision Inspection HUD with tabular stats and mobile-safe bounds.
    */
   import { onMount, onDestroy } from 'svelte';
   import type { HostMetrics, ServiceHealth } from '$lib/types';
@@ -84,7 +85,7 @@
   let packetSpawnTimer = 0;
   let radarPulse = 0;
 
-  // Static service catalogue fallbacks if telemetry hasn't arrived
+  // Fallback service catalogue if API telemetry is awaiting
   const defaultServices = [
     { name: 'QOUVER CORE API', category: 'api' as const, url: 'https://qouver.com/healthz' },
     {
@@ -110,51 +111,56 @@
       typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark';
     return {
       dark: isDocDark,
-      bg: isDocDark ? '#101216' : '#f5f3ec',
-      surface: isDocDark ? '#1c222c' : '#ffffff',
-      surface2: isDocDark ? '#272f3d' : '#f1ede4',
-      line: isDocDark ? '#374151' : '#cbd5e1',
-      lineSubtle: isDocDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
-      text: isDocDark ? '#ffffff' : '#0f172a',
-      textMuted: isDocDark ? '#cbd5e1' : '#334155',
-      textDim: isDocDark ? '#94a3b8' : '#64748b',
-      accent: isDocDark ? '#f97316' : '#c2410c',
-      accentGlow: isDocDark ? 'rgba(249, 115, 22, 0.3)' : 'rgba(194, 65, 12, 0.2)',
-      ok: isDocDark ? '#22c55e' : '#15803d',
-      okGlow: isDocDark ? 'rgba(34, 197, 94, 0.3)' : 'rgba(21, 128, 61, 0.2)',
-      err: isDocDark ? '#ef4444' : '#b91c1c',
-      errGlow: isDocDark ? 'rgba(239, 68, 68, 0.3)' : 'rgba(185, 28, 28, 0.2)'
+      bg: isDocDark ? '#141311' : '#f4f1ea',
+      surface: isDocDark ? '#1c1a17' : '#fffdf8',
+      surface2: isDocDark ? '#242119' : '#ece8df',
+      line: isDocDark ? '#2e2b26' : '#d8d2c4',
+      lineSubtle: isDocDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.06)',
+      lineGridMajor: isDocDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.11)',
+      text: isDocDark ? '#f4f1ea' : '#141311',
+      textMuted: isDocDark ? '#a8a29a' : '#5f5c55',
+      textDim: isDocDark ? '#736d64' : '#8c867a',
+      accent: isDocDark ? '#e4683f' : '#b23a1a', // fond terracotta
+      accentSoft: isDocDark ? '#2a1d16' : '#f3e2da',
+      accentGlow: isDocDark ? 'rgba(228, 104, 63, 0.28)' : 'rgba(178, 58, 26, 0.2)',
+      ok: isDocDark ? '#5fbf8a' : '#1f7a4d', // fond ok
+      okSoft: isDocDark ? '#17271e' : '#e2f0e8',
+      okGlow: isDocDark ? 'rgba(95, 191, 138, 0.3)' : 'rgba(31, 122, 77, 0.22)',
+      err: isDocDark ? '#f0827a' : '#a5271f', // fond danger
+      errSoft: isDocDark ? '#2a1a18' : '#f7e2df',
+      errGlow: isDocDark ? 'rgba(240, 130, 122, 0.3)' : 'rgba(165, 39, 31, 0.22)',
+      dbCyan: isDocDark ? '#38bdf8' : '#0284c7', // Postgres vault cyan
+      dbCyanGlow: isDocDark ? 'rgba(56, 189, 248, 0.28)' : 'rgba(2, 132, 199, 0.2)'
     };
   }
 
-  // Generous, expansive canonical layout coordinates
   function getNodes(w: number, h: number): LayoutNode[] {
     const cx = w / 2;
     const cy = h / 2;
     const nodes: LayoutNode[] = [];
 
-    // 1. Central Gateway Node
+    // 1. Central Gateway Node (Terracotta Core)
     nodes.push({
       id: 'gateway-hq',
-      name: 'GATEWAY HOST (FOND)',
+      name: 'CENTRAL GATEWAY',
       category: 'hq',
       url: 'https://fond.internal/gateway',
       up: true,
-      millis: Math.round((host?.load1 || 0.4) * 25),
+      millis: Math.max(1, Math.round((host?.load1 || 0.4) * 22)),
       status: 200,
       x: cx,
       y: cy,
-      width: 164,
-      height: 54,
+      width: 172,
+      height: 56,
       isHq: true
     });
 
-    // 2. Satellite App Nodes arranged in a grand, spacious orbit
+    // 2. Satellite App Nodes arranged in a spacious orbit
     const satCount = 5;
-    const rx = 370; // wide orbital horizontal radius
-    const ry = 205; // wide orbital vertical radius
+    const rx = 360;
+    const ry = 195;
+    const startAngle = -Math.PI / 2;
 
-    const startAngle = -Math.PI / 2; // top center
     for (let i = 0; i < satCount; i++) {
       const angle = startAngle + (i / satCount) * Math.PI * 2;
       const nx = cx + rx * Math.cos(angle);
@@ -167,7 +173,7 @@
         (sService as { category?: 'api' | 'web' | 'infra' })?.category || fallback.category;
       const url = sService?.url || fallback.url;
       const isUp = sService ? sService.up !== false : true;
-      const millis = sService?.millis || 45;
+      const millis = sService?.millis || 42;
       const status = sService?.status || 200;
 
       nodes.push({
@@ -180,15 +186,15 @@
         status,
         x: nx,
         y: ny,
-        width: 148,
-        height: 46,
+        width: 154,
+        height: 48,
         isHq: false
       });
     }
 
-    // 3. Core Database Vault Node (Direct High-Speed Bus to Gateway)
+    // 3. Postgres Data Vault Node (Dual-bus to Gateway)
     const dbUp = dbMonitor ? dbMonitor.up === true : true;
-    const dbMillis = dbMonitor?.latencyMs ?? 0;
+    const dbMillis = dbMonitor?.latencyMs ?? 2;
     const backupUp = backupMonitor ? backupMonitor.up === true : true;
 
     nodes.push({
@@ -200,9 +206,9 @@
       millis: dbMillis,
       status: 200,
       x: cx,
-      y: cy + 130,
-      width: 172,
-      height: 48,
+      y: cy + 132,
+      width: 180,
+      height: 50,
       isHq: false,
       isDb: true,
       backupUp
@@ -227,7 +233,7 @@
   function getCurveControlPoint(
     p0: { x: number; y: number },
     p1: { x: number; y: number },
-    offsetMultiplier = 0.25
+    offsetMultiplier = 0.22
   ) {
     const mx = (p0.x + p1.x) / 2;
     const my = (p0.y + p1.y) / 2;
@@ -239,6 +245,44 @@
     };
   }
 
+  function drawReticleCorners(
+    ctx: CanvasRenderingContext2D,
+    rx: number,
+    ry: number,
+    rw: number,
+    rh: number,
+    color: string,
+    len = 6,
+    offset = 3
+  ) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.3;
+    // top-left
+    ctx.beginPath();
+    ctx.moveTo(rx - offset, ry - offset + len);
+    ctx.lineTo(rx - offset, ry - offset);
+    ctx.lineTo(rx - offset + len, ry - offset);
+    ctx.stroke();
+    // top-right
+    ctx.beginPath();
+    ctx.moveTo(rx + rw + offset - len, ry - offset);
+    ctx.lineTo(rx + rw + offset, ry - offset);
+    ctx.lineTo(rx + rw + offset, ry - offset + len);
+    ctx.stroke();
+    // bottom-right
+    ctx.beginPath();
+    ctx.moveTo(rx + rw + offset, ry + rh + offset - len);
+    ctx.lineTo(rx + rw + offset, ry + rh + offset);
+    ctx.lineTo(rx + rw + offset - len, ry + rh + offset);
+    ctx.stroke();
+    // bottom-left
+    ctx.beginPath();
+    ctx.moveTo(rx - offset + len, ry + rh + offset);
+    ctx.lineTo(rx - offset, ry + rh + offset);
+    ctx.lineTo(rx - offset, ry + rh + offset - len);
+    ctx.stroke();
+  }
+
   function render(time: number) {
     if (!running || !canvasEl) return;
     raf = requestAnimationFrame(render);
@@ -248,9 +292,9 @@
     lastFrameTime = now;
 
     // Smooth Camera Lerp
-    viewZoom += (viewTargetZoom - viewZoom) * 0.12;
-    viewPanX += (viewTargetPanX - viewPanX) * 0.12;
-    viewPanY += (viewTargetPanY - viewPanY) * 0.12;
+    viewZoom += (viewTargetZoom - viewZoom) * 0.14;
+    viewPanX += (viewTargetPanX - viewPanX) * 0.14;
+    viewPanY += (viewTargetPanY - viewPanY) * 0.14;
 
     const ctx = canvasEl.getContext('2d');
     if (!ctx) return;
@@ -273,13 +317,12 @@
 
     const colors = getThemeColors();
 
-    // 1. Technical Background Canvas (Global)
+    // 1. Technical Background Canvas
     ctx.fillStyle = colors.bg;
     ctx.fillRect(0, 0, width, height);
 
-    // Coordinate Grid (Fixed World Background)
+    // Coordinate Grid & Schematic Space
     ctx.save();
-    // Apply Viewfinder Transform around canvas center
     const cx = width / 2;
     const cy = height / 2;
 
@@ -292,42 +335,70 @@
     const satellites = nodes.filter((n) => !n.isHq && !n.isDb);
     const dbNode = nodes.find((n) => n.isDb);
 
-    // Infinite schematic grid
+    // Dual-density schematic grid
+    const minGridX = cx - 1400;
+    const maxGridX = cx + 1400;
+    const minGridY = cy - 900;
+    const maxGridY = cy + 900;
+
+    // Minor grid lines
     ctx.strokeStyle = colors.lineSubtle;
     ctx.lineWidth = 1;
-    const gridSize = 32;
-    const minGridX = cx - 1200;
-    const maxGridX = cx + 1200;
-    const minGridY = cy - 800;
-    const maxGridY = cy + 800;
-
     ctx.beginPath();
-    for (let x = minGridX; x <= maxGridX; x += gridSize) {
+    for (let x = minGridX; x <= maxGridX; x += 32) {
       ctx.moveTo(x, minGridY);
       ctx.lineTo(x, maxGridY);
     }
-    for (let y = minGridY; y <= maxGridY; y += gridSize) {
+    for (let y = minGridY; y <= maxGridY; y += 32) {
       ctx.moveTo(minGridX, y);
       ctx.lineTo(maxGridX, y);
     }
     ctx.stroke();
 
-    // 2. Pulse Radar Ring at Gateway
-    radarPulse = (radarPulse + dt * 0.35) % 1;
-    const maxRadius = 520;
-    const pulseRad = 48 + radarPulse * (maxRadius - 48);
-    ctx.strokeStyle = colors.accentGlow;
-    ctx.lineWidth = 1.4;
+    // Major grid ticks & crosshairs
+    ctx.strokeStyle = colors.lineGridMajor;
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(hqNode.x, hqNode.y, pulseRad, 0, Math.PI * 2);
+    for (let x = minGridX; x <= maxGridX; x += 128) {
+      ctx.moveTo(x, minGridY);
+      ctx.lineTo(x, maxGridY);
+    }
+    for (let y = minGridY; y <= maxGridY; y += 128) {
+      ctx.moveTo(minGridX, y);
+      ctx.lineTo(maxGridX, y);
+    }
     ctx.stroke();
+
+    // Subtle intersection marks
+    ctx.fillStyle = colors.textDim;
+    for (let x = minGridX + 64; x <= maxGridX; x += 128) {
+      for (let y = minGridY + 64; y <= maxGridY; y += 128) {
+        ctx.fillRect(x - 1, y - 1, 2, 2);
+      }
+    }
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // 2. Pulse Radar Ring at Gateway (disabled on reduced motion)
+    if (!prefersReduced) {
+      radarPulse = (radarPulse + dt * 0.3) % 1;
+      const maxRadius = 480;
+      const pulseRad = 48 + radarPulse * (maxRadius - 48);
+      ctx.strokeStyle = colors.accentGlow;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(hqNode.x, hqNode.y, pulseRad, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Outer Orbital Reference Ring
     ctx.strokeStyle = colors.lineSubtle;
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 6]);
     ctx.beginPath();
-    ctx.ellipse(cx, cy, 370, 205, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, 360, 195, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -338,10 +409,10 @@
       const ctrl = getCurveControlPoint(p0, p1, (idx % 2 === 0 ? 1 : -1) * 0.12);
 
       // Base trace line
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.4;
       if (!sat.up) {
         ctx.strokeStyle = colors.err;
-        ctx.setLineDash([5, 5]);
+        ctx.setLineDash([4, 4]);
       } else {
         ctx.strokeStyle = colors.line;
         ctx.setLineDash([]);
@@ -351,6 +422,21 @@
       ctx.quadraticCurveTo(ctrl.x, ctrl.y, p1.x, p1.y);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // Terminal solder pad at satellite
+      ctx.fillStyle = sat.up ? colors.ok : colors.err;
+      ctx.beginPath();
+      ctx.arc(sat.x, sat.y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Static indicator pips if reduced motion
+      if (prefersReduced && sat.up) {
+        const midPt = evaluateBezier(p0, ctrl, p1, 0.5);
+        ctx.fillStyle = colors.accent;
+        ctx.beginPath();
+        ctx.arc(midPt.x, midPt.y, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
     });
 
     // Dedicated High-Speed Storage Bus (Gateway -> Postgres Data Vault)
@@ -358,45 +444,56 @@
       const p0 = { x: hqNode.x, y: hqNode.y + hqNode.height / 2 };
       const p1 = { x: dbNode.x, y: dbNode.y - dbNode.height / 2 };
 
-      ctx.lineWidth = 1.8;
-      if (!dbNode.up) {
-        ctx.strokeStyle = colors.err;
-        ctx.setLineDash([4, 4]);
-      } else {
-        ctx.strokeStyle = '#38bdf8';
-        ctx.setLineDash([]);
-      }
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = dbNode.up ? colors.dbCyan : colors.err;
+      if (!dbNode.up) ctx.setLineDash([4, 4]);
 
+      // Dual-track bus
       ctx.beginPath();
-      ctx.moveTo(p0.x - 5, p0.y);
-      ctx.lineTo(p1.x - 5, p1.y);
-      ctx.moveTo(p0.x + 5, p0.y);
-      ctx.lineTo(p1.x + 5, p1.y);
+      ctx.moveTo(p0.x - 6, p0.y);
+      ctx.lineTo(p1.x - 6, p1.y);
+      ctx.moveTo(p0.x + 6, p0.y);
+      ctx.lineTo(p1.x + 6, p1.y);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // Bus cross rungs
+      ctx.strokeStyle = colors.lineSubtle;
+      ctx.lineWidth = 1;
+      const rungCount = 4;
+      for (let r = 1; r <= rungCount; r++) {
+        const ry = p0.y + ((p1.y - p0.y) / (rungCount + 1)) * r;
+        ctx.beginPath();
+        ctx.moveTo(p0.x - 6, ry);
+        ctx.lineTo(p0.x + 6, ry);
+        ctx.stroke();
+      }
+
+      if (prefersReduced && dbNode.up) {
+        ctx.fillStyle = colors.dbCyan;
+        ctx.beginPath();
+        ctx.arc(p0.x, (p0.y + p1.y) / 2, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    // 4. Spawn & Animate Live Packets along Traces
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
+    // 4. Spawn & Animate Live Traffic Packets
     packetSpawnTimer += dt;
-    const spawnThreshold = Math.max(0.18, 0.45 - (host?.load1 || 0.4) * 0.15);
+    const spawnThreshold = Math.max(0.18, 0.42 - (host?.load1 || 0.4) * 0.14);
     if (!prefersReduced && packetSpawnTimer >= spawnThreshold) {
       packetSpawnTimer = 0;
       satellites.forEach((sat, idx) => {
         if (!sat.up) return;
-        const latencyFactor = Math.min(2.5, Math.max(0.4, 120 / (sat.millis || 50)));
+        const latencyFactor = Math.min(2.4, Math.max(0.4, 110 / (sat.millis || 45)));
         const isInbound = Math.random() > 0.45;
         packets.push({
           id: nextPacketId++,
           nodeIdx: idx,
           t: 0,
-          speed: (0.32 + Math.random() * 0.22) * latencyFactor,
+          speed: (0.34 + Math.random() * 0.2) * latencyFactor,
           inbound: isInbound,
           color: isInbound ? colors.ok : colors.accent,
-          size: isInbound ? 3.4 : 3.8
+          size: isInbound ? 3.2 : 3.6
         });
       });
 
@@ -406,86 +503,89 @@
           id: nextPacketId++,
           nodeIdx: 'db',
           t: 0,
-          speed: 0.55 + Math.random() * 0.25,
+          speed: 0.58 + Math.random() * 0.22,
           inbound: isInbound,
-          color: '#38bdf8',
-          size: 3.6
+          color: colors.dbCyan,
+          size: 3.5
         });
       }
     }
 
-    // Update and draw packets
-    for (let p = packets.length - 1; p >= 0; p--) {
-      const pkt = packets[p];
-      pkt.t += pkt.speed * dt;
+    // Update and draw packets (only if motion allowed)
+    if (!prefersReduced) {
+      for (let p = packets.length - 1; p >= 0; p--) {
+        const pkt = packets[p];
+        pkt.t += pkt.speed * dt;
 
-      if (pkt.t >= 1) {
-        packets.splice(p, 1);
-        continue;
-      }
-
-      if (pkt.nodeIdx === 'db') {
-        if (!dbNode || !dbNode.up) {
+        if (pkt.t >= 1) {
           packets.splice(p, 1);
           continue;
         }
-        const p0 = pkt.inbound
-          ? { x: dbNode.x, y: dbNode.y - dbNode.height / 2 }
-          : { x: hqNode.x, y: hqNode.y + hqNode.height / 2 };
-        const p1 = pkt.inbound
-          ? { x: hqNode.x, y: hqNode.y + hqNode.height / 2 }
-          : { x: dbNode.x, y: dbNode.y - dbNode.height / 2 };
 
-        const ptX = p0.x + (p1.x - p0.x) * pkt.t;
-        const ptY = p0.y + (p1.y - p0.y) * pkt.t;
-        const trailY = p0.y + (p1.y - p0.y) * Math.max(0, pkt.t - 0.08);
+        if (pkt.nodeIdx === 'db') {
+          if (!dbNode || !dbNode.up) {
+            packets.splice(p, 1);
+            continue;
+          }
+          const p0 = pkt.inbound
+            ? { x: dbNode.x, y: dbNode.y - dbNode.height / 2 }
+            : { x: hqNode.x, y: hqNode.y + hqNode.height / 2 };
+          const p1 = pkt.inbound
+            ? { x: hqNode.x, y: hqNode.y + hqNode.height / 2 }
+            : { x: dbNode.x, y: dbNode.y - dbNode.height / 2 };
 
+          const trackOffset = pkt.inbound ? -6 : 6;
+          const ptX = p0.x + trackOffset;
+          const ptY = p0.y + (p1.y - p0.y) * pkt.t;
+          const trailY = p0.y + (p1.y - p0.y) * Math.max(0, pkt.t - 0.08);
+
+          ctx.strokeStyle = pkt.color;
+          ctx.lineWidth = pkt.size * 0.85;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(ptX, trailY);
+          ctx.lineTo(ptX, ptY);
+          ctx.stroke();
+
+          ctx.fillStyle = pkt.color;
+          ctx.beginPath();
+          ctx.arc(ptX, ptY, pkt.size, 0, Math.PI * 2);
+          ctx.fill();
+          continue;
+        }
+
+        const sat = satellites[pkt.nodeIdx];
+        if (!sat || !sat.up) {
+          packets.splice(p, 1);
+          continue;
+        }
+
+        const p0 = pkt.inbound ? { x: sat.x, y: sat.y } : { x: hqNode.x, y: hqNode.y };
+        const p1 = pkt.inbound ? { x: hqNode.x, y: hqNode.y } : { x: sat.x, y: sat.y };
+        const ctrl = getCurveControlPoint(
+          { x: hqNode.x, y: hqNode.y },
+          { x: sat.x, y: sat.y },
+          (pkt.nodeIdx % 2 === 0 ? 1 : -1) * 0.12
+        );
+
+        const pt = evaluateBezier(p0, ctrl, p1, pkt.t);
+        const trailPt = evaluateBezier(p0, ctrl, p1, Math.max(0, pkt.t - 0.06));
+
+        // Packet Trail
         ctx.strokeStyle = pkt.color;
-        ctx.lineWidth = pkt.size * 0.9;
+        ctx.lineWidth = pkt.size * 0.8;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(ptX, trailY);
-        ctx.lineTo(ptX, ptY);
+        ctx.moveTo(trailPt.x, trailPt.y);
+        ctx.lineTo(pt.x, pt.y);
         ctx.stroke();
 
+        // Packet Head
         ctx.fillStyle = pkt.color;
         ctx.beginPath();
-        ctx.arc(ptX, ptY, pkt.size, 0, Math.PI * 2);
+        ctx.arc(pt.x, pt.y, pkt.size, 0, Math.PI * 2);
         ctx.fill();
-        continue;
       }
-
-      const sat = satellites[pkt.nodeIdx];
-      if (!sat || !sat.up) {
-        packets.splice(p, 1);
-        continue;
-      }
-
-      const p0 = pkt.inbound ? { x: sat.x, y: sat.y } : { x: hqNode.x, y: hqNode.y };
-      const p1 = pkt.inbound ? { x: hqNode.x, y: hqNode.y } : { x: sat.x, y: sat.y };
-      const ctrl = getCurveControlPoint(
-        { x: hqNode.x, y: hqNode.y },
-        { x: sat.x, y: sat.y },
-        (pkt.nodeIdx % 2 === 0 ? 1 : -1) * 0.12
-      );
-
-      const pt = evaluateBezier(p0, ctrl, p1, pkt.t);
-      const trailPt = evaluateBezier(p0, ctrl, p1, Math.max(0, pkt.t - 0.05));
-
-      // Packet Glowing Trail
-      ctx.strokeStyle = pkt.color;
-      ctx.lineWidth = pkt.size * 0.8;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(trailPt.x, trailPt.y);
-      ctx.lineTo(pt.x, pt.y);
-      ctx.stroke();
-
-      // Glowing Head Dot
-      ctx.fillStyle = pkt.color;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, pkt.size, 0, Math.PI * 2);
-      ctx.fill();
     }
 
     // 5. Draw All Satellite Nodes
@@ -514,66 +614,58 @@
       ctx.fill();
       ctx.stroke();
 
-      // Technical Corner Bracket Reticle when hovered/selected
-      if (isHovered || isSelected) {
-        ctx.strokeStyle = colors.accent;
-        ctx.lineWidth = 1.5;
-        const bLen = 6;
-        // Top-left
-        ctx.beginPath();
-        ctx.moveTo(rx - 3, ry + bLen);
-        ctx.lineTo(rx - 3, ry - 3);
-        ctx.lineTo(rx + bLen, ry - 3);
-        ctx.stroke();
-        // Top-right
-        ctx.beginPath();
-        ctx.moveTo(rx + sat.width + 3 - bLen, ry - 3);
-        ctx.lineTo(rx + sat.width + 3, ry - 3);
-        ctx.lineTo(rx + sat.width + 3, ry + bLen);
-        ctx.stroke();
-        // Bottom-right
-        ctx.beginPath();
-        ctx.moveTo(rx + sat.width + 3, ry + sat.height + 3 - bLen);
-        ctx.lineTo(rx + sat.width + 3, ry + sat.height + 3);
-        ctx.lineTo(rx + sat.width + 3 - bLen, ry + sat.height + 3);
-        ctx.stroke();
-        // Bottom-left
-        ctx.beginPath();
-        ctx.moveTo(rx - 3 + bLen, ry + sat.height + 3);
-        ctx.lineTo(rx - 3, ry + sat.height + 3);
-        ctx.lineTo(rx - 3, ry + sat.height + 3 - bLen);
-        ctx.stroke();
-      }
+      // Top Status Stripe (2px hairline)
+      ctx.fillStyle = sat.up ? colors.ok : colors.err;
+      ctx.beginPath();
+      ctx.roundRect(rx, ry, sat.width, 2.5, [4, 4, 0, 0]);
+      ctx.fill();
 
-      // Status indicator LED Dot
+      // Technical Corner Reticle Brackets
+      drawReticleCorners(
+        ctx,
+        rx,
+        ry,
+        sat.width,
+        sat.height,
+        isSelected ? colors.accent : isHovered ? colors.textMuted : colors.lineSubtle,
+        isSelected || isHovered ? 7 : 4,
+        3
+      );
+
+      // Status LED Dot
       const dotColor = sat.up ? colors.ok : colors.err;
       ctx.fillStyle = dotColor;
       ctx.beginPath();
-      ctx.arc(rx + 14, ry + 15, 3.5, 0, Math.PI * 2);
+      ctx.arc(rx + 14, ry + 16, 3.5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Pulsing halo for live status
-      if (sat.up) {
+      // Pulsing Halo if live and motion allowed
+      if (sat.up && !prefersReduced) {
         const pulse = (Math.sin(now * 3 + sat.x) + 1) / 2;
         ctx.strokeStyle = colors.okGlow;
         ctx.lineWidth = 1 + pulse * 1.5;
         ctx.beginPath();
-        ctx.arc(rx + 14, ry + 15, 4 + pulse * 3, 0, Math.PI * 2);
+        ctx.arc(rx + 14, ry + 16, 4 + pulse * 2.8, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // Node Name (Industrial Uppercase)
-      ctx.fillStyle = colors.text;
-      ctx.font = 'bold 11px monospace';
+      // Category Tag (e.g. [API] / [WEB])
+      ctx.fillStyle = colors.textDim;
+      ctx.font = '600 9px monospace';
       ctx.textBaseline = 'middle';
-      const maxTextW = sat.width - 28;
-      ctx.fillText(sat.name, rx + 24, ry + 15, maxTextW);
+      const catTag = `[${sat.category.toUpperCase()}]`;
+      ctx.fillText(catTag, rx + 24, ry + 16);
+
+      // Node Name
+      ctx.fillStyle = colors.text;
+      ctx.font = 'bold 10.5px monospace';
+      ctx.fillText(sat.name, rx + 14, ry + 32, sat.width - 24);
 
       // Latency & Code Tag
       ctx.fillStyle = colors.textMuted;
-      ctx.font = '600 10px monospace';
-      const statusText = sat.up ? `${sat.millis}ms · 200 OK` : 'OFFLINE · ERR';
-      ctx.fillText(statusText, rx + 14, ry + 32);
+      ctx.font = '600 9.5px monospace';
+      const statusText = sat.up ? `${sat.millis}ms · 200 OK` : 'OFFLINE · FAULT';
+      ctx.fillText(statusText, rx + 14, ry + 42);
     });
 
     // 6. Draw Postgres Data Vault Node
@@ -586,30 +678,30 @@
       const rx = dbNode.x - halfW;
       const ry = dbNode.y - halfH;
 
-      // Glow behind DB Vault
+      // Glow behind Data Vault
       const dbGlow = ctx.createRadialGradient(
         dbNode.x,
         dbNode.y,
         8,
         dbNode.x,
         dbNode.y,
-        dbNode.width * 0.6
+        dbNode.width * 0.58
       );
-      dbGlow.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+      dbGlow.addColorStop(0, colors.dbCyanGlow);
       dbGlow.addColorStop(1, 'transparent');
       ctx.fillStyle = dbGlow;
       ctx.beginPath();
-      ctx.arc(dbNode.x, dbNode.y, dbNode.width * 0.6, 0, Math.PI * 2);
+      ctx.arc(dbNode.x, dbNode.y, dbNode.width * 0.58, 0, Math.PI * 2);
       ctx.fill();
 
-      // Card background
+      // Card Background
       ctx.fillStyle = isSelected ? colors.surface2 : colors.surface;
       ctx.strokeStyle = isSelected
-        ? '#38bdf8'
+        ? colors.dbCyan
         : isHovered
           ? colors.textMuted
           : dbNode.up
-            ? '#38bdf8'
+            ? colors.dbCyan
             : colors.err;
       ctx.lineWidth = isSelected ? 2 : 1.2;
 
@@ -618,51 +710,36 @@
       ctx.fill();
       ctx.stroke();
 
-      // Technical Corner Bracket Reticle when hovered/selected
-      if (isHovered || isSelected) {
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 1.5;
-        const bLen = 6;
-        // Top-left
-        ctx.beginPath();
-        ctx.moveTo(rx - 3, ry + bLen);
-        ctx.lineTo(rx - 3, ry - 3);
-        ctx.lineTo(rx + bLen, ry - 3);
-        ctx.stroke();
-        // Top-right
-        ctx.beginPath();
-        ctx.moveTo(rx + dbNode.width + 3 - bLen, ry - 3);
-        ctx.lineTo(rx + dbNode.width + 3, ry - 3);
-        ctx.lineTo(rx + dbNode.width + 3, ry + bLen);
-        ctx.stroke();
-        // Bottom-right
-        ctx.beginPath();
-        ctx.moveTo(rx + dbNode.width + 3, ry + dbNode.height + 3 - bLen);
-        ctx.lineTo(rx + dbNode.width + 3, ry + dbNode.height + 3);
-        ctx.lineTo(rx + dbNode.width + 3 - bLen, ry + dbNode.height + 3);
-        ctx.stroke();
-        // Bottom-left
-        ctx.beginPath();
-        ctx.moveTo(rx - 3 + bLen, ry + dbNode.height + 3);
-        ctx.lineTo(rx - 3, ry + dbNode.height + 3);
-        ctx.lineTo(rx - 3, ry + dbNode.height + 3 - bLen);
-        ctx.stroke();
-      }
-
-      // Database Status Dot
-      const dotColor = dbNode.up ? '#38bdf8' : colors.err;
-      ctx.fillStyle = dotColor;
+      // Top Status Stripe
+      ctx.fillStyle = dbNode.up ? colors.dbCyan : colors.err;
       ctx.beginPath();
-      ctx.arc(rx + 14, ry + 15, 3.5, 0, Math.PI * 2);
+      ctx.roundRect(rx, ry, dbNode.width, 2.5, [4, 4, 0, 0]);
       ctx.fill();
 
-      // Pulsing halo
-      if (dbNode.up) {
+      // Corner Reticles
+      drawReticleCorners(
+        ctx,
+        rx,
+        ry,
+        dbNode.width,
+        dbNode.height,
+        isSelected ? colors.dbCyan : isHovered ? colors.textMuted : colors.lineSubtle,
+        isSelected || isHovered ? 7 : 4,
+        3
+      );
+
+      // Status Dot
+      ctx.fillStyle = dbNode.up ? colors.dbCyan : colors.err;
+      ctx.beginPath();
+      ctx.arc(rx + 14, ry + 16, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (dbNode.up && !prefersReduced) {
         const pulse = (Math.sin(now * 3.5 + dbNode.x) + 1) / 2;
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.strokeStyle = colors.dbCyanGlow;
         ctx.lineWidth = 1 + pulse * 1.5;
         ctx.beginPath();
-        ctx.arc(rx + 14, ry + 15, 4 + pulse * 3, 0, Math.PI * 2);
+        ctx.arc(rx + 14, ry + 16, 4 + pulse * 2.8, 0, Math.PI * 2);
         ctx.stroke();
       }
 
@@ -670,19 +747,19 @@
       ctx.fillStyle = colors.text;
       ctx.font = 'bold 11px monospace';
       ctx.textBaseline = 'middle';
-      ctx.fillText(dbNode.name, rx + 24, ry + 15, dbNode.width - 28);
+      ctx.fillText(dbNode.name, rx + 24, ry + 16, dbNode.width - 28);
 
       // Latency & Backup Telemetry
       ctx.fillStyle = colors.textMuted;
-      ctx.font = '600 10px monospace';
+      ctx.font = '600 9.5px monospace';
       const backupStr = dbNode.backupUp ? 'BKUP: OK' : 'BKUP: WARN';
       const dbStatusText = dbNode.up
         ? `${dbNode.millis}ms · PORT 5432 · ${backupStr}`
-        : 'OFFLINE · ERR';
-      ctx.fillText(dbStatusText, rx + 14, ry + 32);
+        : 'OFFLINE · FAULT';
+      ctx.fillText(dbStatusText, rx + 14, ry + 34);
     }
 
-    // 7. Draw Central Gateway HQ Node
+    // 7. Draw Central Gateway HQ Node (Terracotta Anchor)
     {
       const isHovered = hoveredNodeId === hqNode.id;
       const isSelected = selectedNode?.id === hqNode.id;
@@ -699,62 +776,80 @@
         10,
         hqNode.x,
         hqNode.y,
-        hqNode.width * 0.8
+        hqNode.width * 0.75
       );
       radGrad.addColorStop(0, colors.accentGlow);
       radGrad.addColorStop(1, 'transparent');
       ctx.fillStyle = radGrad;
       ctx.beginPath();
-      ctx.arc(hqNode.x, hqNode.y, hqNode.width * 0.8, 0, Math.PI * 2);
+      ctx.arc(hqNode.x, hqNode.y, hqNode.width * 0.75, 0, Math.PI * 2);
       ctx.fill();
 
       // Node Box
       ctx.fillStyle = isSelected ? colors.surface2 : colors.surface;
       ctx.strokeStyle = isSelected ? colors.accent : isHovered ? colors.text : colors.accent;
-      ctx.lineWidth = isSelected ? 2 : 1.5;
+      ctx.lineWidth = isSelected ? 2 : 1.4;
 
       ctx.beginPath();
       ctx.roundRect(rx, ry, hqNode.width, hqNode.height, 4);
       ctx.fill();
       ctx.stroke();
 
-      // Concentric Reticle
+      // Top Terracotta Stripe
+      ctx.fillStyle = colors.accent;
+      ctx.beginPath();
+      ctx.roundRect(rx, ry, hqNode.width, 3, [4, 4, 0, 0]);
+      ctx.fill();
+
+      // Corner Reticles
+      drawReticleCorners(
+        ctx,
+        rx,
+        ry,
+        hqNode.width,
+        hqNode.height,
+        colors.accent,
+        isSelected || isHovered ? 8 : 5,
+        3
+      );
+
+      // Concentric Reticle in Center
       ctx.strokeStyle = colors.line;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(hqNode.x, hqNode.y, 20, 0, Math.PI * 2);
+      ctx.arc(hqNode.x, hqNode.y, 22, 0, Math.PI * 2);
       ctx.stroke();
 
       // Status indicator dot
       ctx.fillStyle = colors.accent;
       ctx.beginPath();
-      ctx.arc(rx + 16, ry + 17, 4.5, 0, Math.PI * 2);
+      ctx.arc(rx + 16, ry + 18, 4.5, 0, Math.PI * 2);
       ctx.fill();
 
       // Gateway Title
       ctx.fillStyle = colors.text;
-      ctx.font = 'bold 12px monospace';
+      ctx.font = 'bold 11px monospace';
       ctx.textBaseline = 'middle';
-      ctx.fillText('CENTRAL GATEWAY', rx + 28, ry + 17, hqNode.width - 36);
+      ctx.fillText('CENTRAL GATEWAY [CORE]', rx + 26, ry + 18, hqNode.width - 32);
 
       // Subtitle with Load
       ctx.fillStyle = colors.textMuted;
       ctx.font = '600 10px monospace';
       const hLoad = host?.load1 !== undefined ? host.load1.toFixed(2) : '0.38';
-      ctx.fillText(`HOST CORE · LOAD ${hLoad}`, rx + 16, ry + 38);
+      ctx.fillText(`HOST LOAD ${hLoad} · ACTIVE`, rx + 16, ry + 38);
     }
 
     ctx.restore(); // Exit Viewfinder Transform
 
     // =========================================================================
-    // 7. Viewfinder Optical Reticle & Telemetry Overlay (Fixed Screen Space)
+    // 8. Viewfinder Optical Reticle & Telemetry Overlay (Screen Space)
     // =========================================================================
 
     // Optical Viewfinder Corner Brackets
     ctx.strokeStyle = colors.line;
     ctx.lineWidth = 1.2;
-    const vInset = 16;
-    const vLen = 14;
+    const vInset = 14;
+    const vLen = 12;
 
     // Top-left
     ctx.beginPath();
@@ -784,40 +879,37 @@
     ctx.lineTo(vInset, height - vInset - vLen);
     ctx.stroke();
 
-    // Viewfinder Center Target Crosshair (subtle)
-    ctx.strokeStyle = colors.lineSubtle;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(cx - 10, cy);
-    ctx.lineTo(cx + 10, cy);
-    ctx.moveTo(cx, cy - 10);
-    ctx.lineTo(cx, cy + 10);
-    ctx.stroke();
-
-    // Corner Telemetry Readout
+    // Telemetry Monospace Readouts
     ctx.fillStyle = colors.textMuted;
-    ctx.font = 'bold 10px monospace';
+    ctx.font = '600 9.5px monospace';
     ctx.textBaseline = 'top';
-    ctx.fillText('VIEWFINDER // ORBITAL TOPOLOGY', 28, 20);
+    ctx.fillText('VIEWFINDER // TOPOLOGY RETICLE [CH-01]', 26, 18);
 
     ctx.textAlign = 'right';
     const zoomPct = Math.round(viewZoom * 100);
-    ctx.fillText(`MAGNIFICATION: [ ${zoomPct}% ] · FOV: EXPANSIVE`, width - 28, 20);
+    ctx.fillText(`MAGNIFICATION: [ ${zoomPct}% ]`, width - 26, 18);
     ctx.textAlign = 'left';
 
     // Update HUD screen position if node is selected
     if (selectedNode) {
       const sx = cx + (selectedNode.x - cx + viewPanX) * viewZoom;
       const sy = cy + (selectedNode.y - cy + viewPanY) * viewZoom;
-      hudCoords = {
-        x: Math.max(16, Math.min(width - 300, sx - 140)),
-        y: Math.max(
-          16,
-          sy < height / 2
-            ? sy + (selectedNode.height / 2) * viewZoom + 14
-            : sy - (selectedNode.height / 2) * viewZoom - 200
-        )
-      };
+      if (width < 520) {
+        hudCoords = {
+          x: Math.max(12, Math.min(width - 292, (width - 280) / 2)),
+          y: Math.max(14, Math.min(height - 230, sy > height / 2 ? sy - 210 : sy + 30))
+        };
+      } else {
+        hudCoords = {
+          x: Math.max(16, Math.min(width - 300, sx - 140)),
+          y: Math.max(
+            16,
+            sy < height / 2
+              ? sy + (selectedNode.height / 2) * viewZoom + 14
+              : sy - (selectedNode.height / 2) * viewZoom - 200
+          )
+        };
+      }
     }
 
     ctx.restore();
@@ -900,8 +992,7 @@
 
     if (hit) {
       selectedNode = hit;
-      // Smoothly zoom in and center viewfinder onto the clicked node!
-      viewTargetZoom = 1.25;
+      viewTargetZoom = 1.2;
       viewTargetPanX = rect.width / 2 - hit.x;
       viewTargetPanY = rect.height / 2 - hit.y;
     } else {
@@ -922,6 +1013,14 @@
     viewTargetZoom = DEFAULT_ZOOM;
     viewTargetPanX = 0;
     viewTargetPanY = 0;
+  }
+
+  function zoomIn() {
+    viewTargetZoom = Math.min(2.4, viewTargetZoom * 1.25);
+  }
+
+  function zoomOut() {
+    viewTargetZoom = Math.max(0.42, viewTargetZoom * 0.8);
   }
 
   function handleDblClick() {
@@ -983,6 +1082,46 @@
   onkeydown={handleKeyDown}
 >
   <canvas bind:this={canvasEl} aria-hidden="true"></canvas>
+
+  <!-- Precision Viewfinder Floating Toolbar -->
+  <div class="viewfinder-toolbar" role="toolbar" aria-label="Viewfinder Zoom Controls">
+    <button
+      type="button"
+      class="toolbar-btn"
+      onclick={(e) => {
+        e.stopPropagation();
+        zoomIn();
+      }}
+      title="Zoom In"
+      aria-label="Zoom In"
+    >
+      +
+    </button>
+    <button
+      type="button"
+      class="toolbar-btn"
+      onclick={(e) => {
+        e.stopPropagation();
+        zoomOut();
+      }}
+      title="Zoom Out"
+      aria-label="Zoom Out"
+    >
+      −
+    </button>
+    <button
+      type="button"
+      class="toolbar-btn reset-btn"
+      onclick={(e) => {
+        e.stopPropagation();
+        resetViewfinder();
+      }}
+      title="Reset Viewfinder (Double Click / ESC)"
+      aria-label="Reset Viewfinder"
+    >
+      RESET
+    </button>
+  </div>
 
   <!-- Interactive Telemetry HUD Card -->
   {#if selectedNode && hudCoords}
@@ -1064,6 +1203,10 @@
           </div>
         {/if}
       </div>
+
+      <div class="hud-footer">
+        <span class="hud-esc-hint">[ESC] TO RESET VIEW</span>
+      </div>
     </div>
   {/if}
 </div>
@@ -1082,6 +1225,7 @@
     user-select: none;
     outline: none;
     cursor: grab;
+    touch-action: none;
   }
 
   .scene-container:active {
@@ -1094,20 +1238,65 @@
     display: block;
   }
 
+  /* Viewfinder Floating Toolbar */
+  .viewfinder-toolbar {
+    position: absolute;
+    bottom: 14px;
+    right: 14px;
+    display: flex;
+    gap: 3px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 3px;
+    z-index: 10;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  }
+
+  .toolbar-btn {
+    min-width: 28px;
+    height: 26px;
+    padding: 0 6px;
+    font-size: 0.76rem;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    color: var(--text-muted);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: calc(var(--radius-sm) - 1px);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all var(--motion);
+  }
+
+  .toolbar-btn:hover {
+    color: var(--text);
+    border-color: var(--accent);
+    background: var(--surface);
+  }
+
+  .toolbar-btn.reset-btn {
+    font-size: 0.68rem;
+    letter-spacing: 0.04em;
+    padding: 0 8px;
+  }
+
   /* Interactive Inspection HUD */
   .inspect-hud {
     position: absolute;
-    width: 290px;
+    width: 284px;
     background: var(--surface);
     border: 1px solid var(--accent);
     border-radius: var(--radius-sm);
-    padding: 12px 14px;
+    padding: 10px 12px;
     color: var(--text);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
     pointer-events: auto;
     z-index: 20;
     font-family: inherit;
-    animation: hudFadeIn 0.15s ease-out;
+    animation: hudFadeIn 0.14s ease-out;
   }
 
   @keyframes hudFadeIn {
@@ -1133,20 +1322,20 @@
   .hud-badge {
     font-size: 9px;
     font-weight: 700;
-    padding: 2px 6px;
+    padding: 2px 5px;
     border-radius: 2px;
     font-family: var(--font-mono);
   }
 
   .hud-badge.ok {
-    background: var(--ok-soft, rgba(34, 197, 94, 0.18));
-    color: var(--ok, #22c55e);
+    background: var(--ok-soft, rgba(31, 122, 77, 0.16));
+    color: var(--ok);
     border: 1px solid var(--ok);
   }
 
   .hud-badge.err {
-    background: var(--danger-soft, rgba(239, 68, 68, 0.18));
-    color: var(--danger, #ef4444);
+    background: var(--danger-soft, rgba(165, 39, 31, 0.16));
+    color: var(--danger);
     border: 1px solid var(--danger);
   }
 
@@ -1169,30 +1358,32 @@
     font-size: 16px;
     line-height: 1;
     cursor: pointer;
-    padding: 0 2px;
+    padding: 0 4px;
+    border-radius: 2px;
   }
 
   .hud-close:hover {
     color: var(--text);
+    background: var(--surface-2);
   }
 
   .hud-body {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
   }
 
   .hud-stat-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 11px;
+    font-size: 10.5px;
     gap: 8px;
   }
 
   .hud-label {
     color: var(--text-muted);
-    font-size: 10px;
+    font-size: 9.5px;
     font-family: var(--font-mono);
     text-transform: uppercase;
     font-weight: 600;
@@ -1211,16 +1402,16 @@
   }
 
   .hud-val.ok {
-    color: var(--ok, #22c55e);
+    color: var(--ok);
   }
 
   .hud-val.err {
-    color: var(--danger, #ef4444);
+    color: var(--danger);
   }
 
   .hud-val.url {
     font-size: 9px;
-    max-width: 170px;
+    max-width: 165px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1233,9 +1424,33 @@
     margin: 3px 0;
   }
 
+  .hud-footer {
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top: 1px dashed var(--line);
+    text-align: right;
+  }
+
+  .hud-esc-hint {
+    font-size: 8.5px;
+    font-family: var(--font-mono);
+    color: var(--text-muted);
+    letter-spacing: 0.06em;
+  }
+
   @media (max-width: 640px) {
     .scene-container {
       min-height: 340px;
+    }
+    .viewfinder-toolbar {
+      bottom: 8px;
+      right: 8px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .inspect-hud {
+      animation: none;
     }
   }
 </style>

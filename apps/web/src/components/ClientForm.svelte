@@ -116,6 +116,25 @@
     display: flex;
     justify-content: flex-end;
     gap: var(--space-2);
-    margin-top: var(--space-2);
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  .form-actions button {
+    min-width: 5.5rem;
+  }
+  @media (max-width: 540px) {
+    .row {
+      grid-template-columns: 1fr;
+      gap: var(--space-3);
+    }
+    .form-actions {
+      flex-direction: column-reverse;
+      gap: var(--space-2);
+    }
+    .form-actions button {
+      width: 100%;
+      min-height: 44px;
+    }
   }
 </style>

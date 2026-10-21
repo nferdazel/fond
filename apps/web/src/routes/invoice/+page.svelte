@@ -27,6 +27,9 @@
   let saving = $state(false);
   let pendingDelete = $state<Invoice | null>(null);
 
+  // Bottom-sheet modal untuk mobile
+  let mobileFormOpen = $state(false);
+
   let form = $state<InvoiceInput>(emptyForm());
 
   function today(): string {
@@ -74,12 +77,12 @@
   function startCreate() {
     editingId = null;
     form = emptyForm();
+    mobileFormOpen = true;
   }
 
   async function startEdit(inv: Invoice) {
     error = '';
     try {
-      // Ambil detail (items pasti ada) — jangan bergantung bentuk list.
       const full = await invoiceApi.get(inv.id);
       editingId = full.id;
       projects = full.clientId ? await projectApi.list(full.clientId).catch(() => []) : [];
@@ -101,6 +104,7 @@
               }))
             : [blankItem()]
       };
+      mobileFormOpen = true;
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
     }
@@ -109,13 +113,13 @@
   function cancel() {
     editingId = null;
     form = emptyForm();
+    mobileFormOpen = false;
   }
 
   function addItem() {
     form.items = [...form.items, blankItem()];
   }
 
-  /** Saat klien dipilih: muat project-nya, reset project terpilih. */
   async function onClientChange() {
     form.projectId = null;
     projects = [];
@@ -127,7 +131,6 @@
     }
   }
 
-  /** Saat project dipilih: isi item awal dari harga project (bisa diubah). */
   function onProjectChange() {
     const p = projects.find((x) => x.id === form.projectId);
     if (!p) return;
@@ -140,7 +143,6 @@
     }
   }
 
-  /** Tulis satu field item secara eksplisit (bind: ke item di each tidak andal). */
   function setItem(
     index: number,
     field: 'description' | 'quantity' | 'unitPrice',
@@ -154,7 +156,7 @@
     form.items = form.items.filter((_, i) => i !== index);
   }
 
-  // Total pratinjau (mengikuti perhitungan server).
+  // Kalkulasi total
   const previewSubtotal = $derived(
     form.items.reduce(
       (sum, it) => sum + (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0),
@@ -208,7 +210,11 @@
 
   function money(n: number, currency: string): string {
     const locale = i18n.intlLocale();
-    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(n || 0);
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 0
+    }).format(n || 0);
   }
 
   // ── Dialog pembayaran ──
@@ -251,6 +257,8 @@
     paid: t('invstatus.paid'),
     void: t('invstatus.void')
   });
+
+  const totalLedgerSum = $derived(invoices.reduce((sum, inv) => sum + (Number(inv.total) || 0), 0));
 </script>
 
 <svelte:head>
@@ -258,9 +266,9 @@
 </svelte:head>
 
 <PageHeader eyebrow={t('billing.eyebrow')} title={t('billing.title')}>
-  <button class="primary" onclick={startCreate} disabled={clients.length === 0}
-    >{t('invoices.add')}</button
-  >
+  <button class="primary" onclick={startCreate} disabled={clients.length === 0}>
+    + {t('invoices.add')}
+  </button>
 </PageHeader>
 
 <ErrorBanner message={error} />
@@ -269,11 +277,30 @@
   <p class="hint">{t('invoices.needClient')} <a href="/work">{t('nav.clients')}</a>.</p>
 {/if}
 
-<div class="crud">
-  <section>
+<div class="crud-layout">
+  <!-- INVOICE ACCOUNTING LEDGER TABLE -->
+  <section class="ledger-section">
     {#if loading}
-      <p class="muted">{t('app.loading')}</p>
+      <div class="loading-state">
+        <div class="pulse-bar" aria-hidden="true"></div>
+        <p class="muted">{t('app.loading')}</p>
+      </div>
     {:else}
+      <div class="ledger-header">
+        <div class="ledger-title-group">
+          <span class="eyebrow">{t('overview.totalLedger')}</span>
+          <span class="ledger-count mono"
+            >{invoices.length} {t('invoices.title').toLowerCase()}</span
+          >
+        </div>
+        {#if invoices.length > 0}
+          <div class="ledger-aggregate mono">
+            <span class="muted">Vol:</span>
+            <strong>{money(totalLedgerSum, 'IDR')}</strong>
+          </div>
+        {/if}
+      </div>
+
       <DataTable
         empty={invoices.length === 0}
         emptyText={t('invoices.empty')}
@@ -284,33 +311,64 @@
             <th>{t('invoices.number')}</th>
             <th>{t('invoices.client')}</th>
             <th>{t('invoices.status')}</th>
-            <th>{t('invoices.total')}</th>
-            <th></th>
+            <th class="th-right">{t('invoices.total')}</th>
+            <th class="th-right"></th>
           </tr>
         {/snippet}
         {#snippet body()}
           {#each invoices as inv (inv.id)}
             <tr class:editing={editingId === inv.id}>
-              <td class="mono">{inv.number}</td>
-              <td>{inv.clientName}</td>
-              <td
-                >{statusLabels[inv.status] ?? inv.status}{#if inv.overdue}
-                  · <strong>{t('invoices.overdue')}</strong>{/if}</td
-              >
-              <td>{money(inv.total, inv.currency)}</td>
-              <td class="table-actions">
-                <button onclick={() => startEdit(inv)}>{t('common.edit')}</button>
-                <a class="btn-link" href={invoiceApi.pdfUrl(inv.id)} target="_blank" rel="noopener"
-                  >{t('invoices.pdf')}</a
-                >
-                {#if inv.status === 'draft'}
-                  <button onclick={() => setStatus(inv, 'sent')}>{t('invoices.send')}</button>
-                {:else if inv.status === 'sent' || inv.status === 'paid'}
-                  <button onclick={() => openPay(inv)}>{t('invoices.pay')}</button>
+              <td class="r-main">
+                <span class="inv-number mono">{inv.number}</span>
+                {#if inv.projectName}
+                  <span class="inv-project-sub">{inv.projectName}</span>
                 {/if}
-                <button class="danger" onclick={() => (pendingDelete = inv)}
-                  >{t('common.delete')}</button
+              </td>
+              <td class="r-client">
+                <span class="client-name">{inv.clientName}</span>
+                <span class="date-sub mono">{inv.issuedAt}</span>
+              </td>
+              <td>
+                <div class="stamp-wrap">
+                  <span class="invoice-stamp stamp-{inv.status}">
+                    {statusLabels[inv.status] ?? inv.status}
+                  </span>
+                  {#if inv.overdue}
+                    <span class="overdue-stamp">{t('invoices.overdue')}</span>
+                  {/if}
+                </div>
+              </td>
+              <td class="td-right r-amt mono">
+                <span class="curr-tag">{inv.currency}</span>
+                <span class="amt-figure">{inv.total.toLocaleString(i18n.intlLocale())}</span>
+              </td>
+              <td class="table-actions">
+                <a
+                  class="action-btn pdf-btn"
+                  href={invoiceApi.pdfUrl(inv.id)}
+                  target="_blank"
+                  rel="noopener"
+                  title="PDF"
                 >
+                  {t('invoices.pdf')}
+                </a>
+
+                {#if inv.status === 'draft'}
+                  <button class="action-btn send-btn" onclick={() => setStatus(inv, 'sent')}>
+                    {t('invoices.send')}
+                  </button>
+                {:else if inv.status === 'sent' || inv.status === 'paid'}
+                  <button class="action-btn pay-btn" onclick={() => openPay(inv)}>
+                    {t('invoices.pay')}
+                  </button>
+                {/if}
+
+                <button class="action-btn" onclick={() => startEdit(inv)}>
+                  {t('common.edit')}
+                </button>
+                <button class="action-btn danger" onclick={() => (pendingDelete = inv)}>
+                  {t('common.delete')}
+                </button>
               </td>
             </tr>
           {/each}
@@ -319,145 +377,220 @@
     {/if}
   </section>
 
-  <aside class="panel">
-    <form onsubmit={submit}>
+  <!-- DESKTOP FORM PANEL -->
+  <aside class="panel desktop-form-panel">
+    {@render invoiceFormSnippet()}
+  </aside>
+</div>
+
+<!-- MOBILE BOTTOM SHEET MODAL UNTUK FORM -->
+<Modal
+  open={mobileFormOpen}
+  title={editingId === null
+    ? t('billing.new')
+    : `${t('billing.edit')} ${invoices.find((i) => i.id === editingId)?.number ?? ''}`}
+  onClose={() => {
+    mobileFormOpen = false;
+    if (editingId !== null) cancel();
+  }}
+>
+  {@render invoiceFormSnippet()}
+</Modal>
+
+{#snippet invoiceFormSnippet()}
+  <form onsubmit={submit} class="invoice-form">
+    <div class="form-head">
+      <span class="eyebrow">{t('invoices.formTitle')}</span>
       <h2>
         {editingId === null
           ? t('billing.new')
           : `${t('billing.edit')} ${invoices.find((i) => i.id === editingId)?.number ?? ''}`}
       </h2>
+    </div>
 
-      <FormField label={t('invoices.client')}>
-        <select bind:value={form.clientId} onchange={onClientChange} required>
-          <option value={null} disabled>{t('billing.selectClient')}</option>
-          {#each clients as c (c.id)}
-            <option value={c.id}>{c.name}</option>
-          {/each}
+    <FormField label={t('invoices.client')}>
+      <select bind:value={form.clientId} onchange={onClientChange} required>
+        <option value={null} disabled>{t('billing.selectClient')}</option>
+        {#each clients as c (c.id)}
+          <option value={c.id}>{c.name}</option>
+        {/each}
+      </select>
+    </FormField>
+
+    <FormField label={t('invoices.project')} hint={t('common.optional')}>
+      <select
+        bind:value={form.projectId}
+        onchange={onProjectChange}
+        disabled={projects.length === 0}
+      >
+        <option value={null}>{t('invoices.noProject')}</option>
+        {#each projects as p (p.id)}
+          <option value={p.id}>{p.name}</option>
+        {/each}
+      </select>
+    </FormField>
+
+    <div class="grid-2">
+      <FormField label={t('invoices.currency')}>
+        <select bind:value={form.currency}>
+          <option value="IDR">IDR</option>
+          <option value="USD">USD</option>
         </select>
       </FormField>
-
-      <FormField label={t('invoices.project')} hint={t('common.optional')}>
-        <select
-          bind:value={form.projectId}
-          onchange={onProjectChange}
-          disabled={projects.length === 0}
-        >
-          <option value={null}>{t('invoices.noProject')}</option>
-          {#each projects as p (p.id)}
-            <option value={p.id}>{p.name}</option>
-          {/each}
-        </select>
+      <FormField
+        label={t('invoices.rate')}
+        hint={form.currency === 'IDR' ? '1' : t('common.optional')}
+      >
+        <input
+          type="number"
+          min="0"
+          step="0.01"
+          bind:value={form.exchangeRate}
+          disabled={form.currency === 'IDR'}
+          placeholder={form.currency === 'IDR' ? '1.0' : '16000'}
+        />
       </FormField>
+    </div>
 
-      <div class="row">
-        <FormField label={t('invoices.currency')}>
-          <select bind:value={form.currency}>
-            <option value="IDR">IDR</option>
-            <option value="USD">USD</option>
-          </select>
-        </FormField>
-        <FormField
-          label={t('invoices.rate')}
-          hint={form.currency === 'IDR' ? '1' : t('common.optional')}
-        >
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            bind:value={form.exchangeRate}
-            disabled={form.currency === 'IDR'}
-          />
-        </FormField>
+    <div class="grid-2">
+      <FormField label={t('invoices.issued')}>
+        <input type="date" bind:value={form.issuedAt} required />
+      </FormField>
+      <FormField label={t('invoices.dueDays')} hint={t('invoices.terms')}>
+        <input type="number" min="0" step="1" bind:value={form.dueDays} required />
+      </FormField>
+    </div>
+
+    <!-- TACTILE LINE ITEMS JOURNAL -->
+    <fieldset class="line-items-fieldset">
+      <div class="items-header">
+        <legend class="eyebrow">{t('invoices.lineItems')}</legend>
+        <span class="mono items-count">{form.items.length}</span>
       </div>
 
-      <div class="row">
-        <FormField label={t('invoices.issued')}>
-          <input type="date" bind:value={form.issuedAt} required />
-        </FormField>
-        <FormField label={t('invoices.dueDays')} hint={t('invoices.terms')}>
-          <input type="number" min="0" step="1" bind:value={form.dueDays} required />
-        </FormField>
-      </div>
-
-      <fieldset>
-        <legend>{t('invoices.items')}</legend>
+      <div class="items-list">
         {#each form.items as item, i (i)}
-          <div class="item">
-            <input
-              class="item-desc"
-              placeholder={t('invoices.itemDesc')}
-              aria-label={t('invoices.itemDesc')}
-              value={item.description}
-              oninput={(e) => setItem(i, 'description', e.currentTarget.value)}
-              required
-              maxlength="500"
-            />
-            <input
-              class="item-qty"
-              type="number"
-              min="0"
-              step="0.01"
-              value={item.quantity}
-              oninput={(e) => setItem(i, 'quantity', Number(e.currentTarget.value))}
-              aria-label={t('invoices.qty')}
-              required
-            />
-            <input
-              class="item-price"
-              type="number"
-              min="0"
-              step="100"
-              value={item.unitPrice}
-              oninput={(e) => setItem(i, 'unitPrice', Number(e.currentTarget.value))}
-              aria-label={t('invoices.unitPrice')}
-              required
-            />
-            <button
-              type="button"
-              class="remove"
-              onclick={() => removeItem(i)}
-              disabled={form.items.length <= 1}
-              aria-label={t('invoices.removeItem')}
-            >
-              ×
-            </button>
+          {@const rowSubtotal = (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)}
+          <div class="item-row">
+            <div class="item-main">
+              <input
+                class="item-desc"
+                placeholder={t('invoices.itemDesc')}
+                aria-label={t('invoices.itemDesc')}
+                value={item.description}
+                oninput={(e) => setItem(i, 'description', e.currentTarget.value)}
+                required
+                maxlength="500"
+              />
+            </div>
+            <div class="item-calc-group">
+              <div class="field-compact">
+                <span class="mini-label">{t('invoices.qty')}</span>
+                <input
+                  class="item-qty mono"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={item.quantity}
+                  oninput={(e) => setItem(i, 'quantity', Number(e.currentTarget.value))}
+                  aria-label={t('invoices.qty')}
+                  required
+                />
+              </div>
+              <div class="field-compact">
+                <span class="mini-label">{t('invoices.unitPrice')}</span>
+                <input
+                  class="item-price mono"
+                  type="number"
+                  min="0"
+                  step="100"
+                  value={item.unitPrice}
+                  oninput={(e) => setItem(i, 'unitPrice', Number(e.currentTarget.value))}
+                  aria-label={t('invoices.unitPrice')}
+                  required
+                />
+              </div>
+              <div class="item-total-preview mono" aria-label={t('invoices.lineTotal')}>
+                <span class="mini-label">{t('invoices.lineTotal')}</span>
+                <span class="calc-val">{money(rowSubtotal, form.currency)}</span>
+              </div>
+              <button
+                type="button"
+                class="item-remove-btn"
+                onclick={() => removeItem(i)}
+                disabled={form.items.length <= 1}
+                aria-label={t('invoices.removeItem')}
+                title={t('invoices.removeItem')}
+              >
+                ×
+              </button>
+            </div>
           </div>
         {/each}
-        <button type="button" class="add" onclick={addItem}>{t('invoices.addItem')}</button>
-      </fieldset>
-
-      <FormField label={t('invoices.tax')} hint={t('invoices.taxHint')}>
-        <input type="number" min="0" max="1" step="0.01" bind:value={form.taxRate} />
-      </FormField>
-
-      <FormField label={t('invoices.notes')}>
-        <textarea bind:value={form.notes} rows="2"></textarea>
-      </FormField>
-
-      <div class="totals">
-        <div>
-          <span>{t('invoices.subtotal')}</span><span>{money(previewSubtotal, form.currency)}</span>
-        </div>
-        {#if (Number(form.taxRate) || 0) > 0}
-          <div><span>{t('invoices.tax')}</span><span>{money(previewTax, form.currency)}</span></div>
-        {/if}
-        <div class="grand">
-          <span>{t('invoices.grand')}</span><span>{money(previewTotal, form.currency)}</span>
-        </div>
       </div>
 
-      <div class="form-actions">
-        <button class="primary" type="submit" disabled={saving || clients.length === 0}>
-          {saving ? t('common.saving') : t('common.save')}
+      <button type="button" class="add-item-btn" onclick={addItem}>
+        + {t('invoices.addItem')}
+      </button>
+    </fieldset>
+
+    <FormField label={t('invoices.tax')} hint={t('invoices.taxHint')}>
+      <input
+        type="number"
+        min="0"
+        max="1"
+        step="0.01"
+        bind:value={form.taxRate}
+        placeholder="0.11"
+      />
+    </FormField>
+
+    <FormField label={t('invoices.notes')}>
+      <textarea bind:value={form.notes} rows="2"></textarea>
+    </FormField>
+
+    <!-- AUTO-CALCULATING TAX & TOTALS SUMMARY -->
+    <div class="totals-ledger" aria-label={t('invoices.summaryTitle')}>
+      <div class="summary-line">
+        <span class="summary-k">{t('invoices.subtotal')}</span>
+        <span class="summary-v mono">{money(previewSubtotal, form.currency)}</span>
+      </div>
+      {#if (Number(form.taxRate) || 0) > 0}
+        <div class="summary-line">
+          <span class="summary-k"
+            >{t('invoices.tax')} ({(Number(form.taxRate) * 100).toFixed(0)}%)</span
+          >
+          <span class="summary-v mono">{money(previewTax, form.currency)}</span>
+        </div>
+      {/if}
+      {#if form.currency !== 'IDR' && form.exchangeRate && form.exchangeRate > 0}
+        <div class="summary-line fx-line">
+          <span class="summary-k"
+            >≈ IDR (kurs {form.exchangeRate.toLocaleString(i18n.intlLocale())})</span
+          >
+          <span class="summary-v mono">{money(previewTotal * form.exchangeRate, 'IDR')}</span>
+        </div>
+      {/if}
+      <div class="summary-line grand-total-line">
+        <span class="grand-k">{t('invoices.grand')}</span>
+        <span class="grand-v mono">{money(previewTotal, form.currency)}</span>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      {#if editingId !== null}
+        <button type="button" class="cancel-btn" onclick={cancel}>
+          {t('common.cancel')}
         </button>
-        {#if editingId !== null}
-          <button type="button" onclick={cancel}>{t('common.cancel')}</button>
-        {/if}
-      </div>
-    </form>
-  </aside>
-</div>
+      {/if}
+      <button class="primary save-btn" type="submit" disabled={saving || clients.length === 0}>
+        {saving ? t('common.saving') : t('common.save')}
+      </button>
+    </div>
+  </form>
+{/snippet}
 
+<!-- CONFIRM DELETE DIALOG -->
 <ConfirmDialog
   open={pendingDelete !== null}
   title={t('invoices.deleteTitle')}
@@ -467,12 +600,26 @@
   onCancel={() => (pendingDelete = null)}
 />
 
+<!-- PAYMENT REGISTRATION MODAL -->
 <Modal
   open={payInvoice !== null}
   title={t('billing.paymentTitle', { number: payInvoice?.number ?? '' })}
   onClose={() => (payInvoice = null)}
 >
-  <form onsubmit={submitPay}>
+  {#if payInvoice}
+    <div class="payment-modal-head">
+      <div class="pay-target-meta">
+        <span class="inv-number mono">{payInvoice.number}</span>
+        <span class="pay-client">{payInvoice.clientName}</span>
+      </div>
+      <div class="pay-amount-due mono">
+        <span class="mini-label">{t('invoices.total')}</span>
+        <strong class="pay-big-amt">{money(payInvoice.total, payInvoice.currency)}</strong>
+      </div>
+    </div>
+  {/if}
+
+  <form onsubmit={submitPay} class="payment-form">
     <FormField label={t('billing.paidAt')}>
       <input type="date" bind:value={payForm.paidAt} required />
     </FormField>
@@ -489,11 +636,13 @@
     <FormField label={t('billing.note')} hint={t('common.optional')}>
       <input bind:value={payForm.note} maxlength="500" />
     </FormField>
-    <div class="form-actions">
-      <button class="primary" type="submit" disabled={payBusy}>
+    <div class="form-actions pay-actions">
+      <button type="button" class="cancel-btn" onclick={() => (payInvoice = null)}>
+        {t('common.cancel')}
+      </button>
+      <button class="primary save-btn" type="submit" disabled={payBusy}>
         {payBusy ? t('common.saving') : t('billing.savePayment')}
       </button>
-      <button type="button" onclick={() => (payInvoice = null)}>{t('common.cancel')}</button>
     </div>
   </form>
 </Modal>
@@ -503,81 +652,541 @@
     color: var(--text-muted);
     margin-bottom: var(--space-4);
   }
+
+  .muted {
+    color: var(--text-muted);
+  }
+
   .mono {
     font-family: var(--font-mono);
-    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
   }
-  .row {
+
+  .loading-state {
+    padding: var(--space-5) 0;
+  }
+
+  .pulse-bar {
+    height: 3px;
+    width: 6rem;
+    background: var(--accent);
+    margin-bottom: var(--space-2);
+    animation: barPulse 1s ease-in-out infinite alternate;
+  }
+
+  @keyframes barPulse {
+    from {
+      opacity: 0.3;
+      transform: scaleX(0.7);
+    }
+    to {
+      opacity: 1;
+      transform: scaleX(1);
+    }
+  }
+
+  /* Two Column CRUD Layout */
+  .crud-layout {
+    display: grid;
+    grid-template-columns: 1fr 24rem;
+    gap: var(--space-5);
+    align-items: start;
+  }
+
+  .ledger-section {
+    min-width: 0;
+  }
+
+  .ledger-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: var(--space-3);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .ledger-title-group {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .ledger-count {
+    font-size: 0.75rem;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 0.05rem 0.4rem;
+    color: var(--text-muted);
+  }
+
+  .ledger-aggregate {
+    font-size: 0.85rem;
+    display: flex;
+    gap: 0.35rem;
+  }
+
+  /* Invoice Table Cells */
+  .r-main {
+    font-weight: 600;
+  }
+
+  .inv-number {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--text);
+    display: block;
+    letter-spacing: -0.02em;
+  }
+
+  .inv-project-sub {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    display: block;
+  }
+
+  .r-client {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .client-name {
+    font-weight: 500;
+  }
+
+  .date-sub {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+  }
+
+  .stamp-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+  }
+
+  /* Status Stamps */
+  .invoice-stamp {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 0.12rem 0.5rem;
+    border: 1.5px solid currentColor;
+    border-radius: var(--radius-sm);
+    white-space: nowrap;
+    line-height: 1.2;
+  }
+
+  .stamp-draft {
+    border-color: var(--line);
+    color: var(--text-muted);
+    background: var(--surface-2);
+  }
+
+  .stamp-sent {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .stamp-paid {
+    border-color: var(--ok);
+    color: var(--ok);
+    background: var(--ok-soft);
+  }
+
+  .stamp-void {
+    border-color: var(--danger);
+    color: var(--danger);
+    background: var(--danger-soft);
+    text-decoration: line-through;
+  }
+
+  .overdue-stamp {
+    font-size: 0.68rem;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--danger);
+    background: var(--danger-soft);
+    border: 1px solid var(--danger);
+    border-radius: var(--radius-sm);
+    padding: 0.08rem 0.35rem;
+  }
+
+  .r-amt {
+    font-size: 0.95rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .curr-tag {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin-right: 0.2rem;
+  }
+
+  .th-right,
+  .td-right {
+    text-align: right;
+  }
+
+  .table-actions {
+    white-space: nowrap;
+    text-align: right;
+  }
+
+  .action-btn {
+    min-height: 28px;
+    padding: 0.15rem 0.5rem;
+    font-size: 0.78rem;
+  }
+
+  .pdf-btn {
+    font-family: var(--font-mono);
+    font-weight: 600;
+  }
+
+  .send-btn {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .pay-btn {
+    border-color: var(--ok);
+    color: var(--ok);
+    font-weight: 600;
+  }
+
+  /* Desktop Form Panel */
+  .desktop-form-panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+    position: sticky;
+    top: var(--space-4);
+  }
+
+  .form-head {
+    margin-bottom: var(--space-3);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .form-head h2 {
+    font-size: var(--fs-h3);
+    margin: var(--space-1) 0 0;
+  }
+
+  .invoice-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .grid-2 {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--space-3);
   }
-  fieldset {
+
+  /* Tactile Line Items */
+  .line-items-fieldset {
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     padding: var(--space-3);
-    margin: 0;
+    margin: var(--space-2) 0;
+    background: var(--surface-2);
+  }
+
+  .items-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: var(--space-2);
+  }
+
+  .items-header legend {
+    font-size: var(--fs-label);
+    padding: 0;
+  }
+
+  .items-count {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+  }
+
+  .items-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+  }
+
+  .item-row {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: var(--space-2);
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
   }
-  legend {
-    font-size: var(--fs-label);
-    color: var(--text-muted);
-    padding: 0 var(--space-1);
+
+  .item-desc {
+    width: 100%;
+    font-size: 0.88rem;
   }
-  .item {
+
+  .item-calc-group {
     display: grid;
-    grid-template-columns: 1fr 4.5rem 6rem 2rem;
-    gap: var(--space-1);
-    align-items: center;
+    grid-template-columns: 4.5rem 6.5rem 1fr 2rem;
+    gap: var(--space-2);
+    align-items: flex-end;
   }
-  .remove {
-    min-height: 30px;
-    padding: 0;
-    font-size: 1.1rem;
-    line-height: 1;
-    color: var(--danger);
-  }
-  .add {
-    align-self: flex-start;
-    font-size: 0.82rem;
-    min-height: 30px;
-  }
-  .totals {
+
+  .field-compact {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
-    border-top: 1px solid var(--line);
-    padding-top: var(--space-3);
-    font-variant-numeric: tabular-nums;
+    gap: 2px;
   }
-  .totals > div {
+
+  .mini-label {
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  .item-qty,
+  .item-price {
+    font-size: 0.85rem;
+    padding: 0.35rem 0.45rem;
+  }
+
+  .item-total-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-bottom: 0.35rem;
+    text-align: right;
+  }
+
+  .calc-val {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .item-remove-btn {
+    min-height: 32px;
+    padding: 0;
+    font-size: 1.2rem;
+    line-height: 1;
+    color: var(--danger);
+    background: none;
+    border: 1px solid transparent;
+  }
+
+  .item-remove-btn:hover:not(:disabled) {
+    background: var(--danger-soft);
+    border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+  }
+
+  .add-item-btn {
+    align-self: flex-start;
+    min-height: 32px;
+    padding: 0.2rem 0.6rem;
+    font-size: 0.8rem;
+    background: var(--surface);
+  }
+
+  /* Totals Ledger Breakdown */
+  .totals-ledger {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: var(--space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .summary-line {
     display: flex;
     justify-content: space-between;
-    font-size: 0.9rem;
+    align-items: baseline;
+    font-size: 0.88rem;
   }
-  .totals .grand {
-    font-weight: 650;
+
+  .summary-k {
+    color: var(--text-muted);
+  }
+
+  .summary-v {
+    font-weight: 600;
+  }
+
+  .fx-line {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    border-top: 1px dashed var(--line);
+    padding-top: var(--space-1);
+  }
+
+  .grand-total-line {
+    border-top: 1px solid var(--line);
+    padding-top: var(--space-2);
+    margin-top: var(--space-1);
+  }
+
+  .grand-k {
     font-size: var(--fs-h3);
+    font-weight: 700;
   }
-  @media (max-width: 720px) {
-    .item {
+
+  .grand-v {
+    font-size: var(--fs-h2);
+    font-weight: 800;
+    color: var(--accent);
+  }
+
+  .form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+  }
+
+  .cancel-btn,
+  .save-btn {
+    min-width: 5.5rem;
+  }
+
+  /* Payment Modal Header */
+  .payment-modal-head {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: var(--space-3);
+    margin-bottom: var(--space-4);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .pay-target-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .pay-client {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+
+  .pay-amount-due {
+    text-align: right;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .pay-big-amt {
+    font-size: 1.15rem;
+    color: var(--ok);
+  }
+
+  .payment-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .pay-actions {
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+
+  /* Responsive & Touch Screen (<860px, <640px, <400px) */
+  @media (max-width: 860px) {
+    .crud-layout {
+      grid-template-columns: 1fr;
+    }
+    .desktop-form-panel {
+      display: none;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .action-btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 0.4rem 0.75rem;
+    }
+    .item-remove-btn {
+      min-height: 44px;
+      min-width: 44px;
+    }
+    .add-item-btn {
+      min-height: 44px;
+    }
+    .cancel-btn,
+    .save-btn {
+      min-height: 44px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .grid-2 {
+      grid-template-columns: 1fr;
+      gap: var(--space-3);
+    }
+    .item-calc-group {
       grid-template-columns: 1fr 1fr;
-      grid-template-areas: 'desc desc' 'qty price' 'hint remove';
     }
-    .item-desc {
-      grid-area: desc;
+    .item-total-preview {
+      grid-column: span 2;
+      text-align: left;
     }
-    .item-qty {
-      grid-area: qty;
-    }
-    .item-price {
-      grid-area: price;
-    }
-    .remove {
-      grid-area: remove;
+    .item-remove-btn {
+      grid-column: span 2;
       justify-self: end;
+    }
+    .form-actions {
+      flex-direction: column-reverse;
+      gap: var(--space-2);
+    }
+    .cancel-btn,
+    .save-btn {
+      width: 100%;
+      min-height: 44px;
+    }
+  }
+
+  @media (max-width: 400px) {
+    .ledger-header {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-1);
+    }
+    .payment-modal-head {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-2);
+    }
+    .pay-amount-due {
+      text-align: left;
     }
   }
 </style>

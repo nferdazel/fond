@@ -111,9 +111,13 @@
       <input type="number" min="0" step="0.5" bind:value={form.hours} />
     </FormField>
   </div>
-  <FormField label={t('projects.rate')} hint={t('projects.rateDerived')}>
-    <input type="text" readonly value={derivedRate} tabindex="-1" aria-readonly="true" />
-  </FormField>
+  <div class="rate-instrument" aria-live="polite">
+    <div class="rate-meta">
+      <span class="eyebrow">{t('projects.rate')}</span>
+      <span class="rate-hint">{t('projects.rateDerived')}</span>
+    </div>
+    <div class="rate-val mono">{derivedRate}</div>
+  </div>
   <div class="row">
     <FormField label={t('projects.started')}>
       <input type="date" bind:value={form.startedAt} />
@@ -145,10 +149,58 @@
     grid-template-columns: 1fr 1fr;
     gap: var(--space-3);
   }
+  .rate-instrument {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: var(--space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .rate-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+  .rate-hint {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+  .rate-val {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: -0.02em;
+  }
+  .mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
   .form-actions {
     display: flex;
     justify-content: flex-end;
     gap: var(--space-2);
-    margin-top: var(--space-2);
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  .form-actions button {
+    min-width: 5.5rem;
+  }
+  @media (max-width: 540px) {
+    .row {
+      grid-template-columns: 1fr;
+      gap: var(--space-3);
+    }
+    .form-actions {
+      flex-direction: column-reverse;
+      gap: var(--space-2);
+    }
+    .form-actions button {
+      width: 100%;
+      min-height: 44px;
+    }
   }
 </style>

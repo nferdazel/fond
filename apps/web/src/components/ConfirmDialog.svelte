@@ -76,6 +76,7 @@
       aria-label={title}
       tabindex="-1"
     >
+      <div class="sheet-notch" aria-hidden="true"></div>
       <h2>{title}</h2>
       <p>{message}</p>
       <div class="actions">
@@ -105,6 +106,10 @@
     padding: var(--space-5);
     max-width: 24rem;
     width: 100%;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
+  }
+  .sheet-notch {
+    display: none;
   }
   h2 {
     font-size: var(--fs-h2);
@@ -121,5 +126,49 @@
   }
   .ghost {
     background: none;
+  }
+  @media (max-width: 640px) {
+    .backdrop {
+      align-items: flex-end;
+      padding: 0;
+    }
+    .dialog {
+      max-width: 100%;
+      border-radius: var(--radius-md) var(--radius-md) 0 0;
+      border-left: none;
+      border-right: none;
+      border-bottom: none;
+      padding: var(--space-3) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
+      animation: sheetSlideUp 200ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .sheet-notch {
+      display: block;
+      width: 36px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--line);
+      margin: 0 auto var(--space-3);
+    }
+    .actions {
+      flex-direction: column-reverse;
+      gap: var(--space-2);
+    }
+    .actions button {
+      min-height: 44px;
+      width: 100%;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dialog {
+      animation: none;
+    }
+  }
+  @keyframes sheetSlideUp {
+    from {
+      transform: translateY(100%);
+    }
+    to {
+      transform: translateY(0);
+    }
   }
 </style>

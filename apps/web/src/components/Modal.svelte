@@ -71,6 +71,7 @@
       aria-label={title}
       tabindex="-1"
     >
+      <div class="sheet-notch" aria-hidden="true"></div>
       <div class="modal-header">
         {#if title}
           <h2>{title}</h2>
@@ -101,11 +102,14 @@
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     padding: var(--space-5);
-    max-width: 26rem;
+    max-width: 28rem;
     width: 100%;
     max-height: 90dvh;
     overflow-y: auto;
     box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
+  }
+  .sheet-notch {
+    display: none;
   }
   .modal-header {
     display: flex;
@@ -120,21 +124,64 @@
   }
   .modal-close {
     background: none;
-    border: none;
+    border: 1px solid transparent;
     color: var(--text-muted);
-    font-size: 1.5rem;
+    font-size: 1.4rem;
     line-height: 1;
-    min-width: 36px;
-    min-height: 36px;
+    min-width: 44px;
+    min-height: 44px;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     border-radius: var(--radius-sm);
     padding: 0;
+    transition:
+      background var(--motion),
+      color var(--motion);
   }
   .modal-close:hover {
     color: var(--text);
-    background: var(--surface-hover);
+    background: var(--surface-2);
+  }
+
+  @media (max-width: 640px) {
+    .backdrop {
+      align-items: flex-end;
+      padding: 0;
+    }
+    .modal {
+      max-width: 100%;
+      border-radius: var(--radius-md) var(--radius-md) 0 0;
+      border-left: none;
+      border-right: none;
+      border-bottom: none;
+      padding: var(--space-3) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
+      max-height: 85dvh;
+      animation: sheetSlideUp 200ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .sheet-notch {
+      display: block;
+      width: 36px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--line);
+      margin: 0 auto var(--space-3);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .modal {
+      animation: none;
+    }
+  }
+
+  @keyframes sheetSlideUp {
+    from {
+      transform: translateY(100%);
+    }
+    to {
+      transform: translateY(0);
+    }
   }
 </style>
