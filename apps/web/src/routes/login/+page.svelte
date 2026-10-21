@@ -52,7 +52,7 @@
       {:else if auth.expired}
         <p class="hint alert-hint">{t('auth.expired')}</p>
       {:else}
-        <p class="hint">Precision operations workspace for freelance and server telemetry.</p>
+        <p class="hint">{t('auth.subtitle')}</p>
       {/if}
     </div>
 

@@ -40,6 +40,7 @@ export const en: Dict = {
   'auth.processing': 'Working…',
   'auth.setupHint': 'No user yet. Create the first owner.',
   'auth.expired': 'Session ended. Please sign in again.',
+  'auth.subtitle': 'Precision operations workspace for freelance delivery and server telemetry.',
   'auth.error': 'Something went wrong',
 
   'common.save': 'Save',
@@ -291,6 +292,7 @@ export const id: Dict = {
   'auth.processing': 'Memproses…',
   'auth.setupHint': 'Belum ada pengguna. Buat owner pertama.',
   'auth.expired': 'Sesi berakhir. Silakan masuk lagi.',
+  'auth.subtitle': 'Ruang kerja presisi untuk manajemen freelance dan telemetri server.',
   'auth.error': 'Terjadi kesalahan',
 
   'common.save': 'Simpan',
