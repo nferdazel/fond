@@ -103,7 +103,7 @@ fi
 # `cp -f` ke inode yang sedang dieksekusi membuat bash membaca file terpotong
 # dan deploy berhenti di tengah tanpa error (terjadi 2026-10-12). `mv` memberi
 # inode BARU sehingga proses yang sedang jalan tetap membaca isi lama.
-REPO_SCRIPT="$MONO_DIR/deploy/deploy-vps.sh"
+REPO_SCRIPT="$MONO_DIR/ops/scripts/deploy-vps.sh"
 SELF_SCRIPT="$APP_DIR/scripts/deploy-vps.sh"
 if [ -f "$REPO_SCRIPT" ] && ! cmp -s "$REPO_SCRIPT" "$SELF_SCRIPT"; then
   TMP_SCRIPT="$SELF_SCRIPT.new.$$"
@@ -113,7 +113,7 @@ fi
 
 # Self-update unit quadlet: samakan unit di ~/.config/containers/systemd dengan
 # repo, agar tak drift. daemon-reload agar unit baru dipakai saat restart di bawah.
-REPO_UNIT="$MONO_DIR/deploy/fond-api.container"
+REPO_UNIT="$MONO_DIR/ops/systemd/fond-api.container"
 UNIT_DIR="$HOME/.config/containers/systemd"
 LIVE_UNIT="$UNIT_DIR/fond-api.container"
 UNIT_CHANGED=0
