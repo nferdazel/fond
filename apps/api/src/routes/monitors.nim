@@ -118,6 +118,8 @@ proc registerRoutes*(db: Db, cfg: Config) =
       await send(ctx, Http200, renderIncidents(incidents(db, 50))))
 
   post("/api/monitors", proc (ctx: Ctx) {.async, gcsafe.} =
+    if not (await requireRole(ctx, "owner", "staff")):
+      return
     let node = parseObject(ctx)
     if node.isNone:
       await ctx.error(Http400, "data tidak valid")
@@ -133,6 +135,8 @@ proc registerRoutes*(db: Db, cfg: Config) =
       await send(ctx, Http201, renderMonitor(create(db, inp))))
 
   put("/api/monitors/{id}/active", proc (ctx: Ctx) {.async, gcsafe.} =
+    if not (await requireRole(ctx, "owner", "staff")):
+      return
     let id = pathId(ctx)
     if id.isNone:
       await ctx.req.respond(Http404, "", newHttpHeaders())
@@ -148,6 +152,8 @@ proc registerRoutes*(db: Db, cfg: Config) =
       await ctx.req.respond(Http204, "", newHttpHeaders()))
 
   delete("/api/monitors/{id}", proc (ctx: Ctx) {.async, gcsafe.} =
+    if not (await requireRole(ctx, "owner", "staff")):
+      return
     let id = pathId(ctx)
     if id.isNone:
       await ctx.req.respond(Http404, "", newHttpHeaders())

@@ -31,18 +31,27 @@ type
 var
   loginBuckets: Table[string, LoginBucket]
 
-proc extractClientIp(ctx: Ctx): string =
-  let tbl = ctx.req.headers.table
-  if tbl.hasKey("cf-connecting-ip") and tbl["cf-connecting-ip"].len > 0:
-    let ip = tbl["cf-connecting-ip"][0].strip()
-    if ip.len > 0:
-      return ip
-  if tbl.hasKey("x-forwarded-for") and tbl["x-forwarded-for"].len > 0:
-    let xff = tbl["x-forwarded-for"][0]
-    let first = xff.split(',')[0].strip()
-    if first.len > 0:
-      return first
-  return "127.0.0.1"
+proc isTrustedProxy*(ip: string): bool =
+  ip == "127.0.0.1" or ip == "::1" or ip == "::ffff:127.0.0.1" or ip == "localhost"
+
+proc extractClientIp*(ctx: Ctx): string =
+  let remote = ctx.req.remoteAddress()
+  let effectiveRemote = if remote.len > 0: remote else: "127.0.0.1"
+
+  # Hanya percaya header forwarded/cloudflare jika koneksi berasal dari proxy terpercaya (127.0.0.1 / ::1)
+  if isTrustedProxy(effectiveRemote):
+    let tbl = ctx.req.headers.table
+    if tbl.hasKey("cf-connecting-ip") and tbl["cf-connecting-ip"].len > 0:
+      let ip = tbl["cf-connecting-ip"][0].strip()
+      if ip.len > 0:
+        return ip
+    if tbl.hasKey("x-forwarded-for") and tbl["x-forwarded-for"].len > 0:
+      let xff = tbl["x-forwarded-for"][0]
+      let first = xff.split(',')[0].strip()
+      if first.len > 0:
+        return first
+
+  return effectiveRemote
 
 proc bolehCobaLogin(ip: string): bool =
   ## Throttle fixed-window per-IP (audit 22 Okt 2026).

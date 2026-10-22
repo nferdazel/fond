@@ -16,6 +16,7 @@ import ../billing/invoice_service as svc
 import ../config
 import ../db
 import ../http
+import ./helpers
 
 proc langParam(ctx: Ctx): string =
   ## `?lang=` dari query; default "id" (parity Java `lang == null ? "id" : lang`).
@@ -65,11 +66,15 @@ proc registerRoutes*(db: Db, cfg: Config) =
         "Content-Disposition": "inline; filename=\"" & inv.number & ".pdf\""})))
 
   post("/api/invoices", proc (ctx: Ctx) {.async, gcsafe.} =
+    if not (await requireRole(ctx, "owner", "staff")):
+      return
     apiTry(ctx):
       let inp = parseInvoiceInput(ctx.body)
       await ctx.json(Http201, toJson(svc.create(db, inp))))
 
   put("/api/invoices/{id}", proc (ctx: Ctx) {.async, gcsafe.} =
+    if not (await requireRole(ctx, "owner", "staff")):
+      return
     let id = pathId(ctx)
     if id.isNone:
       await ctx.req.respond(Http404, "", newHttpHeaders())
@@ -79,6 +84,8 @@ proc registerRoutes*(db: Db, cfg: Config) =
       await ctx.json(Http200, toJson(svc.update(db, id.get.int, inp))))
 
   patch("/api/invoices/{id}/status", proc (ctx: Ctx) {.async, gcsafe.} =
+    if not (await requireRole(ctx, "owner", "staff")):
+      return
     let id = pathId(ctx)
     if id.isNone:
       await ctx.req.respond(Http404, "", newHttpHeaders())
@@ -89,6 +96,8 @@ proc registerRoutes*(db: Db, cfg: Config) =
         toJson(svc.updateStatus(db, id.get.int, status))))
 
   delete("/api/invoices/{id}", proc (ctx: Ctx) {.async, gcsafe.} =
+    if not (await requireRole(ctx, "owner", "staff")):
+      return
     let id = pathId(ctx)
     if id.isNone:
       await ctx.req.respond(Http404, "", newHttpHeaders())

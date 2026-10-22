@@ -52,6 +52,8 @@ type
     headOnly*: bool
       ## Dipakai jalur HEAD: handler `GET` tetap dijalankan, tetapi `respond`
       ## hanya menulis kepala (RFC 7231 §4.3.2).
+    remoteAddress*: string
+      ## Alamat IP remote socket peer yang terhubung langsung
 
   Ctx* = object
     req*: Request
@@ -67,6 +69,17 @@ type
     meth: HttpMethod
     parts: seq[string]
     handler: Handler
+
+proc remoteAddress*(req: Request): string =
+  if req.remoteAddress.len > 0:
+    return req.remoteAddress
+  if not req.client.isNil:
+    try:
+      let (peer, _) = req.client.getPeerAddr()
+      return peer
+    except CatchableError:
+      discard
+  return ""
 
 var routes: seq[Route]
 
@@ -231,7 +244,7 @@ proc respond*(req: Request, code: HttpCode, content: string,
   ## Tulis respons utuh (tanpa chunked), lalu koneksi ditutup oleh pemanggil
   ## (`layaniKoneksi`), jadi tidak ada keep-alive — sederhana dan cukup: klien
   ## fond (browser & harness) tidak pernah bergantung pada reuse koneksi.
-  if req.client.isClosed:
+  if req.client.isNil or req.client.isClosed:
     return
   var kepala = "HTTP/1.1 " & $int(code) & " " & alasan(code) & "\r\n"
   var adaPanjang = false
@@ -424,7 +437,14 @@ proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
   ## (terbukti di sini — baris kosong terakhir kembali sebagai `"\r\n\n"`, dan
   ## loop berbasis recvLine jadi menunggu baris yang tidak pernah datang).
   ## Byte yang terlanjur terbaca setelah kepala dipakai sebagai awal badan.
-  var req = Request(client: client, headers: newHttpHeaders())
+  var remoteIp = ""
+  try:
+    if not client.isNil:
+      let (peer, _) = client.getPeerAddr()
+      remoteIp = peer
+  except CatchableError:
+    remoteIp = ""
+  var req = Request(client: client, headers: newHttpHeaders(), remoteAddress: remoteIp)
   let mulai = getMonoTime() # batas TOTAL dihitung dari satu titik waktu
   try:
     var buf = ""
@@ -470,6 +490,11 @@ proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
           baris[titikDua + 1 .. ^1].strip())
 
     let tbl = req.headers.table
+    # Bersihkan header internal keamanan agar tidak dapat dipalsukan klien luar
+    if tbl.hasKey("x-user-role"):
+      tbl.del("x-user-role")
+    if tbl.hasKey("x-user-name"):
+      tbl.del("x-user-name")
     if tbl.hasKey("transfer-encoding"):
       # Klien fond (browser, curl, harness) memakai Content-Length. Java menerima
       # chunked; di sini belum didukung dan itu DILAPORKAN (411), bukan dianggap

@@ -78,6 +78,8 @@ proc registerRoutes*(db: Db) =
       await send(ctx, Http200, renderClient(getClient(db, id.get))))
 
   post("/api/clients", proc (ctx: Ctx) {.async, gcsafe.} =
+    if not (await requireRole(ctx, "owner", "staff")):
+      return
     let body = parseRawBody(ctx)
     if body.isNone:
       await ctx.error(Http400, "data tidak valid")
@@ -91,6 +93,8 @@ proc registerRoutes*(db: Db) =
       await send(ctx, Http201, renderClient(createClient(db, inp))))
 
   put("/api/clients/{id}", proc (ctx: Ctx) {.async, gcsafe.} =
+    if not (await requireRole(ctx, "owner", "staff")):
+      return
     let id = pathId(ctx)
     if id.isNone:
       await ctx.req.respond(Http404, "", newHttpHeaders())
@@ -108,6 +112,8 @@ proc registerRoutes*(db: Db) =
       await send(ctx, Http200, renderClient(updateClient(db, id.get, inp))))
 
   delete("/api/clients/{id}", proc (ctx: Ctx) {.async, gcsafe.} =
+    if not (await requireRole(ctx, "owner", "staff")):
+      return
     let id = pathId(ctx)
     if id.isNone:
       await ctx.req.respond(Http404, "", newHttpHeaders())

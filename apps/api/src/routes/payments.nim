@@ -9,6 +9,7 @@ import ../billing/[errors, types]
 import ../billing/payment_service as svc
 import ../db
 import ../http
+import ./helpers
 
 proc registerRoutes*(db: Db) =
   get("/api/payments", proc (ctx: Ctx) {.async, gcsafe.} =
@@ -28,11 +29,15 @@ proc registerRoutes*(db: Db) =
       await ctx.json(Http200, arr))
 
   post("/api/payments", proc (ctx: Ctx) {.async, gcsafe.} =
+    if not (await requireRole(ctx, "owner", "staff")):
+      return
     apiTry(ctx):
       let inp = parsePaymentInput(ctx.body)
       await ctx.json(Http201, toJson(svc.create(db, inp))))
 
   put("/api/payments/{id}", proc (ctx: Ctx) {.async, gcsafe.} =
+    if not (await requireRole(ctx, "owner", "staff")):
+      return
     let id = pathId(ctx)
     if id.isNone:
       await ctx.req.respond(Http404, "", newHttpHeaders())
@@ -42,6 +47,8 @@ proc registerRoutes*(db: Db) =
       await ctx.json(Http200, toJson(svc.update(db, id.get.int, inp))))
 
   delete("/api/payments/{id}", proc (ctx: Ctx) {.async, gcsafe.} =
+    if not (await requireRole(ctx, "owner", "staff")):
+      return
     let id = pathId(ctx)
     if id.isNone:
       await ctx.req.respond(Http404, "", newHttpHeaders())

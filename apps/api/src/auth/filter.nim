@@ -38,10 +38,13 @@ proc makeAuthFilter*(db: Db): BeforeHandler =
     for public in publicPaths:
       if path == public:
         return true
-    if authenticate(db, ctx.cookieValue(cookieName)).isNone:
+    let userOpt = authenticate(db, ctx.cookieValue(cookieName))
+    if userOpt.isNone:
       await ctx.req.respond(Http401, """{"error":"harus login"}""",
         newHttpHeaders({"Content-Type": "application/json"}))
       return false
+    ctx.req.headers["x-user-role"] = userOpt.get.role
+    ctx.req.headers["x-user-name"] = userOpt.get.username
     return true
 
 proc registerAuthFilter*(db: Db) =

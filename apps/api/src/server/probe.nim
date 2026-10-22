@@ -15,6 +15,7 @@
 import std/[asyncdispatch, asyncnet, monotimes, nativesockets, net, strutils,
   times, uri]
 
+import ../dns
 import ../tls
 
 type
@@ -56,32 +57,27 @@ proc sambungSemua(host: string, port: Port, ms: int): Future[AsyncSocket] {.asyn
   ## AAAA, jadi host IPv6-only selalu DOWN (AUDIT_API.local.md A-25). Deadline
   ## `ms` berlaku untuk TOTAL percobaan, bukan per alamat.
   ##
-  ## Risiko diketahui (AUDIT_API.local.md A-26): `getAddrInfo` di bawah berjalan
-  ## sinkron, SEBELUM `batasWaktu`/`withTimeout` berlaku; resolver DNS yang
-  ## menggantung akan membekukan event loop. Tidak bisa dibatasi tanpa dependency
-  ## tambahan.
-  let alamat = getAddrInfo(host, port, AF_UNSPEC)
-  defer: freeAddrInfo(alamat)
+  ## Resolusi DNS berjalan asynchronous lewat thread worker (`dns.nim`) agar tidak
+  ## membekukan event loop server.
   let batas = getMonoTime() + initDuration(milliseconds = ms)
+  let sisaAwal = int((batas - getMonoTime()).inMilliseconds)
+  if sisaAwal <= 0:
+    raise newException(IOError, "connect melebihi " & $ms & " ms")
+
+  let targets = await resolveHostAsync(host, port, sisaAwal)
   var terakhir: ref CatchableError = nil
-  var ai = alamat
-  while ai != nil:
+  for target in targets:
     let sisa = int((batas - getMonoTime()).inMilliseconds)
     if sisa <= 0:
       break
-    # getAddrInfo (hints AF_UNSPEC) hanya menghasilkan AF_INET/AF_INET6, dan
-    # `cint(AF_INET6)` sama dengan konstanta native di platform yang didukung.
-    let dom = if ai.ai_family == cint(AF_INET6): AF_INET6 else: AF_INET
-    var sock = newAsyncSocket(dom, buffered = false)
+    var sock = newAsyncSocket(target.domain, buffered = false)
     try:
-      await batasWaktu(sock.connect(getAddrString(ai.ai_addr), port), sisa,
-        "connect")
+      await batasWaktu(sock.connect(target.ip, port), sisa, "connect")
       return sock
     except CatchableError as e:
       terakhir = e
       if not sock.isClosed:
         sock.close()
-    ai = ai.ai_next
   if terakhir != nil:
     raise terakhir
   raise newException(IOError, "connect melebihi " & $ms & " ms")

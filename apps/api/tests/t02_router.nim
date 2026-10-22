@@ -11,6 +11,9 @@
 import std/[unittest, asyncdispatch, asyncnet, httpclient, json, strutils, tables]
 
 import ../src/http
+import ../src/dns
+import ../src/routes/auth
+import ../src/routes/helpers
 
 const TestPort = 18768
 
@@ -312,3 +315,72 @@ suite "router (integrasi)":
     # Setelah penahan ditutup, koneksi berikutnya dilayani normal lagi.
     check kodeStatus(kirimMentah("GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
       "Connection: close\r\n\r\n")) == "200"
+
+suite "non-blocking DNS (dns.nim)":
+  test "literal IPv4 & IPv6 langsung selesai tanpa lookup":
+    let ip4 = waitFor resolveHostAsync("127.0.0.1", Port(80), 1000)
+    check ip4.len == 1
+    check ip4[0].ip == "127.0.0.1"
+
+    let ip6 = waitFor resolveHostAsync("::1", Port(80), 1000)
+    check ip6.len == 1
+    check ip6[0].ip == "::1"
+
+    let ip6b = waitFor resolveHostAsync("[::1]", Port(80), 1000)
+    check ip6b.len == 1
+    check ip6b[0].ip == "::1"
+
+  test "resolusi hostname di worker thread tanpa memblokir loop":
+    let lh = waitFor resolveHostAsync("localhost", Port(80), 2000)
+    check lh.len >= 1
+
+  test "domain tak ada melempar IOError":
+    var caught = false
+    try:
+      discard waitFor resolveHostAsync("domain-palsu-tak-ada.test", Port(80), 1000)
+    except IOError:
+      caught = true
+    check caught
+
+suite "otorisasi RBAC per-role (routes/helpers.nim)":
+  test "role viewer ditolak 403 Forbidden pada mutating handler":
+    var h = newHttpHeaders()
+    h["x-user-role"] = "viewer"
+    let ctx = Ctx(req: Request(headers: h))
+    let ok = waitFor requireRole(ctx, "owner", "staff")
+    check not ok
+
+  test "role owner dan staff diizinkan":
+    var hOwner = newHttpHeaders()
+    hOwner["x-user-role"] = "owner"
+    let ctxOwner = Ctx(req: Request(headers: hOwner))
+    check waitFor requireRole(ctxOwner, "owner", "staff")
+
+    var hStaff = newHttpHeaders()
+    hStaff["x-user-role"] = "staff"
+    let ctxStaff = Ctx(req: Request(headers: hStaff))
+    check waitFor requireRole(ctxStaff, "owner", "staff")
+
+  test "tanpa role ditolak 401 Unauthorized":
+    let ctxAnon = Ctx(req: Request(headers: newHttpHeaders()))
+    check not (waitFor requireRole(ctxAnon, "owner", "staff"))
+
+suite "client IP extraction & proxy terpercaya (routes/auth.nim)":
+  test "proxy terpercaya 127.0.0.1 membaca header CF-Connecting-IP":
+    var h = newHttpHeaders()
+    h["cf-connecting-ip"] = "203.0.113.50"
+    let ctx = Ctx(req: Request(headers: h, remoteAddress: "127.0.0.1"))
+    check extractClientIp(ctx) == "203.0.113.50"
+
+  test "proxy terpercaya ::1 membaca header X-Forwarded-For":
+    var h = newHttpHeaders()
+    h["x-forwarded-for"] = "198.51.100.10, 10.0.0.1"
+    let ctx = Ctx(req: Request(headers: h, remoteAddress: "::1"))
+    check extractClientIp(ctx) == "198.51.100.10"
+
+  test "koneksi langsung non-proxy mengabaikan spoofed headers":
+    var h = newHttpHeaders()
+    h["cf-connecting-ip"] = "1.2.3.4"
+    h["x-forwarded-for"] = "5.6.7.8"
+    let ctx = Ctx(req: Request(headers: h, remoteAddress: "203.0.113.99"))
+    check extractClientIp(ctx) == "203.0.113.99"
