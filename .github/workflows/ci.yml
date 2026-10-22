@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   api:
-    name: API (Nim: build + test tanpa DB)
+    name: "API (Nim: build + test tanpa DB)"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -32,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build + test (nim:2.2.12)
+      - name: "Build + test (nim:2.2.12)"
         run: |
           docker run --rm -v "$PWD:/w" -w /w docker.io/library/nim:2.2.12 bash -ec '
             apt-get update
