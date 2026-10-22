@@ -12,7 +12,7 @@
 ## Cookie juga di-diff literal oleh harness, jadi bentuknya dikunci di
 ## `auth/cookie.nim` (perhatikan `Version=1` bawaan RESTEasy).
 
-import std/[asyncdispatch, httpcore, json, options, strutils, times]
+import std/[asyncdispatch, httpcore, json, options, strutils, tables, times]
 
 import ../auth/[cookie, repository, service]
 import ../config
@@ -23,25 +23,55 @@ const
   loginLimit = 20         ## percobaan login per jendela
   loginWindowSec = 60.0
 
-var
-  loginWindowStart = 0.0
-  loginCount = 0
+type
+  LoginBucket = object
+    count: int
+    resetAt: float
 
-proc bolehCobaLogin(): bool =
-  ## Throttle fixed-window sederhana. Dua alasan (audit A-34):
-  ##   1. `login` menjalankan bcrypt SINKRON (cost 10 ≈ 50-100 ms) di dalam
-  ##      handler `{.async.}`, jadi puluhan permintaan paralel bisa membekukan
-  ##      seluruh event loop termasuk monitoring dan SSE;
-  ##   2. `/api/auth/login` publik — tanpa batas, password bisa di-brute-force.
-  ## Kuncinya GLOBAL, bukan per-IP: peer selalu Caddy di 127.0.0.1 (tidak ada
-  ## penanganan X-Forwarded-For), jadi kunci per-IP hanya menyesatkan.
+var
+  loginBuckets: Table[string, LoginBucket]
+
+proc extractClientIp(ctx: Ctx): string =
+  let tbl = ctx.req.headers.table
+  if tbl.hasKey("cf-connecting-ip") and tbl["cf-connecting-ip"].len > 0:
+    let ip = tbl["cf-connecting-ip"][0].strip()
+    if ip.len > 0:
+      return ip
+  if tbl.hasKey("x-forwarded-for") and tbl["x-forwarded-for"].len > 0:
+    let xff = tbl["x-forwarded-for"][0]
+    let first = xff.split(',')[0].strip()
+    if first.len > 0:
+      return first
+  return "127.0.0.1"
+
+proc bolehCobaLogin(ip: string): bool =
+  ## Throttle fixed-window per-IP (audit 22 Okt 2026).
+  ## Mencegah penyerang me-lockout seluruh user lain (DoS).
   {.cast(gcsafe).}:
     let now = epochTime()
-    if now - loginWindowStart > loginWindowSec:
-      loginWindowStart = now
-      loginCount = 0
-    inc loginCount
-    result = loginCount <= loginLimit
+    # Bersihkan bucket yang sudah kedaluwarsa jika tabel tumbuh besar (>1024 IP)
+    if loginBuckets.len > 1024:
+      var toDel: seq[string] = @[]
+      for k, v in loginBuckets:
+        if now > v.resetAt:
+          toDel.add(k)
+      for k in toDel:
+        loginBuckets.del(k)
+
+    if not loginBuckets.hasKey(ip):
+      loginBuckets[ip] = LoginBucket(count: 1, resetAt: now + loginWindowSec)
+      return true
+
+    var bucket = loginBuckets[ip]
+    if now > bucket.resetAt:
+      bucket.count = 1
+      bucket.resetAt = now + loginWindowSec
+      loginBuckets[ip] = bucket
+      return true
+
+    inc bucket.count
+    loginBuckets[ip] = bucket
+    return bucket.count <= loginLimit
 
 proc jsonString(node: JsonNode, key: string): string =
   ## Field yang hilang / bukan string dianggap string kosong, sehingga jatuh ke
@@ -96,7 +126,8 @@ proc registerRoutes*(db: Db, cfg: Config) =
     if problems.len > 0:
       await badRequest(ctx, problems.join("; "))
       return
-    if not bolehCobaLogin():
+    let ip = extractClientIp(ctx)
+    if not bolehCobaLogin(ip):
       # 429 dengan bentuk error yang sama seperti 4xx lain (`application/json`
       # polos). Ini penyimpangan SENGAJA dari Java (Java tidak membatasi sama
       # sekali) — lihat komentar `bolehCobaLogin`.
