@@ -155,9 +155,9 @@ fi
 # ── 2. Web (statis) ──
 if echo "$CHANGED_FILES" | grep -q "^apps/web/" || [ "$IS_FIRST" -eq 1 ]; then
   log "==> Build web (static)..."
-  cd "$MONO_DIR/apps/web"
-  npm ci --no-audit --no-fund 2>&1 | tail -5 | tee -a "$LOG"
-  npm run build 2>&1 | tail -10 | tee -a "$LOG"
+  cd "$MONO_DIR"
+  corepack pnpm install --frozen-lockfile 2>&1 | tail -5 | tee -a "$LOG"
+  corepack pnpm --filter fond-web build 2>&1 | tail -10 | tee -a "$LOG"
 
   if [ -d "$MONO_DIR/apps/web/build" ]; then
     WEB_NEW="$APP_DIR/web.new"
