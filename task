@@ -1,19 +1,19 @@
 #!/usr/bin/env sh
 #
-# fond - satu pintu perintah pengujian, pengecekan, dan build (AGENTS.md §5).
+# fond — single entry point for testing, static checks, and building (AGENTS.md §5).
 #
-#   ./task check       jalankan typecheck & linter (Nim check + svelte-check + prettier check)
-#   ./task test        jalankan unit test frontend (vitest) & backend (offline test suite)
-#   ./task test:api    jalankan test backend (offline). Berikan --all untuk menjalankan seluruh test DB
-#   ./task test:web    jalankan test frontend (vitest)
-#   ./task build       bangun binary backend & static bundle frontend
-#   ./task fmt         rapikan format kode (prettier)
-#   ./task diff <url>  jalankan verifikasi golden test harness (mis. http://127.0.0.1:8098)
-#   ./task ci          semua gate (check + test + build) yang wajib hijau sebelum rilis
-#   ./task help        tampilkan bantuan ini
+#   ./task check       run typecheck & linter (Nim check + svelte-check + prettier check)
+#   ./task test        run unit test frontend (vitest) & backend (offline test suite)
+#   ./task test:api    run backend test (offline). Pass --all to run all DB tests
+#   ./task test:web    run frontend test (vitest)
+#   ./task build       build backend binary & frontend static bundle
+#   ./task fmt         format code (prettier)
+#   ./task diff <url>  run golden verification test harness (e.g. http://127.0.0.1:8098)
+#   ./task ci          all verification gates (check + test + build) required before release
+#   ./task help        show this help message
 #
-# Skrip POSIX sengaja dipilih alih-alih Makefile/just/Taskfile: tanpa dependensi
-# tooling baru, perintah yang sama dipakai di laptop dev dan CI.
+# Pure POSIX script chosen over Makefile/just/Taskfile: zero new tooling
+# dependencies, identical commands used on developer machines and CI.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -22,7 +22,7 @@ cd "$ROOT"
 BUILD="$ROOT/.build"
 mkdir -p "$BUILD"
 
-# Muat config lokal (opsional): FOND_DATABASE_URL dll bila ada
+# Load local config (optional): FOND_DATABASE_URL etc. if present
 if [ -f "$ROOT/.local/dev.env" ]; then
   set -a
   # shellcheck disable=SC1090
@@ -33,74 +33,74 @@ fi
 log()  { printf '\n== %s\n' "$*"; }
 info() { printf '   %s\n' "$*"; }
 ok()   { printf '   ok: %s\n' "$*"; }
-die()  { printf '\n!! GAGAL: %s\n' "$*" >&2; exit 1; }
+die()  { printf '\n!! FAILED: %s\n' "$*" >&2; exit 1; }
 skip() { printf '\n-- SKIP: %s\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 cmd_check_api() {
   log "check:api (nim check)"
-  have nim || die "nim tidak terpasang di PATH"
+  have nim || die "nim is not installed in PATH"
   (
     cd "$ROOT/apps/api"
     nim check --hints:off src/fond.nim >"$BUILD/nim-check.log" 2>&1 || {
       cat "$BUILD/nim-check.log" >&2
-      die "nim check gagal di apps/api/src/fond.nim"
+      die "nim check failed in apps/api/src/fond.nim"
     }
   )
-  ok "apps/api bersih"
+  ok "apps/api clean"
 }
 
 cmd_check_web() {
   log "check:web (svelte-check + prettier check)"
-  have npm || die "npm tidak terpasang di PATH"
+  have npm || die "npm is not installed in PATH"
   (
     cd "$ROOT/apps/web"
     npm run check >"$BUILD/web-check.log" 2>&1 || {
       cat "$BUILD/web-check.log" >&2
-      die "svelte-check gagal di apps/web"
+      die "svelte-check failed in apps/web"
     }
     npm run format:check >"$BUILD/web-format.log" 2>&1 || {
       cat "$BUILD/web-format.log" >&2
-      die "format check gagal di apps/web (jalankan: ./task fmt)"
+      die "format check failed in apps/web (run: ./task fmt)"
     }
   )
-  ok "apps/web bersih"
+  ok "apps/web clean"
 }
 
 cmd_check() {
   cmd_check_api
   cmd_check_web
-  log "semua pemeriksaan statis lolos"
+  log "all static checks passed"
 }
 
 cmd_test_web() {
   log "test:web (vitest)"
-  have npm || die "npm tidak terpasang di PATH"
+  have npm || die "npm is not installed in PATH"
   (
     cd "$ROOT/apps/web"
     npm test
   )
-  ok "test web lolos"
+  ok "web tests passed"
 }
 
 cmd_test_api() {
   mode="${1:-offline}"
   log "test:api ($mode)"
-  have nim || die "nim tidak terpasang di PATH"
+  have nim || die "nim is not installed in PATH"
 
   OFFLINE_TESTS="t02_router t03_config t03_health t08_bcrypt t14_money t20_server t21_stream"
   
   (
     cd "$ROOT/apps/api"
     for t in $OFFLINE_TESTS; do
-      info "menjalankan $t.nim..."
+      info "running $t.nim..."
       nim c -r --hints:off "tests/$t.nim" >"$BUILD/$t.log" 2>&1 || {
         cat "$BUILD/$t.log" >&2
-        die "test $t gagal"
+        die "test $t failed"
       }
     done
   )
-  ok "7 offline test lolos"
+  ok "7 offline tests passed"
 
   if [ "$mode" = "--all" ] || [ -n "${FOND_TEST_ALL:-}" ]; then
     log "test:api (database integration tests)"
@@ -108,72 +108,72 @@ cmd_test_api() {
     (
       cd "$ROOT/apps/api"
       for t in $DB_TESTS; do
-        info "menjalankan $t.nim..."
+        info "running $t.nim..."
         nim c -r --hints:off "tests/$t.nim" >"$BUILD/$t.log" 2>&1 || {
           cat "$BUILD/$t.log" >&2
-          die "test integrasi $t gagal (pastikan PostgreSQL lokal aktif)"
+          die "database integration test $t failed (ensure local PostgreSQL is running)"
         }
       done
     )
-    ok "seluruh integration test DB lolos"
+    ok "all database integration tests passed"
   else
-    info "test DB dilewati (jalankan './task test:api --all' untuk menyertakan test database)"
+    info "database tests skipped (run './task test:api --all' to include database tests)"
   fi
 }
 
 cmd_test() {
   cmd_test_api "${1:-offline}"
   cmd_test_web
-  log "seluruh test suite lolos"
+  log "all test suites passed"
 }
 
 cmd_test_e2e() {
   log "test:e2e (automated end-to-end user journeys)"
-  have node || die "node tidak terpasang di PATH"
+  have node || die "node is not installed in PATH"
   node "$ROOT/tests/e2e/runner.ts" "$@"
-  ok "seluruh skenario E2E lolos"
+  ok "all E2E scenarios passed"
 }
 
 cmd_build_api() {
   log "build:api (nim binary)"
-  have nim || die "nim tidak terpasang di PATH"
+  have nim || die "nim is not installed in PATH"
   (
     cd "$ROOT/apps/api"
     mkdir -p build
     nim c -d:release --hints:off -o:build/fond src/fond.nim
   )
-  ok "apps/api/build/fond selesai dibangun"
+  ok "apps/api/build/fond successfully built"
 }
 
 cmd_build_web() {
   log "build:web (static bundle)"
-  have npm || die "npm tidak terpasang di PATH"
+  have npm || die "npm is not installed in PATH"
   (
     cd "$ROOT/apps/web"
     npm run build
   )
-  ok "apps/web/build selesai dibangun"
+  ok "apps/web/build successfully built"
 }
 
 cmd_build() {
   cmd_build_api
   cmd_build_web
-  log "seluruh artefak build siap"
+  log "all build artifacts ready"
 }
 
 cmd_fmt() {
   log "fmt (prettier write)"
-  have npm || die "npm tidak terpasang di PATH"
+  have npm || die "npm is not installed in PATH"
   (
     cd "$ROOT/apps/web"
     npm run format
   )
-  ok "format web selesai dirapikan"
+  ok "web format clean"
 }
 
 cmd_diff() {
   url="${1:-}"
-  [ -n "$url" ] || die "masukkan URL API target, mis: ./task diff http://127.0.0.1:8098"
+  [ -n "$url" ] || die "specify target API URL, e.g.: ./task diff http://127.0.0.1:8098"
   log "diff harness ($url)"
   (
     cd "$ROOT/apps/api/tests/harness"
@@ -182,32 +182,32 @@ cmd_diff() {
 }
 
 cmd_ci() {
-  log "== MENJALANKAN CI GATE LENGKAP =="
+  log "== RUNNING FULL CI GATE =="
   cmd_check
   cmd_test offline
   cmd_build
-  log "== CI GATE HIJAU: SIAP COMMIT / PUSH =="
+  log "== CI GATE GREEN: READY TO COMMIT / PUSH =="
 }
 
 cmd_help() {
   cat <<'EOF'
-fond task runner — satu pintu perintah repo
+fond task runner — single entry point monorepo task runner
 
-Perintah:
-  ./task check          Cek statis: nim check (api) + svelte-check & prettier (web)
-  ./task check:api      Cek statis backend saja
-  ./task check:web      Cek statis frontend saja
-  ./task test           Jalankan unit test web & test offline api
-  ./task test:api       Jalankan test api (gunakan --all untuk test integrasi DB)
-  ./task test:web       Jalankan test web vitest
-  ./task test:e2e       Jalankan end-to-end integration test suite (semua user journey)
-  ./task build          Bangun biner Nim (apps/api/build/fond) & web static bundle
-  ./task build:api      Bangun biner backend saja
-  ./task build:web      Bangun bundle frontend saja
-  ./task fmt            Rapikan format kode frontend dengan Prettier
-  ./task diff <url>     Verifikasi golden harness diff (54 entri) ke instans API aktif
-  ./task ci             Jalankan check + test + build secara berurutan
-  ./task help           Tampilkan pesan ini
+Commands:
+  ./task check          Static checks: nim check (api) + svelte-check & prettier (web)
+  ./task check:api      Static check backend only
+  ./task check:web      Static check frontend only
+  ./task test           Run web unit tests & api offline tests
+  ./task test:api       Run api tests (use --all for DB integration tests)
+  ./task test:web       Run web vitest unit tests
+  ./task test:e2e       Run end-to-end integration test suite (all user journeys)
+  ./task build          Build Nim binary (apps/api/build/fond) & web static bundle
+  ./task build:api      Build backend binary only
+  ./task build:web      Build frontend bundle only
+  ./task fmt            Format frontend code with Prettier
+  ./task diff <url>     Verify golden harness diff (54 entries) against running API
+  ./task ci             Run check + test + build sequentially
+  ./task help           Show this help message
 EOF
 }
 
@@ -229,5 +229,5 @@ case "$cmd" in
   diff)        cmd_diff "$@" ;;
   ci)          cmd_ci ;;
   help|-h|--help) cmd_help ;;
-  *)           die "Perintah tidak dikenal: $cmd. Jalankan './task help' untuk daftar perintah." ;;
+  *)           die "Unknown command: $cmd. Run './task help' for available commands." ;;
 esac
