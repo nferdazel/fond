@@ -68,9 +68,9 @@ jobs:
           fetch-depth: 0
 
       - name: Setup pnpm
+        # Versi ditentukan `packageManager` di package.json; menyetel `version` di sini membuat
+        # pnpm/action-setup menolak jalan (dua versi bersaing).
         uses: pnpm/action-setup@v4
-        with:
-          version: 11
 
       - name: Setup Node
         uses: actions/setup-node@v4
