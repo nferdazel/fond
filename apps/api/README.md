@@ -11,7 +11,7 @@ di akar worktree (gitignored — berkas lokal, tidak ikut di-commit).
 
 ## Prasyarat
 
-- Nim 2.2+ (`nim --version`; dikembangkan dengan 2.2.12).
+- Nim 2.4+ (`nim --version`; dikembangkan dengan 2.4.0).
 - libpq. Di macOS dari Homebrew bersifat keg-only, jadi `nim.cfg` menyetel rpath
   ke `/opt/homebrew/opt/libpq/lib` (hanya di macOS; di Linux libpq ada di jalur
   standar).
@@ -93,7 +93,8 @@ membawa `apps/api/db/migration`:
 docker build -f apps/api/Dockerfile -t localhost/fond-api:local .
 ```
 
-Image multi-stage: `nim:2.2.12` untuk membangun, `debian:bookworm-slim` untuk
+Image multi-stage: stage build memakai tarball nim-2.4.0 resmi (sha256 diverifikasi) di atas
+`debian:bookworm-slim`, stage runtime Debian slim untuk
 runtime (`libpq5`, `libssl3`, `ca-certificates`), user `1001` sama seperti unit
 quadlet, `ENTRYPOINT` bentuk exec supaya SIGTERM sampai ke proses.
 

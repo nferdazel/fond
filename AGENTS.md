@@ -4,7 +4,7 @@ Dokumen ini **kontrak pola tingkat repo** untuk `fond`. Detail teknis backend
 (routes → service → repository, kontrak HTTP, jebakan Nim, peta test) ada di
 [`apps/api/AGENTS.md`](apps/api/AGENTS.md) — jangan diduplikasi di sini.
 
-Stack: **Nim 2.2 + PostgreSQL (libpq) + migrasi SQL** · **Svelte 5 (runes) +
+Stack: **Nim 2.4 + PostgreSQL (libpq) + migrasi SQL** · **Svelte 5 (runes) +
 TypeScript**, static adapter.
 
 > Catatan sejarah: backend sebelumnya Java 21 + Quarkus dan dihapus saat cutover

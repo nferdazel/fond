@@ -45,10 +45,10 @@ Hasil audit SME; jangan diulang tanpa alasan baru.
   Container `User=1001`, `DropCapability=ALL`, `NoNewPrivileges`.
 - **Webhook** HMAC-SHA256 (`payload-hmac-sha256`); `gitleaks` di CI lewat **CLI**
   (bukan action) agar tanpa lisensi.
-- **Build**: image Docker dipin versi (`nim:2.2.12`, `debian:bookworm-slim`).
+- **Build**: image Docker dipin versi (tarball Nim 2.4.0 + sha256, `debian:bookworm-slim`).
 - **Format**: web pakai Prettier **ratchet** (`origin/main`) supaya tidak reformat
   massal; sisi Nim tidak punya formatter otomatis (ikuti gaya sekitarnya).
-- **Verifikasi**: compile jalan lokal (Nim 2.2 + libpq); `nimble test` butuh
+- **Verifikasi**: compile jalan lokal (Nim 2.4 + libpq); `nimble test` butuh
   PostgreSQL lokal (DB per modul), dan kontrak HTTP diverifikasi harness golden.
 - **Peta alur = satu scene WebGL** (`ServerScene`) di halaman Server, bukan SVG.
   Pengecualian tunggal, tercatat di `DESIGN.md` v3 (§5): `canvas` aria-hidden,

@@ -32,18 +32,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: "Build + test (nim:2.2.12)"
+      - name: "Setup Nim 2.4.0"
+        uses: jiro4989/setup-nim-action@v2
+        with:
+          nim-version: '2.4.0'
+
+      - name: "Cache Nimble packages"
+        uses: actions/cache@v4
+        with:
+          path: ~/.nimble
+          key: nimble-${{ runner.os }}-2.4.0-${{ hashFiles('apps/api/fond.nimble') }}
+
+      - name: "Runtime libs (libpq-dev)"
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libpq-dev
+
+      - name: "Build + test (Nim 2.4.0)"
         run: |
-          docker run --rm -v "$PWD:/w" -w /w docker.io/library/nim:2.2.12 bash -ec '
-            apt-get update
-            apt-get install -y --no-install-recommends libpq-dev ca-certificates
-            nimble install -d -y
-            nim c -d:release --hints:off src/fond.nim
-            for t in t02_router t03_config t03_health t08_bcrypt t14_money t20_server t21_stream; do
-              echo "== $t =="
-              nim c -r --hints:off "tests/$t.nim"
-            done
-          '
+          nimble install -d -y
+          nim c -d:release --hints:off src/fond.nim
+          for t in t02_router t03_config t03_health t08_bcrypt t14_money t20_server t21_stream; do
+            echo "== $t =="
+            nim c -r --hints:off "tests/$t.nim"
+          done
 
   web:
     name: Web (check + build)

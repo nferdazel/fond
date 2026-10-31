@@ -352,7 +352,9 @@ template withTx*(db: Db, body: untyped) =
     var failed = false
     try:
       body
-    except:
+    except Exception:
+      # `except:` polos berhenti menangkap `Defect` sejak Nim 2.4, padahal transaksi yang kena
+      # `Defect` juga harus di-ROLLBACK — bukan di-COMMIT oleh `finally` di bawah.
       failed = true
       raise
     finally:

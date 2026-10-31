@@ -43,7 +43,7 @@ Architecture details (deploy paths, isolation, security) are in
 
 ## Stack
 
-- **API:** Nim 2.2 — server HTTP async dari stdlib, PostgreSQL lewat libpq,
+- **API:** Nim 2.4 — server HTTP async dari stdlib, PostgreSQL lewat libpq,
   SSE untuk endpoint real-time. Berlapis routes → service → repository, tanpa
   ORM.
 - **Web:** Svelte 5 (runes) + TypeScript, SvelteKit with `adapter-static`
@@ -70,7 +70,7 @@ AGENTS.md   Engineering patterns
 
 ## Local development
 
-Requires Nim 2.2+, libpq, OpenSSL, and Node 22+.
+Requires Nim 2.4+, libpq, OpenSSL, and Node 22+.
 
 ```bash
 # API (lihat apps/api/README.md untuk Postgres lokal & test)
@@ -98,9 +98,9 @@ The web dev server proxies `/api` to `http://127.0.0.1:8099`
 - **Manual deploy:** `deploy/deploy-vps.sh fond refs/heads/main`. The ref argument
   is required — without it the fail-closed guard skips the deploy.
 
-The API image is multi-stage (`apps/api/Dockerfile`): stage build `nim:2.2.12`,
-stage runtime Debian slim dengan libpq + libssl + CA store. Migrasi SQL dibakar
-ke `/migrations` dan dijalankan saat start.
+The API image is multi-stage (`apps/api/Dockerfile`): stage build Debian slim dengan tarball Nim
+2.4.0 resmi (sha256 diverifikasi), stage runtime Debian slim dengan libpq + libssl + CA store.
+Migrasi SQL dibakar ke `/migrations` dan dijalankan saat start.
 
 ---
 

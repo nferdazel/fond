@@ -11,13 +11,27 @@
 #                   verifikasi sertifikat aktif, jadi CA store wajib ada.
 
 # ── Stage 1: build ──
-FROM docker.io/library/nim:2.2.12 AS build
+# Toolchain dari tarball resmi nim-lang.org, bukan image `library/nim`: tag `library/nim:2.4.0`
+# belum terbit (terakhir 2.2.12) padahal `fond.nimble` dan CI sudah memakai 2.4.0. sha256
+# dipublikasikan nim-lang.org sebagai `<berkas>.sha256`; tanpa pemeriksaan itu unduhan toolchain
+# menjadi titik masuk supply chain.
+FROM docker.io/library/debian:bookworm-slim AS build
+
+ARG NIM_VERSION=2.4.0
+ARG NIM_SHA256=23c1c83d9031c498a2b3ad0bce153b8905710d04eb5922cf8ebd8f9d12125743
 
 # libpq-dev: `db_connector` memakai passL -lpq, jadi linker butuh libpq saat
-# membangun biner (runtime-nya cukup libpq5).
+# membangun biner (runtime-nya cukup libpq5). build-essential/curl/xz: prasyarat tarball Nim.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libpq-dev \
- && rm -rf /var/lib/apt/lists/*
+ && apt-get install -y --no-install-recommends \
+      ca-certificates curl xz-utils build-essential libpq-dev \
+ && rm -rf /var/lib/apt/lists/* \
+ && curl -fsSL "https://nim-lang.org/download/nim-${NIM_VERSION}-linux_x64.tar.xz" -o /tmp/nim.tar.xz \
+ && echo "${NIM_SHA256}  /tmp/nim.tar.xz" | sha256sum -c - \
+ && mkdir -p /opt/nim \
+ && tar -xJf /tmp/nim.tar.xz -C /opt/nim --strip-components=1 \
+ && rm -f /tmp/nim.tar.xz
+ENV PATH="/opt/nim/bin:${PATH}"
 
 WORKDIR /project
 COPY fond.nimble config.nims nim.cfg ./

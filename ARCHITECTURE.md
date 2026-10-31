@@ -68,8 +68,8 @@ push main
 ```
 
 - **Tanpa registry / GHCR.** Tanpa secrets GitHub.
-- CI (`.github/workflows/ci.yml`) menjalankan build + test tanpa DB di image
-  `nim:2.2.12`, lalu pemeriksaan web (`npm ci`, `npm run check`,
+- CI (`.github/workflows/ci.yml`) menjalankan build + test tanpa DB dengan Nim 2.4.0
+  (`setup-nim-action`), lalu pemeriksaan web (`npm ci`, `npm run check`,
   `npm run format:check`, `npm test`, `npm run build`) dan gitleaks — bukan
   build/deploy.
 
@@ -78,7 +78,7 @@ push main
 | Hal | Nilai |
 |---|---|
 | Model proses | satu biner Nim, satu proses, satu port (`8099`) |
-| Image | multi-stage: `nim:2.2.12` → `debian:bookworm-slim` (~93 MB) |
+| Image | multi-stage: Debian slim + tarball Nim 2.4.0 → `debian:bookworm-slim` (~93 MB) |
 | Runtime butuh | `libpq5`, `libssl3`, CA store (TLS memverifikasi sertifikat) |
 | Startup | puluhan milidetik; migrasi dijalankan sebelum listen |
 | Hardening | user 1001, `NoNewPrivileges`, `DropCapability=ALL`, volume `/:/host:ro` |

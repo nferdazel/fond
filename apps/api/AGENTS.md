@@ -8,7 +8,7 @@ Yang mengikat kedua app selama masa cutover: **kontrak REST**. Bentuk badan,
 status, content-type, nama field, dan format JSON harus sama. Kalau ragu, sumber
 kebenaran bukan dokumen ini, melainkan `tests/golden/` (hasil capture dari Java).
 
-Stack: **Nim 2.2** + stdlib (`asyncdispatch`, `asyncnet`) + `db_connector` (libpq)
+Stack: **Nim 2.4** + stdlib (`asyncdispatch`, `asyncnet`) + `db_connector` (libpq)
 + `nimcrypto`. Tanpa framework web, tanpa ORM, tanpa dependency lain tanpa alasan.
 
 ---
