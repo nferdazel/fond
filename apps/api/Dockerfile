@@ -24,7 +24,7 @@ ARG NIM_SHA256=23c1c83d9031c498a2b3ad0bce153b8905710d04eb5922cf8ebd8f9d12125743
 # membangun biner (runtime-nya cukup libpq5). build-essential/curl/xz: prasyarat tarball Nim.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl xz-utils build-essential libpq-dev \
+      ca-certificates curl xz-utils build-essential libpq-dev git \
  && rm -rf /var/lib/apt/lists/* \
  && curl -fsSL "https://nim-lang.org/download/nim-${NIM_VERSION}-linux_x64.tar.xz" -o /tmp/nim.tar.xz \
  && echo "${NIM_SHA256}  /tmp/nim.tar.xz" | sha256sum -c - \
