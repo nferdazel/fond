@@ -24,7 +24,7 @@ concurrency:
 jobs:
   api:
     name: "API (Nim: build + test tanpa DB)"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
@@ -57,7 +57,7 @@ jobs:
 
   web:
     name: Web (check + build)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
@@ -97,7 +97,7 @@ jobs:
 
   security:
     name: Security (gitleaks)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

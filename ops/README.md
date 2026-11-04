@@ -39,7 +39,7 @@ push main → GitHub webhook → deploy/deploy-vps.sh (di VPS)
 | Berkas | Fungsi |
 |---|---|
 | `deploy-vps.sh` | Deploy API (build image) + web (build static). Dipanggil webhook. Ref-guard `main`. |
-| `webhook.json` | Manifest webhook (placeholder secret; nilai asli hanya di server). |
+| `hook.fond.json.example` | Manifest webhook (placeholder secret; nilai asli hanya di server). |
 | `fond-api.container` | Unit quadlet API. Salin ke `~/.config/containers/systemd/`. |
 | `env/fond-api.env.example` | Contoh env. Salin ke server, isi nilai, mode 600. |
 | `Caddyfile.fond.example` | Contoh blok Caddy (sumber kebenaran tetap file server). |

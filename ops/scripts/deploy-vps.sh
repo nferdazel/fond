@@ -35,7 +35,7 @@ rollback() {
 wait_healthy() {
   local healthy=0
   for i in $(seq 1 15); do
-    if curl -fsS http://127.0.0.1:8099/q/health/live >/dev/null 2>&1; then
+    if curl -fsS --max-time 3 http://127.0.0.1:8099/q/health/live >/dev/null 2>&1; then
       healthy=1
       break
     fi
@@ -62,7 +62,7 @@ fi
 exec 9>"$APP_DIR/.deploy.lock"
 if ! flock -n 9; then
   log "==> deploy lain sedang berjalan; keluar tanpa menunggu"
-  exit 0
+  exit 1
 fi
 
 : "${FOND_GIT_URL:=github-fond:nferdazel/fond.git}"
@@ -110,6 +110,16 @@ if [ -f "$REPO_SCRIPT" ] && ! cmp -s "$REPO_SCRIPT" "$SELF_SCRIPT"; then
   cp -f "$REPO_SCRIPT" "$TMP_SCRIPT" && chmod +x "$TMP_SCRIPT" && mv -f "$TMP_SCRIPT" "$SELF_SCRIPT" \
     && log "==> scripts/deploy-vps.sh diperbarui dari repo (berlaku deploy berikutnya)"
 fi
+
+# Sync helper scripts so the server copies do not drift from the repo.
+for helper in smoke.sh rollback.sh; do
+  SRC="$MONO_DIR/ops/scripts/$helper"
+  DST="$APP_DIR/scripts/$helper"
+  if [ -f "$SRC" ] && ! cmp -s "$SRC" "$DST"; then
+    cp -f "$SRC" "$DST.new.$$" && chmod +x "$DST.new.$$" && mv -f "$DST.new.$$" "$DST" \
+      && log "==> scripts/$helper diperbarui dari repo"
+  fi
+done
 
 # Self-update unit quadlet: samakan unit di ~/.config/containers/systemd dengan
 # repo, agar tak drift. daemon-reload agar unit baru dipakai saat restart di bawah.
