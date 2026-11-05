@@ -63,7 +63,7 @@ fi
 
 # Lock: satu deploy pada satu waktu (mencegah webhook berbalapan)
 exec 9>"$APP_DIR/.deploy.lock"
-if ! flock -n 9; then
+if ! flock -w 1200 9; then
   log "==> deploy lain sedang berjalan; keluar tanpa menunggu"
   exit 1
 fi
