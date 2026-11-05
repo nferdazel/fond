@@ -95,11 +95,6 @@
     },
     { name: 'KRAN CLOUD SPIRE', category: 'web' as const, url: 'https://cbs.qouver.com/healthz' },
     {
-      name: 'SKYWARD CREATIVE',
-      category: 'web' as const,
-      url: 'https://api.qouver.com/skyward/healthz'
-    },
-    {
       name: 'MAJADU DEPOT',
       category: 'infra' as const,
       url: 'https://api.qouver.com/majadu/healthz'

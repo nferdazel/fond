@@ -88,8 +88,7 @@ proc loadConfig*(): Config =
   # tidak butuh env baru (dan perilaku lokal pun sama).
   result.serverServices = getEnv("FOND_SERVER_SERVICES",
     "fond=https://fond.qouver.com/api/ping,sds=https://sds.qouver.com," &
-      "cbs=https://cbs.qouver.com,skyward=https://skyward.qouver.com," &
-      "qouver=https://qouver.com")
+      "cbs=https://cbs.qouver.com,qouver=https://qouver.com")
   result.procDir = getEnv("FOND_SERVER_PROC_DIR", "/host/proc")
   result.hostRoot = getEnv("FOND_SERVER_HOST_ROOT", "/host")
   result.monitorFailThreshold = envInt("FOND_MONITOR_FAIL_THRESHOLD", 2)
