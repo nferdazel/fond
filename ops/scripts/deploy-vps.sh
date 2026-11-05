@@ -8,6 +8,9 @@
 # Kontrak tetap: ref-guard fail-closed, fetch+reset, health gate.
 set -euo pipefail
 
+# Node 26 no longer ships corepack; pnpm lives in ~/.local/share/pnpm/bin.
+export PATH="$HOME/.local/share/fnm/current/bin:$HOME/.local/share/fnm/aliases/default/bin:$HOME/.local/share/pnpm/bin:$HOME/.local/bin:$PATH"
+
 REPO="${1:-fond}"
 REF="${2:-}"
 LOG="/srv/qouver/apps/fond/logs/deploy.log"
@@ -166,8 +169,8 @@ fi
 if echo "$CHANGED_FILES" | grep -q "^apps/web/" || [ "$IS_FIRST" -eq 1 ]; then
   log "==> Build web (static)..."
   cd "$MONO_DIR"
-  corepack pnpm install --frozen-lockfile 2>&1 | tail -5 | tee -a "$LOG"
-  corepack pnpm --filter fond-web build 2>&1 | tail -10 | tee -a "$LOG"
+  pnpm install --frozen-lockfile 2>&1 | tail -5 | tee -a "$LOG"
+  pnpm --filter fond-web build 2>&1 | tail -10 | tee -a "$LOG"
 
   if [ -d "$MONO_DIR/apps/web/build" ]; then
     WEB_NEW="$APP_DIR/web.new"
