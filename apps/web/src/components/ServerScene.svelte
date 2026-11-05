@@ -150,8 +150,12 @@
       isHq: true
     });
 
-    // 2. Satellite App Nodes arranged in a spacious orbit
-    const satCount = 5;
+    // 2. Satellite App Nodes arranged in a spacious orbit.
+    // The API may return fewer services than defaultServices (or more), so the
+    // orbit count follows the real data and every index has a safe fallback.
+    // A hardcoded count here used to crash the render loop when skyward was
+    // removed from the service list.
+    const satCount = Math.max(services.length, defaultServices.length);
     const rx = 360;
     const ry = 195;
     const startAngle = -Math.PI / 2;
@@ -162,12 +166,16 @@
       const ny = cy + ry * Math.sin(angle);
 
       const sService = services[i];
-      const fallback = defaultServices[i];
-      const name = sService?.name ? sService.name.toUpperCase() : fallback.name;
+      const fallback = defaultServices[i] ?? {
+        name: `SERVICE ${i + 1}`,
+        category: 'api' as const,
+        url: ''
+      };
+      const name = (sService?.name || fallback.name).toUpperCase();
       const category =
         (sService as { category?: 'api' | 'web' | 'infra' })?.category || fallback.category;
       const url = sService?.url || fallback.url;
-      const isUp = sService ? sService.up !== false : true;
+      const isUp = sService ? sService.up !== false : false;
       const millis = sService?.millis || 42;
       const status = sService?.status || 200;
 
