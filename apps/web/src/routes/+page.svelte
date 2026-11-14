@@ -106,7 +106,7 @@
   </div>
 {:else if summary}
   <!-- PITA METRIK HERO: Tabular kontras tinggi, 4 instrumen finansial & operasional -->
-  <section class="stat-grid-row" aria-label="Key Performance Indicators">
+  <section class="stat-grid-row" aria-label={t('overview.kpiLabel')}>
     <Stat
       label={t('overview.income')}
       value={idr(Number(summary.incomeIdr) || 0)}
@@ -266,6 +266,7 @@
             </tbody>
           </table>
         </div>
+        <p class="scroll-hint">{t('common.scrollHint')}</p>
       {/if}
     </section>
 
@@ -311,6 +312,7 @@
             </tbody>
           </table>
         </div>
+        <p class="scroll-hint">{t('common.scrollHint')}</p>
       {/if}
     </section>
   </div>
@@ -386,28 +388,13 @@
     color: var(--text-muted);
   }
 
+  /* A static dot: a perpetual pulse marked no state, so it is gone. */
   .pulse-dot {
     width: 7px;
     height: 7px;
     border-radius: 50%;
     background: var(--accent);
     box-shadow: 0 0 0 2px var(--accent-soft);
-    animation: pulseGlow 1.8s infinite;
-  }
-
-  @keyframes pulseGlow {
-    0% {
-      transform: scale(0.9);
-      opacity: 0.7;
-    }
-    50% {
-      transform: scale(1.15);
-      opacity: 1;
-    }
-    100% {
-      transform: scale(0.9);
-      opacity: 0.7;
-    }
   }
 
   .mono-meta {
@@ -591,12 +578,22 @@
   .ledger-table-wrap {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
   }
 
   .ledger-table {
     width: 100%;
+    /* Let the table be wider than the panel and scroll, instead of squeezing
+       amounts and invoice numbers until they clip mid-token at 360px. */
+    min-width: max-content;
     border-collapse: collapse;
     font-size: 0.88rem;
+  }
+
+  .ledger-table .th-right,
+  .ledger-table .td-right,
+  .ledger-table .inv-no {
+    white-space: nowrap;
   }
 
   .ledger-table th {
@@ -753,7 +750,6 @@
 
   @media (prefers-reduced-motion: reduce) {
     .pulse-bar,
-    .pulse-dot,
     .flow-dot {
       animation: none;
     }
@@ -770,6 +766,20 @@
     .ledger-table th {
       padding: 0.45rem 0.35rem;
       font-size: 0.82rem;
+    }
+  }
+  /* The ledgers scroll sideways on a phone; say so instead of letting the
+     total look cut off. */
+  .scroll-hint {
+    display: none;
+    margin: var(--space-2) 0 0;
+    font-size: var(--fs-label);
+    color: var(--text-muted);
+  }
+
+  @media (max-width: 720px) {
+    .scroll-hint {
+      display: block;
     }
   }
 </style>

@@ -21,8 +21,8 @@ Bila kelak ada kontributor lain: buat branch, PR ke `main`, CI harus hijau.
   repository.
 - **Kontrak HTTP**: `cd apps/api/tests/harness && ./diff.sh <url>` hijau
   (`54 entri, 0 beda`) — wajib saat menyentuh rute/inti HTTP.
-- **Web (Svelte/TS)**: `npm ci`, lalu `npm run check`, `npm test`,
-  `npm run build`, dan `npm run format:check` hijau. TypeScript strict.
+- **Web (Svelte/TS)**: `pnpm install --frozen-lockfile`, lalu `pnpm run check`,
+  `pnpm test`, `pnpm run build`, dan `pnpm run format:check` hijau. TypeScript strict.
 - **Jangan commit** secret, `.env` asli, atau artefak build.
 - **Skema DB**: perubahan lewat file migrasi baru
   (`apps/api/db/migration/V<n>__...sql`), bukan edit migrasi lama.

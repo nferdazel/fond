@@ -187,7 +187,10 @@
     monitors.find((m) => m.name.toLowerCase().includes('backup')) ?? null
   );
 
-  const upCount = $derived(appMonitors.filter((m) => m.up === true).length);
+  // A monitor that was never checked has up === null: unknown, not down.
+  const checkedMonitors = $derived(appMonitors.filter((m) => m.up !== null));
+  const upCount = $derived(checkedMonitors.filter((m) => m.up === true).length);
+  const faultCount = $derived(checkedMonitors.length - upCount);
 
   function formatIncident(inc: { startedAt: string; resolvedAt: string | null }): string {
     const start = new Date(inc.startedAt);
@@ -203,6 +206,11 @@
     return dur === null ? `${when} · ${t('server.ongoing')}` : `${when} · ${dur}m`;
   }
 
+  // A metric that was never sampled must read as unknown, not as zero-and-healthy.
+  // memTotalKb is the reliable "the host was actually sampled" signal.
+  const hasHost = $derived(!!host && host.memTotalKb > 0);
+  const hasMem = hasHost;
+  const hasDisk = $derived(!!host && host.diskTotalBytes > 0);
   const memUsedPct = $derived(
     host && host.memTotalKb ? (host.memTotalKb - host.memAvailableKb) / host.memTotalKb : 0
   );
@@ -229,7 +237,7 @@
 {:else if host}
   <div class="page">
     <!-- Telemetry Header Banner -->
-    <div class="telemetry-bar" role="region" aria-label="Operational Telemetry Status">
+    <div class="telemetry-bar" role="region" aria-label={t('server.telemetryRegion')}>
       <div class="telemetry-left">
         <!-- Live SSE Pulsing Beacon -->
         <div class="telemetry-badge" class:live class:dead={!live}>
@@ -271,15 +279,21 @@
       <div class="telemetry-right">
         <div
           class="telemetry-summary"
-          class:all-up={upCount === appMonitors.length && appMonitors.length > 0}
-          class:has-down={upCount < appMonitors.length}
+          class:all-up={checkedMonitors.length > 0 && faultCount === 0}
+          class:has-down={faultCount > 0}
         >
-          <span class="summary-icon">{upCount === appMonitors.length ? '●' : '▲'}</span>
+          <span class="summary-icon">{faultCount > 0 ? '▲' : '●'}</span>
           <span class="summary-text">
-            {t('server.servicesUp', { up: upCount, total: appMonitors.length })}
+            {checkedMonitors.length === 0
+              ? `${appMonitors.length} monitors · awaiting first check`
+              : t('server.servicesUp', { up: upCount, total: appMonitors.length })}
           </span>
           <span class="summary-pill">
-            {upCount === appMonitors.length ? 'NOMINAL' : `${appMonitors.length - upCount} FAULT`}
+            {checkedMonitors.length === 0
+              ? 'NO DATA'
+              : faultCount === 0
+                ? 'NOMINAL'
+                : `${faultCount} FAULT`}
           </span>
         </div>
       </div>
@@ -288,7 +302,13 @@
     <!-- Main Grid: Left Topology Canvas & Instruments, Right Monitor Rack -->
     <div class="grid">
       <section class="left">
-        <ServerScene {services} {host} {dbMonitor} {backupMonitor} />
+        <ServerScene
+          {services}
+          {host}
+          {dbMonitor}
+          {backupMonitor}
+          gateway={{ up: live, millis: clientRtt }}
+        />
 
         <!-- Industrial Telemetry Instruments (Analog/Digital Gauges) -->
         <div class="metrics">
@@ -301,19 +321,25 @@
               </div>
               <span
                 class="meter-status"
-                class:elevated={host.load1 >= 1.2 && host.load1 < 1.8}
-                class:critical={host.load1 >= 1.8}
+                class:elevated={hasHost && host.load1 >= 1.2 && host.load1 < 1.8}
+                class:critical={hasHost && host.load1 >= 1.8}
               >
-                {host.load1 >= 1.8 ? 'OVERLOAD' : host.load1 >= 1.2 ? 'ELEVATED' : 'NOMINAL'}
+                {!hasHost
+                  ? 'NO DATA'
+                  : host.load1 >= 1.8
+                    ? 'OVERLOAD'
+                    : host.load1 >= 1.2
+                      ? 'ELEVATED'
+                      : 'NOMINAL'}
               </span>
             </div>
 
             <div class="meter-readout">
               <div class="meter-val-group">
-                <strong class="meter-hero-val">{host.load1.toFixed(2)}</strong>
-                <span class="meter-unit">/ 2.00 MAX</span>
+                <strong class="meter-hero-val">{hasHost ? host.load1.toFixed(2) : 'n/a'}</strong>
+                {#if hasHost}<span class="meter-unit">/ 2.00 MAX</span>{/if}
               </div>
-              <span class="meter-pct-badge">{loadPct}%</span>
+              <span class="meter-pct-badge">{hasHost ? `${loadPct}%` : 'n/a'}</span>
             </div>
 
             <!-- Precision Segmented LED Gauge -->
@@ -337,15 +363,15 @@
             <div class="meter-telemetry-table">
               <div class="telemetry-cell">
                 <span class="cell-label">1 MIN</span>
-                <span class="cell-val">{host.load1.toFixed(2)}</span>
+                <span class="cell-val">{hasHost ? host.load1.toFixed(2) : 'n/a'}</span>
               </div>
               <div class="telemetry-cell">
                 <span class="cell-label">5 MIN</span>
-                <span class="cell-val">{host.load5.toFixed(2)}</span>
+                <span class="cell-val">{hasHost ? host.load5.toFixed(2) : 'n/a'}</span>
               </div>
               <div class="telemetry-cell">
                 <span class="cell-label">15 MIN</span>
-                <span class="cell-val">{host.load15.toFixed(2)}</span>
+                <span class="cell-val">{hasHost ? host.load15.toFixed(2) : 'n/a'}</span>
               </div>
             </div>
           </div>
@@ -359,19 +385,29 @@
               </div>
               <span
                 class="meter-status"
-                class:elevated={memUsedPct >= 0.8 && memUsedPct < 0.9}
-                class:critical={memUsedPct >= 0.9}
+                class:elevated={hasMem && memUsedPct >= 0.8 && memUsedPct < 0.9}
+                class:critical={hasMem && memUsedPct >= 0.9}
               >
-                {memUsedPct >= 0.9 ? 'PRESSURE' : memUsedPct >= 0.8 ? 'ELEVATED' : 'HEALTHY'}
+                {!hasMem
+                  ? 'NO DATA'
+                  : memUsedPct >= 0.9
+                    ? 'PRESSURE'
+                    : memUsedPct >= 0.8
+                      ? 'ELEVATED'
+                      : 'HEALTHY'}
               </span>
             </div>
 
             <div class="meter-readout">
               <div class="meter-val-group">
-                <strong class="meter-hero-val">{(memUsedPct * 100).toFixed(0)}%</strong>
-                <span class="meter-unit">USED</span>
+                <strong class="meter-hero-val"
+                  >{hasMem ? `${(memUsedPct * 100).toFixed(0)}%` : 'n/a'}</strong
+                >
+                {#if hasMem}<span class="meter-unit">USED</span>{/if}
               </div>
-              <span class="meter-sub-val">{mb(host.memTotalKb - host.memAvailableKb)}</span>
+              <span class="meter-sub-val"
+                >{hasMem ? mb(host.memTotalKb - host.memAvailableKb) : ''}</span
+              >
             </div>
 
             <!-- Precision Segmented LED Gauge -->
@@ -395,15 +431,17 @@
             <div class="meter-telemetry-table">
               <div class="telemetry-cell">
                 <span class="cell-label">FREE</span>
-                <span class="cell-val">{mb(host.memAvailableKb)}</span>
+                <span class="cell-val">{hasMem ? mb(host.memAvailableKb) : 'n/a'}</span>
               </div>
               <div class="telemetry-cell">
                 <span class="cell-label">USED</span>
-                <span class="cell-val">{mb(host.memTotalKb - host.memAvailableKb)}</span>
+                <span class="cell-val"
+                  >{hasMem ? mb(host.memTotalKb - host.memAvailableKb) : 'n/a'}</span
+                >
               </div>
               <div class="telemetry-cell">
                 <span class="cell-label">TOTAL</span>
-                <span class="cell-val">{mb(host.memTotalKb)}</span>
+                <span class="cell-val">{hasMem ? mb(host.memTotalKb) : 'n/a'}</span>
               </div>
             </div>
           </div>
@@ -417,21 +455,29 @@
               </div>
               <span
                 class="meter-status"
-                class:elevated={diskUsedPct >= 0.75 && diskUsedPct < 0.85}
-                class:critical={diskUsedPct >= 0.85}
+                class:elevated={hasDisk && diskUsedPct >= 0.75 && diskUsedPct < 0.85}
+                class:critical={hasDisk && diskUsedPct >= 0.85}
               >
-                {diskUsedPct >= 0.85 ? 'CRITICAL' : diskUsedPct >= 0.75 ? 'WARNING' : 'NORMAL'}
+                {!hasDisk
+                  ? 'NO DATA'
+                  : diskUsedPct >= 0.85
+                    ? 'CRITICAL'
+                    : diskUsedPct >= 0.75
+                      ? 'WARNING'
+                      : 'NORMAL'}
               </span>
             </div>
 
             <div class="meter-readout">
               <div class="meter-val-group">
-                <strong class="meter-hero-val" class:bad={diskUsedPct > 0.85}>
-                  {(diskUsedPct * 100).toFixed(0)}%
+                <strong class="meter-hero-val" class:bad={hasDisk && diskUsedPct > 0.85}>
+                  {hasDisk ? `${(diskUsedPct * 100).toFixed(0)}%` : 'n/a'}
                 </strong>
-                <span class="meter-unit">USED</span>
+                {#if hasDisk}<span class="meter-unit">USED</span>{/if}
               </div>
-              <span class="meter-sub-val">{gb(host.diskTotalBytes - host.diskFreeBytes)}</span>
+              <span class="meter-sub-val"
+                >{hasDisk ? gb(host.diskTotalBytes - host.diskFreeBytes) : ''}</span
+              >
             </div>
 
             <!-- Precision Segmented LED Gauge -->
@@ -460,15 +506,17 @@
             <div class="meter-telemetry-table">
               <div class="telemetry-cell">
                 <span class="cell-label">FREE</span>
-                <span class="cell-val">{gb(host.diskFreeBytes)}</span>
+                <span class="cell-val">{hasDisk ? gb(host.diskFreeBytes) : 'n/a'}</span>
               </div>
               <div class="telemetry-cell">
                 <span class="cell-label">USED</span>
-                <span class="cell-val">{gb(host.diskTotalBytes - host.diskFreeBytes)}</span>
+                <span class="cell-val"
+                  >{hasDisk ? gb(host.diskTotalBytes - host.diskFreeBytes) : 'n/a'}</span
+                >
               </div>
               <div class="telemetry-cell">
                 <span class="cell-label">TOTAL</span>
-                <span class="cell-val">{gb(host.diskTotalBytes)}</span>
+                <span class="cell-val">{hasDisk ? gb(host.diskTotalBytes) : 'n/a'}</span>
               </div>
             </div>
           </div>
@@ -479,7 +527,7 @@
       <section class="right">
         <div class="right-header">
           <div class="header-title-group">
-            <span class="rack-tag">CH-02 // MONITOR RACK</span>
+            <span class="rack-tag">{t('server.monitorRack')}</span>
             <h2>{t('server.monitorsTitle')}</h2>
           </div>
           <span class="monitors-total">
@@ -523,6 +571,9 @@
         </div>
 
         <!-- High-Density Streamlined Service Monitor Cards -->
+        {#if appMonitors.length === 0}
+          <p class="rack-empty muted">{t('server.emptyServices')}</p>
+        {/if}
         <div class="monitor-sections">
           {#each sections as sec (sec.id)}
             <div class="section-group">
@@ -1246,6 +1297,11 @@
     border-color: var(--accent);
   }
 
+  .rack-empty {
+    margin: var(--space-3) 0 0;
+    font-size: var(--fs-small);
+  }
+
   .monitor-sections {
     display: flex;
     flex-direction: column;
@@ -1690,6 +1746,14 @@
     .action-btn {
       min-height: 32px;
       padding: 0 0.65rem;
+    }
+  }
+
+  /* Touch: the desktop 32 px boxes above must not survive on a phone. */
+  @media (pointer: coarse) {
+    .filter-tabs button,
+    .action-btn {
+      min-height: 44px;
     }
   }
 </style>

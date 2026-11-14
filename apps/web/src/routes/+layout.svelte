@@ -7,6 +7,7 @@
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import Toast from '$components/Toast.svelte';
+  import { createFocusTrap } from '$lib/focus-trap';
 
   let { children } = $props();
 
@@ -60,6 +61,12 @@
     return page.url.pathname === href;
   }
 
+  let drawerEl: HTMLDivElement | undefined = $state();
+  const drawerTrap = createFocusTrap(
+    () => drawerEl,
+    () => closeMenu()
+  );
+
   function toggleMenu() {
     menuOpen = !menuOpen;
   }
@@ -67,13 +74,18 @@
   function closeMenu() {
     menuOpen = false;
   }
+
+  // The drawer declares aria-modal, so focus has to move in, stay in and come back.
+  $effect(() => {
+    if (menuOpen) {
+      drawerTrap.activate();
+    } else {
+      drawerTrap.deactivate();
+    }
+  });
 </script>
 
-<svelte:window
-  onkeydown={(e) => {
-    if (e.key === 'Escape' && menuOpen) closeMenu();
-  }}
-/>
+<svelte:window onkeydown={menuOpen ? drawerTrap.onkeydown : undefined} />
 
 <a class="skip-link" href="#konten">{t('nav.skip')}</a>
 
@@ -170,7 +182,6 @@
     <header class="mobile-header">
       <a class="wordmark" href="/">
         <span class="brand-title">fond</span>
-        <span class="brand-badge">V3</span>
       </a>
       <button
         type="button"
@@ -226,6 +237,8 @@
         role="dialog"
         aria-modal="true"
         aria-label={t('nav.account')}
+        tabindex="-1"
+        bind:this={drawerEl}
       >
         <div class="drawer-header">
           <div class="drawer-header-meta">
@@ -292,6 +305,11 @@
                 Dark
               </button>
             </div>
+          </div>
+
+          <div class="drawer-section">
+            <span class="eyebrow">{t('nav.pages')}</span>
+            <a class="drawer-link" href="/cms" onclick={closeMenu}>{t('cms.title')}</a>
           </div>
 
           <div class="drawer-actions">
@@ -779,6 +797,19 @@
       min-height: 44px;
       font-size: var(--fs-small);
       padding: 0.5rem;
+    }
+
+    .drawer-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      color: var(--text);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .drawer-link:hover {
+      color: var(--accent);
     }
 
     .drawer-actions {

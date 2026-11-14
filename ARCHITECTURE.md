@@ -61,16 +61,16 @@ Satu jalur, mengikuti pola cbs/sds/majadu:
 
 ```
 push main
-   └─► GitHub webhook ──► deploy/deploy-vps.sh (di VPS)
+   └─► GitHub webhook ──► ops/scripts/deploy-vps.sh (di VPS)
           ├─ git fetch + reset
           ├─ podman build API (image Nim) -> localhost/fond-api:local -> restart
-          └─ npm run build web -> swap folder statis
+          └─ pnpm run build web -> swap folder statis
 ```
 
 - **Tanpa registry / GHCR.** Tanpa secrets GitHub.
 - CI (`.github/workflows/ci.yml`) menjalankan build + test tanpa DB dengan Nim 2.4.0
-  (`setup-nim-action`), lalu pemeriksaan web (`npm ci`, `npm run check`,
-  `npm run format:check`, `npm test`, `npm run build`) dan gitleaks — bukan
+  (`setup-nim-action`), lalu pemeriksaan web (`pnpm install --frozen-lockfile`,
+  `pnpm run check`, `pnpm run format:check`, `pnpm test`, `pnpm run build`) dan gitleaks — bukan
   build/deploy.
 
 ## Optimasi runtime
