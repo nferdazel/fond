@@ -69,6 +69,21 @@ push main → GitHub webhook → ops/scripts/deploy-vps.sh (di VPS)
    untuk webhook service.
 8. **Caddy**: tambah blok dari `Caddyfile.fond.example`, `caddy validate`, reload.
 
+## Pemasangan pertama: urutan token ingest
+
+Token ops dicetak **sekali** ke stdout dan hanya disimpan sebagai hash SHA-256,
+jadi salin langsung ke tempat rahasianya saat itu juga.
+
+- **Sebelum boot pertama** (DB masih kosong): `fond ops-token issue <app>` membuat
+  baris `ops_app` sekaligus mengembalikan token.
+- **Setelah boot pertama**: app membuat baris `ops_app` sendiri saat start
+  (`ensureAppByName`), jadi `issue` menjawab `app '<app>' sudah ada: pakai rotate`
+  dan yang benar adalah `fond ops-token rotate <app>`.
+
+Dengan kontainer yang sudah jalan: `podman exec <container> /app/fond ops-token issue <app>`
+(atau `rotate`). Rotasi memperbarui baris yang sama karena `ops_app.name` UNIQUE;
+`revoke` menghapus barisnya.
+
 ## Health
 
 - API: `GET http://127.0.0.1:8099/q/health/live` (dan `/q/health`).

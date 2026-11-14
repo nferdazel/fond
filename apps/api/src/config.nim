@@ -140,7 +140,11 @@ proc loadConfig*(collectorMode = false): Config =
   result.opsRateLimitPerMin = envInt("FOND_OPS_RATE_LIMIT_PER_MIN", 120)
   result.opsMaxBodyBytes = envInt("FOND_OPS_MAX_BODY_BYTES", 131072)
   result.opsIpSalt = getEnv("FOND_OPS_IP_SALT", "")
+  # Kosong harus sama dengan tidak diisi: berkas env contoh mengirim baris
+  # `FOND_OPS_APP=` dan tanpa ini event fond tercatat di app bernama "".
   result.opsAppName = getEnv("FOND_OPS_APP", "fond")
+  if result.opsAppName.len == 0:
+    result.opsAppName = "fond"
   result.collectorCursor = getEnv("FOND_COLLECTOR_CURSOR",
     "/var/lib/fond-collector/cursor")
   result.collectorUnits = getEnv("FOND_COLLECTOR_UNITS", "")
