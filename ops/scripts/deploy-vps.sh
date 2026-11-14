@@ -18,6 +18,67 @@ APP_DIR="/srv/qouver/apps/fond"
 mkdir -p "$APP_DIR/logs"
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG"; }
 
+# ── ops events (fond observability) ──────────────────────────────────────────
+# deploy.start / deploy.ok / deploy.fail go to fond's ingest endpoint.
+# Best effort by design: an empty FOND_OPS_URL turns the hook off, and a post
+# that fails can never change this script's exit status (no set -e abort).
+OPS_URL="${FOND_OPS_URL:-}"
+OPS_TOKEN="${FOND_OPS_TOKEN:-}"
+OPS_APP="${FOND_OPS_APP:-fond}"
+OPS_DROPPED=0
+
+# %3N is GNU date; the odd value BSD date returns falls back to whole seconds.
+now_ms() {
+  local n
+  n=$(date +%s%3N 2>/dev/null || true)
+  case "$n" in
+    ''|*[!0-9]*) n=$(( $(date +%s) * 1000 )) ;;
+  esac
+  printf '%s' "$n"
+}
+SCRIPT_START_MS=$(now_ms)
+ms_since_start() { echo $(( $(now_ms) - SCRIPT_START_MS )); }
+
+# Values reach a JSON string: keep only what git and the webhook can produce.
+json_safe() { printf '%s' "${1:-}" | tr -cd 'A-Za-z0-9._/@:+-'; }
+
+ops_drop() {
+  if [ "$OPS_DROPPED" -eq 0 ]; then
+    OPS_DROPPED=1
+    log "ops: event dropped"
+  fi
+  return 0
+}
+
+# ops_post <kind> <severity> <exit_code> [duration_ms]
+ops_post() {
+  local kind="$1" severity="$2" exit_code="$3" dur_ms="${4:-0}" body code
+  [ -n "$OPS_URL" ] || return 0
+  # Token base64url/hex only. Anything else is a misconfiguration, and writing
+  # it into a curl config line would corrupt the header, so it never gets there.
+  if [ -n "$OPS_TOKEN" ] && [ "$(printf '%s' "$OPS_TOKEN" | tr -cd 'A-Za-z0-9._~+/=-')" != "$OPS_TOKEN" ]; then
+    ops_drop
+    return 0
+  fi
+  # app at the event top level is a self-declaration the handler compares with
+  # the token's app (403 app_mismatch on a mismatch), so a wrong token surfaces
+  # instead of quietly filing the deploy under another app. attrs.app stays.
+  body=$(printf '{"events":[{"app":"%s","kind":"%s","severity":"%s","ts":"%s","duration_ms":%s,"attrs":{"app":"%s","ref":"%s","commit":"%s","exit_code":%s}}]}' \
+    "$(json_safe "$OPS_APP")" "$kind" "$severity" "$(date -u '+%Y-%m-%dT%H:%M:%S.000Z')" "$dur_ms" \
+    "$(json_safe "$OPS_APP")" "$(json_safe "$REF")" "$(json_safe "${NEW_REV:-unknown}")" "$exit_code")
+  # Headers travel through curl's config stream on stdin, never argv: /proc/<pid>/cmdline
+  # is world-readable on the VPS, so `-H "Authorization: ..."` exposed the token to any ps.
+  code=$(printf 'header = "Authorization: Bearer %s"\nheader = "Content-Type: application/json"\n' "$OPS_TOKEN" |
+    curl -sS --max-time 5 --config - -o /dev/null -w '%{http_code}' \
+      --data-binary "$body" \
+      "${OPS_URL%/}/api/ops/events" 2>/dev/null || true)
+  case "$code" in
+    2[0-9][0-9]) return 0 ;;
+  esac
+  ops_drop
+  return 0
+}
+
 # Rollback bila fond-api tidak sehat setelah update
 rollback() {
   log "==> Melakukan rollback ke versi sebelumnya..."
@@ -47,8 +108,9 @@ wait_healthy() {
   if [ "$healthy" -eq 1 ]; then
     log "==> fond-api healthy"
   else
-    log "==> ERROR: fond-api tidak sehat setelah restart; auto-rollback dan hentikan deploy"
+    log "==> ERROR: healthcheck gagal ref=$REF commit=${NEW_REV:-unknown} exit=1 durasi=$(ms_since_start)ms; auto-rollback dan hentikan deploy"
     rollback
+    ops_post deploy.fail error 1 "$(ms_since_start)"
     exit 1
   fi
 }
@@ -98,6 +160,10 @@ else
   CHANGED_FILES="$(printf '%s\n' apps/api/ apps/web/)"
   IS_FIRST=1
 fi
+
+# Revisi yang benar-benar di-build sudah diketahui di sini, bukan HEAD git saat
+# webhook datang. Kabari fond bahwa build dimulai.
+ops_post deploy.start info 0 "$(ms_since_start)" || true
 
 # Self-update: samakan script server dengan versi di repo agar tidak drift.
 # Perubahan deploy-vps.sh berlaku pada deploy BERIKUTNYA.
@@ -195,3 +261,6 @@ log "Deployment completed successfully for $REPO"
 if [ -n "${NEW_REV:-}" ]; then
   echo "$NEW_REV" > "$STATE_FILE"
 fi
+
+# Build, health, web: semuanya lolos. Ini event terakhir sebelum exit 0.
+ops_post deploy.ok info 0 "$(ms_since_start)" || true

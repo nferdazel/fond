@@ -1,5 +1,5 @@
 # fond-api (Nim) — build multi-stage, dibangun DI VPS seperti project lain
-# (tanpa registry), dipanggil `deploy/deploy-vps.sh`.
+# (tanpa registry), dipanggil `ops/scripts/deploy-vps.sh`.
 #
 # Konteks build = folder ini:
 #
