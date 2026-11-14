@@ -35,21 +35,26 @@
   });
 
   let pendingDelete = $state<{ kind: 'client' | 'project'; id: number; name: string } | null>(null);
+  let clientsFailed = $state(false);
+  let projectsFailed = $state(false);
 
   async function load(quiet = false) {
     if (!quiet && clients.length === 0 && projects.length === 0) {
       loading = true;
     }
     error = '';
-    try {
-      const [c, p] = await Promise.all([clientApi.list(), projectApi.list()]);
-      clients = c;
-      projects = p;
-    } catch (e) {
-      error = e instanceof ApiError ? e.message : t('auth.error');
-    } finally {
-      loading = false;
-    }
+    // One failed request must not wipe the list that did load (audit H3).
+    const [c, p] = await Promise.allSettled([clientApi.list(), projectApi.list()]);
+    if (c.status === 'fulfilled') clients = c.value;
+    if (p.status === 'fulfilled') projects = p.value;
+    const failed = [
+      c.status === 'rejected' ? t('work.clientsFailed') : null,
+      p.status === 'rejected' ? t('work.projectsFailed') : null
+    ].filter(Boolean);
+    clientsFailed = c.status === 'rejected';
+    projectsFailed = p.status === 'rejected';
+    if (failed.length > 0) error = failed.join(' · ');
+    loading = false;
   }
 
   onMount(() => {
@@ -197,7 +202,7 @@
 
     <DataTable
       empty={shown.length === 0}
-      emptyText={t('projects.empty')}
+      emptyText={projectsFailed ? t('work.projectsFailed') : t('projects.empty')}
       caption={t('projects.title')}
     >
       {#snippet head()}
@@ -269,10 +274,12 @@
 
     {#if clients.length === 0}
       <div class="empty-clients-box">
-        <p class="muted">{t('clients.empty')}</p>
-        <button class="primary" onclick={() => (clientDialog = { open: true, editing: null })}>
-          {t('clients.add')}
-        </button>
+        <p class="muted">{clientsFailed ? t('work.clientsFailed') : t('clients.empty')}</p>
+        {#if !clientsFailed}
+          <button class="primary" onclick={() => (clientDialog = { open: true, editing: null })}>
+            {t('clients.add')}
+          </button>
+        {/if}
       </div>
     {:else}
       <div class="client-grid">

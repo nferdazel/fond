@@ -237,7 +237,7 @@
 {:else if host}
   <div class="page">
     <!-- Telemetry Header Banner -->
-    <div class="telemetry-bar" role="region" aria-label="Operational Telemetry Status">
+    <div class="telemetry-bar" role="region" aria-label={t('server.telemetryRegion')}>
       <div class="telemetry-left">
         <!-- Live SSE Pulsing Beacon -->
         <div class="telemetry-badge" class:live class:dead={!live}>
@@ -527,7 +527,7 @@
       <section class="right">
         <div class="right-header">
           <div class="header-title-group">
-            <span class="rack-tag">CH-02 // MONITOR RACK</span>
+            <span class="rack-tag">{t('server.monitorRack')}</span>
             <h2>{t('server.monitorsTitle')}</h2>
           </div>
           <span class="monitors-total">
@@ -571,6 +571,9 @@
         </div>
 
         <!-- High-Density Streamlined Service Monitor Cards -->
+        {#if appMonitors.length === 0}
+          <p class="rack-empty muted">{t('server.emptyServices')}</p>
+        {/if}
         <div class="monitor-sections">
           {#each sections as sec (sec.id)}
             <div class="section-group">
@@ -1292,6 +1295,11 @@
     color: var(--accent);
     font-weight: 700;
     border-color: var(--accent);
+  }
+
+  .rack-empty {
+    margin: var(--space-3) 0 0;
+    font-size: var(--fs-small);
   }
 
   .monitor-sections {

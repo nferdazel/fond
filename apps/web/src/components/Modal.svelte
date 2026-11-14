@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { t } from '$lib/i18n.svelte';
+  import { createFocusTrap } from '$lib/focus-trap';
 
   /** Modal generik: overlay + panel, Escape, focus trap, kembalikan fokus. */
   let {
@@ -11,48 +12,19 @@
   }: { open?: boolean; title?: string; onClose: () => void; children: Snippet } = $props();
 
   let panelEl: HTMLDivElement | undefined = $state();
-  let lastFocused: HTMLElement | null = null;
 
-  const FOCUSABLE =
-    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-  function onKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      onClose();
-      return;
-    }
-    if (e.key === 'Tab' && panelEl) {
-      const items = Array.from(panelEl.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-        (el) => el.offsetParent !== null
-      );
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
-  }
+  const trap = createFocusTrap(() => panelEl, onClose);
 
   $effect(() => {
     if (open) {
-      lastFocused = document.activeElement as HTMLElement;
-      if (panelEl) {
-        const items = panelEl.querySelectorAll<HTMLElement>(FOCUSABLE);
-        (items[0] ?? panelEl).focus();
-      }
-    } else if (lastFocused) {
-      lastFocused.focus();
-      lastFocused = null;
+      trap.activate();
+    } else {
+      trap.deactivate();
     }
   });
 </script>
 
-<svelte:window onkeydown={open ? onKeydown : undefined} />
+<svelte:window onkeydown={open ? trap.onkeydown : undefined} />
 
 {#if open}
   <!-- svelte-ignore a11y_click_events_have_key_events -->

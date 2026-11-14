@@ -106,7 +106,7 @@
   </div>
 {:else if summary}
   <!-- PITA METRIK HERO: Tabular kontras tinggi, 4 instrumen finansial & operasional -->
-  <section class="stat-grid-row" aria-label="Key Performance Indicators">
+  <section class="stat-grid-row" aria-label={t('overview.kpiLabel')}>
     <Stat
       label={t('overview.income')}
       value={idr(Number(summary.incomeIdr) || 0)}
@@ -388,28 +388,13 @@
     color: var(--text-muted);
   }
 
+  /* A static dot: a perpetual pulse marked no state, so it is gone. */
   .pulse-dot {
     width: 7px;
     height: 7px;
     border-radius: 50%;
     background: var(--accent);
     box-shadow: 0 0 0 2px var(--accent-soft);
-    animation: pulseGlow 1.8s infinite;
-  }
-
-  @keyframes pulseGlow {
-    0% {
-      transform: scale(0.9);
-      opacity: 0.7;
-    }
-    50% {
-      transform: scale(1.15);
-      opacity: 1;
-    }
-    100% {
-      transform: scale(0.9);
-      opacity: 0.7;
-    }
   }
 
   .mono-meta {
@@ -765,7 +750,6 @@
 
   @media (prefers-reduced-motion: reduce) {
     .pulse-bar,
-    .pulse-dot,
     .flow-dot {
       animation: none;
     }

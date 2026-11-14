@@ -26,6 +26,7 @@
   let editingId = $state<number | null>(null);
   let saving = $state(false);
   let pendingDelete = $state<Invoice | null>(null);
+  let paymentsWarning = $state('');
 
   // Bottom-sheet modal untuk mobile
   let mobileFormOpen = $state(false);
@@ -59,15 +60,22 @@
       loading = true;
     }
     error = '';
-    try {
-      const [invs, cls] = await Promise.all([invoiceApi.list(), clientApi.list()]);
-      invoices = invs;
-      clients = cls;
-    } catch (e) {
-      error = e instanceof ApiError ? e.message : t('auth.error');
-    } finally {
-      loading = false;
-    }
+    // Each list keeps what it got; a failure names the section instead of
+    // blanking the page (audit H6).
+    const [invs, cls, pays] = await Promise.allSettled([
+      invoiceApi.list(),
+      clientApi.list(),
+      paymentApi.list()
+    ]);
+    if (invs.status === 'fulfilled') invoices = invs.value;
+    if (cls.status === 'fulfilled') clients = cls.value;
+    const failed = [
+      invs.status === 'rejected' ? t('invoices.loadFailed') : null,
+      cls.status === 'rejected' ? t('work.clientsFailed') : null
+    ].filter(Boolean);
+    error = failed.join(' · ');
+    paymentsWarning = pays.status === 'rejected' ? t('invoices.paymentsFailed') : '';
+    loading = false;
   }
 
   onMount(() => {
@@ -295,11 +303,15 @@
         </div>
         {#if invoices.length > 0}
           <div class="ledger-aggregate mono">
-            <span class="muted">Vol:</span>
+            <span class="muted">{t('invoices.ledgerTotal')}</span>
             <strong>{money(totalLedgerSum, 'IDR')}</strong>
           </div>
         {/if}
       </div>
+
+      {#if paymentsWarning}
+        <p class="section-warn" role="status">{paymentsWarning}</p>
+      {/if}
 
       <div class="ledger-scroll">
         <DataTable
@@ -322,12 +334,12 @@
                 <td class="r-main">
                   <span class="inv-number mono">{inv.number}</span>
                   {#if inv.projectName}
-                    <span class="inv-project-sub">{inv.projectName}</span>
+                    <span class="inv-project-sub" title={inv.projectName}>{inv.projectName}</span>
                   {/if}
                 </td>
                 <td class="r-client">
-                  <span class="client-name">{inv.clientName}</span>
-                  <span class="date-sub mono">{inv.issuedAt}</span>
+                  <span class="client-name" title={inv.clientName}>{inv.clientName}</span>
+                  <span class="date-sub mono">{t('invoices.issued')} {inv.issuedAt}</span>
                 </td>
                 <td>
                   <div class="stamp-wrap">
@@ -751,21 +763,42 @@
     font-size: 0.75rem;
     color: var(--text-muted);
     display: block;
+    max-width: 11rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
+  /* One line per row: a five-line client name made every invoice 200px tall. */
   .r-client {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
   }
 
   .client-name {
     font-weight: 500;
+    display: block;
+    max-width: 15rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .date-sub {
     font-size: 0.72rem;
     color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .section-warn {
+    margin: 0 0 var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--line));
+    border-radius: var(--radius-sm);
+    background: var(--danger-soft);
+    color: var(--danger);
+    font-size: var(--fs-label);
   }
 
   .stamp-wrap {

@@ -40,11 +40,7 @@
   <div class="instrument-box">
     <div class="instrument-header">
       <div class="header-top">
-        <span class="eyebrow">fond · {isBootstrap ? 'bootstrap' : 'terminal'}</span>
-        <span class="status-indicator" aria-hidden="true">
-          <span class="status-dot"></span>
-          SYS.RDY
-        </span>
+        <span class="eyebrow">{isBootstrap ? t('auth.setup') : t('auth.login')}</span>
       </div>
       <h1 class="headline">{isBootstrap ? t('auth.setup') : t('auth.login')}</h1>
       {#if isBootstrap}
@@ -66,13 +62,7 @@
     <form onsubmit={submit}>
       <label class="field-group">
         <span class="field-label">{t('auth.username')}</span>
-        <input
-          class="field-input"
-          bind:value={username}
-          autocomplete="username"
-          required
-          placeholder="admin"
-        />
+        <input class="field-input" bind:value={username} autocomplete="username" required />
       </label>
 
       {#if isBootstrap}
@@ -100,7 +90,6 @@
           autocomplete={isBootstrap ? 'new-password' : 'current-password'}
           required
           minlength="8"
-          placeholder="••••••••••••"
         />
       </label>
 
@@ -110,8 +99,7 @@
     </form>
 
     <div class="instrument-footer">
-      <span class="footer-meta mono">FOND INSTRUMENT // V3</span>
-      <span class="footer-meta mono">PORT 5432 / 8080</span>
+      <span class="footer-meta mono">fond · instrument</span>
     </div>
   </div>
 </div>
@@ -148,24 +136,6 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-  }
-
-  .status-indicator {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: var(--fs-micro);
-    font-family: var(--font-mono);
-    font-weight: 700;
-    color: var(--text-muted);
-    letter-spacing: 0.05em;
-  }
-
-  .status-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--ok);
   }
 
   .headline {
@@ -254,6 +224,7 @@
 
   .instrument-footer {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     margin-top: var(--space-5);

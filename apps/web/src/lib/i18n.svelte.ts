@@ -249,15 +249,32 @@ export const en: Dict = {
   'server.category': 'Category',
 
   'cms.title': 'Blog',
-  'cms.lead': 'The blog page is not built yet.',
-  'cms.body':
-    'Planned: manage articles (markdown) published to qouver.com via commit, keeping the site static. Nothing to show here yet.',
+  'cms.lead': 'Coming soon.',
+  'cms.body': 'Articles for qouver.com will be written and published from here.',
 
   'error.docTitle': 'Error · fond',
   'error.title': 'Something went wrong',
   'error.body': 'The page could not be shown.',
   'error.backHome': 'Back to overview',
-  'scene.error': '3D failed to load'
+  'scene.error': '3D failed to load',
+  'scene.map': 'Server operations map',
+  'scene.zoomControls': 'Map zoom controls',
+  'scene.zoomIn': 'Zoom in',
+  'scene.zoomOut': 'Zoom out',
+  'scene.resetView': 'Reset view',
+  'scene.nodeTelemetry': 'Node telemetry',
+
+  'overview.kpiLabel': 'Key performance indicators',
+  'server.telemetryRegion': 'Operational telemetry status',
+  'server.monitorRack': 'CH-02 // Monitor rack',
+  'invoices.ledgerTotal': 'Ledger total',
+  'invoices.loadFailed': 'Invoices could not be loaded.',
+  'invoices.paymentsFailed': 'Payment history could not be loaded.',
+  'work.clientsFailed': 'Clients could not be loaded.',
+  'work.projectsFailed': 'Projects could not be loaded.',
+  'error.notFoundTitle': 'Page not found',
+  'error.notFoundBody': 'That address does not exist in this app.',
+  'nav.pages': 'Pages'
 };
 
 /** Katalog Indonesia. */
@@ -502,15 +519,32 @@ export const id: Dict = {
   'server.category': 'Kategori',
 
   'cms.title': 'Blog',
-  'cms.lead': 'Halaman blog belum dibangun.',
-  'cms.body':
-    'Rencananya: kelola artikel (markdown) yang dipublikasikan ke qouver.com lewat commit, situs tetap statis. Belum ada yang bisa ditampilkan.',
+  'cms.lead': 'Segera hadir.',
+  'cms.body': 'Artikel untuk qouver.com akan ditulis dan diterbitkan dari sini.',
 
   'error.docTitle': 'Kesalahan · fond',
   'error.title': 'Terjadi kesalahan',
   'error.body': 'Halaman tidak bisa ditampilkan.',
   'error.backHome': 'Kembali ke ringkasan',
-  'scene.error': '3D gagal dimuat'
+  'scene.error': '3D gagal dimuat',
+  'scene.map': 'Peta operasi server',
+  'scene.zoomControls': 'Kontrol zoom peta',
+  'scene.zoomIn': 'Perbesar',
+  'scene.zoomOut': 'Perkecil',
+  'scene.resetView': 'Atur ulang tampilan',
+  'scene.nodeTelemetry': 'Telemetri node',
+
+  'overview.kpiLabel': 'Indikator kinerja utama',
+  'server.telemetryRegion': 'Status telemetri operasional',
+  'server.monitorRack': 'CH-02 // Rak monitor',
+  'invoices.ledgerTotal': 'Total buku besar',
+  'invoices.loadFailed': 'Invoice gagal dimuat.',
+  'invoices.paymentsFailed': 'Riwayat pembayaran gagal dimuat.',
+  'work.clientsFailed': 'Klien gagal dimuat.',
+  'work.projectsFailed': 'Proyek gagal dimuat.',
+  'error.notFoundTitle': 'Halaman tidak ditemukan',
+  'error.notFoundBody': 'Alamat itu tidak ada di aplikasi ini.',
+  'nav.pages': 'Halaman'
 };
 
 const catalogs: Record<Locale, Dict> = { en, id };

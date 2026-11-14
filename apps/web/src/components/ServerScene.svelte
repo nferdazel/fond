@@ -1071,7 +1071,7 @@
   bind:this={containerEl}
   role="region"
   tabindex="-1"
-  aria-label="Server 2D Operations Map"
+  aria-label={t('scene.map')}
   onpointerdown={handlePointerDown}
   onpointermove={handlePointerMove}
   onclick={handleClick}
@@ -1081,7 +1081,7 @@
   <canvas bind:this={canvasEl} aria-hidden="true"></canvas>
 
   <!-- Precision Viewfinder Floating Toolbar -->
-  <div class="viewfinder-toolbar" role="toolbar" aria-label="Viewfinder Zoom Controls">
+  <div class="viewfinder-toolbar" role="toolbar" aria-label={t('scene.zoomControls')}>
     <button
       type="button"
       class="toolbar-btn"
@@ -1089,8 +1089,8 @@
         e.stopPropagation();
         zoomIn();
       }}
-      title="Zoom In"
-      aria-label="Zoom In"
+      title={t('scene.zoomIn')}
+      aria-label={t('scene.zoomIn')}
     >
       +
     </button>
@@ -1101,8 +1101,8 @@
         e.stopPropagation();
         zoomOut();
       }}
-      title="Zoom Out"
-      aria-label="Zoom Out"
+      title={t('scene.zoomOut')}
+      aria-label={t('scene.zoomOut')}
     >
       −
     </button>
@@ -1113,8 +1113,8 @@
         e.stopPropagation();
         resetViewfinder();
       }}
-      title="Reset Viewfinder (Double Click / ESC)"
-      aria-label="Reset Viewfinder"
+      title={t('scene.resetView')}
+      aria-label={t('scene.resetView')}
     >
       RESET
     </button>
@@ -1126,7 +1126,7 @@
       class="inspect-hud"
       style="left: {hudCoords.x}px; top: {hudCoords.y}px;"
       role="region"
-      aria-label="Node Telemetry"
+      aria-label={t('scene.nodeTelemetry')}
     >
       <div class="hud-header">
         <span
