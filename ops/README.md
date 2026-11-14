@@ -8,10 +8,10 @@ langkah di bawah adalah ringkasan setup dan referensi operasional.
 Satu jalur, mengikuti pola cbs/sds/majadu (build **di VPS**, tanpa registry):
 
 ```
-push main → GitHub webhook → deploy/deploy-vps.sh (di VPS)
+push main → GitHub webhook → ops/scripts/deploy-vps.sh (di VPS)
    ├─ git fetch + reset
    ├─ podman build API (image) → localhost/fond-api:local → restart fond-api
-   └─ npm run build web → swap folder statis
+   └─ pnpm run build web → swap folder statis
 ```
 
 - **Tanpa GHCR / registry.**
@@ -22,7 +22,7 @@ push main → GitHub webhook → deploy/deploy-vps.sh (di VPS)
 
 - **Ref wajib, fail-closed.** `deploy-vps.sh <repo> <ref>`. Hanya
   `refs/heads/main` yang dideploy; ref kosong/event lain → `skip` (`exit 0`).
-  Manual: `deploy/deploy-vps.sh fond refs/heads/main`.
+  Manual: `ops/scripts/deploy-vps.sh fond refs/heads/main`.
 - **Health gate.** Setelah restart, script menunggu `/q/health/live` (fond-api).
   Gagal sehat → `log ERROR` + `exit 1` — jangan "sukses" palsu.
 - **Self-update script & unit.** Script menyalin versi terbaru dirinya
@@ -31,7 +31,7 @@ push main → GitHub webhook → deploy/deploy-vps.sh (di VPS)
   (inode baru), bukan `cp` ke file yang sedang dieksekusi (`cp` pernah menghentikan
   deploy, 2026-10-12).
 - **Build image API**: `podman build` di `apps/api` (multi-stage: Nim → Debian
-  slim; detail di `apps/api/Dockerfile`). Web: `npm ci` + `npm run build`.
+  slim; detail di `apps/api/Dockerfile`). Web: `pnpm install --frozen-lockfile` + `pnpm run build`.
 - **Publish hanya loopback**: `127.0.0.1:8099`.
 
 ## Berkas
