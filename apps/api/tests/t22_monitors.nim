@@ -334,7 +334,8 @@ suite "irisan HTTP monitor":
     check unauthBody == """{"error":"harus login"}"""
     check statusesCode == 200
     check statusesCt == "application/json;charset=UTF-8"
-    check statusesLen == 12
+    # 12 monitor hasil seed migrasi (V12 menambah Qouver API + Skyward API) + 1 di atas
+    check statusesLen == 13
     check hbToken.len == 32
     check createCode == 201
     check createCt == "application/json;charset=UTF-8"
