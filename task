@@ -104,7 +104,7 @@ cmd_test_api() {
 
   if [ "$mode" = "--all" ] || [ -n "${FOND_TEST_ALL:-}" ]; then
     log "test:api (database integration tests)"
-    DB_TESTS="t04_db t05_migrate t09_auth t12_clients t13_projects t16_invoices t17_payments t18_pdf t19_summary t22_monitors t23_heartbeat t24_scheduler t25_http_kontrak"
+    DB_TESTS="t04_db t05_migrate t09_auth t12_clients t13_projects t16_invoices t17_payments t18_pdf t19_summary t22_monitors t23_heartbeat t24_scheduler t25_http_kontrak t30_ops_writers"
     (
       cd "$ROOT/apps/api"
       for t in $DB_TESTS; do

@@ -27,6 +27,7 @@ import ../src/db as dbmod
 import ../src/http
 import ../src/migrate
 import ../src/monitor/[httpx, notifier, repository, scheduler]
+import ../src/ops/[writer]
 import ./helpers
 
 const
@@ -573,3 +574,65 @@ suite "scheduler aktif (A-47)":
     check row.get.intv("n") >= 1
     check lastRunEpoch > 0
 
+var probeSuiteReady = false
+
+suite "ops probe events (slice 2, AC-2.8/AC-2.9)":
+  setup:
+    # One reset for the whole suite: the two tests touch different kinds, so the
+    # rows from the transition case stay readable as evidence afterwards.
+    if not probeSuiteReady:
+      resetSchema(db)
+      probeSuiteReady = true
+    # The writer has no draining loop here: `flushPending` is called by the test,
+    # so "one row per transition" is measured on a deterministic queue.
+    check writer.configure(db, "fond-monitor24")
+    writer.resetWriterStats()
+
+  test "probe.down once per transition, probe.up once on recovery":
+    let id = monitorContoh("mon-ops", "https://contoh.test")
+    let m = toMonitorAktif(id)
+
+    # Threshold 2: the first failure is not a transition, the second is.
+    check catatHasil(db, m, hasilDown(), 2).verdict == vNone
+    check catatHasil(db, m, hasilDown(503), 2).verdict == vDown
+    check catatHasil(db, m, hasilDown(), 2).verdict == vNone
+    check catatHasil(db, m, hasilUp(), 2).verdict == vUp
+    discard flushPending(db)
+
+    check writer.pendingCount() == 0
+    let down = db.queryOne(
+      "SELECT count(*) AS n FROM ops_event WHERE kind = 'probe.down'")
+    require down.isSome
+    check down.get.intv("n") == 1
+    let downRow = db.queryOne(
+      "SELECT attrs::text AS attrs FROM ops_event WHERE kind = 'probe.down'")
+    require downRow.isSome
+    check parseJson(downRow.get.str("attrs"))["cause"].getStr == "HTTP 503"
+    check parseJson(downRow.get.str("attrs"))["monitor"].getStr == "mon-ops"
+
+    let up = db.queryOne(
+      "SELECT attrs::text AS attrs FROM ops_event WHERE kind = 'probe.up'")
+    require up.isSome
+    check parseJson(up.get.str("attrs"))["latency_ms"].getInt == 3
+
+  test "probe.miss once per stale window, not once per tick":
+    discard monitorContoh("mon-miss", "https://contoh.test")
+    # Every recorded check must look old: the recovery in the previous test left
+    # a fresh row, and the watchdog reads the newest one.
+    discard db.exec(
+      "UPDATE check_result SET checked_at = now() - interval '1 hour'")
+    lastRunEpoch = 1
+    var cfg = testCfg()
+    cfg.monitorStaleSeconds = 60   # also the dedupe window
+    # Stay away from a window edge so the two ticks provably share one window.
+    while (int64(epochTime()) mod 60) > 57:
+      waitFor sleepAsync(200)
+
+    waitFor selfCheck(db, cfg)
+    waitFor selfCheck(db, cfg)
+    discard flushPending(db)
+
+    let row = db.queryOne(
+      "SELECT count(*) AS n FROM ops_event WHERE kind = 'probe.miss'")
+    require row.isSome
+    check row.get.intv("n") == 1
