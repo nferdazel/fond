@@ -18,17 +18,21 @@
 ## dimatikan oleh `FOND_SCHEDULER_ENABLED=false` (padanan
 ## `QUARKUS_SCHEDULER_ENABLED=false`, yang dipakai saat capture golden).
 
-import std/[asyncdispatch, asyncnet, net, options, parseutils, strutils, times]
+import std/[asyncdispatch, asyncnet, json, net, options, parseutils, strutils,
+  times]
 
 from ../auth/repository import deleteExpiredSessions
 import ../config
 import ../db
 import ../log
+import ../ops/writer
 import httpx
 import notifier
 import repository
-from ../ops/repository import fillOpsHourly, purgeOpsEvents, purgeOpsHourly
-from ../ops/service import eventRetentionDays, hourlyRetentionDays
+from ../ops/repository import OpsEventRow, fillOpsHourly, purgeOpsEvents,
+  purgeOpsHourly
+from ../ops/service import eventRetentionDays, hourlyRetentionDays,
+  maxAttrStringLen, truncateUtf8
 
 const
   roundSeconds* = 60
@@ -138,6 +142,25 @@ proc catatHasil*(db: Db, m: Monitor, r: HasilProbe,
     elif r.up and insiden.isSome:
       db.resolveIncident(insiden.get)
       result = Outcome(verdict: vUp)
+  # AC-2.8: one row per transition, never per tick. The hysteresis above already
+  # decides what counts as a transition, so this only has to publish it.
+  case result.verdict
+  of vDown:
+    var attrs = newJObject()
+    attrs["monitor"] = %truncateUtf8(m.name, maxAttrStringLen)
+    if result.cause.isSome:
+      attrs["cause"] = %truncateUtf8(result.cause.get, maxAttrStringLen)
+    discard submit(OpsEventRow(kind: "probe.down", severity: "error",
+      ts: eventTsNow(), attrsJson: $attrs))
+  of vUp:
+    var attrs = newJObject()
+    attrs["monitor"] = %truncateUtf8(m.name, maxAttrStringLen)
+    if r.latencyMs.isSome:
+      attrs["latency_ms"] = %r.latencyMs.get
+    discard submit(OpsEventRow(kind: "probe.up", severity: "info",
+      ts: eventTsNow(), attrsJson: $attrs))
+  of vNone:
+    discard
 
 proc cekPush*(db: Db, m: Monitor, failThreshold: int): Outcome =
   ## Monitor push: status dari heartbeat terakhir (tanpa I/O jaringan).
@@ -190,6 +213,13 @@ proc selfCheck*(db: Db, cfg: Config) {.async, gcsafe.} =
         sejakPutaran > int64(cfg.monitorStaleSeconds):
       log.error("monitor: PERINGATAN scheduler macet (cek terakhir " &
         $ageSec & " dtk lalu)")
+      # AC-2.9: the fact that telemetry stopped is itself an event, once per
+      # stale window (`missDedupeKey`), not once per tick.
+      var attrs = newJObject()
+      attrs["cause"] = %("no check in " & $ageSec & "s")
+      discard submit(OpsEventRow(kind: "probe.miss", severity: "warn",
+        ts: eventTsNow(), attrsJson: $attrs,
+        dedupeKey: missDedupeKey(cfg.monitorStaleSeconds, epochTime())))
       await notifier.kirimMacet(cfg, ageSec)
   except CatchableError as e:
     log.warn("monitor: self-check gagal: " & e.msg)
