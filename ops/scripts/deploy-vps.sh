@@ -214,7 +214,7 @@ if echo "$CHANGED_FILES" | grep -q "^apps/api/" || [ "$IS_FIRST" -eq 1 ]; then
   if podman image exists localhost/fond-api:local; then
     podman tag localhost/fond-api:local localhost/fond-api:prev 2>/dev/null || true
   fi
-  podman build -t localhost/fond-api:local . 2>&1 | tail -15 | tee -a "$LOG"
+  /srv/qouver/bin/qouver-build-lock fond -- podman build -t localhost/fond-api:local . 2>&1 | tail -15 | tee -a "$LOG"
   systemctl --user restart fond-api 2>&1 | tee -a "$LOG"
   sleep 4
   systemctl --user is-active fond-api 2>&1 | tee -a "$LOG"
