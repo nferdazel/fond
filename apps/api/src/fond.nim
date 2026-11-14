@@ -8,7 +8,7 @@
 ## Kalau kosong, migrasi dilewati dan itu dicatat di log — supaya menjalankan app
 ## tanpa direktori migrasi tetap mungkin, tanpa diam-diam melewati sesuatu.
 
-import std/asyncdispatch
+import std/[asyncdispatch, os]
 
 import auth/filter
 import config
@@ -17,11 +17,18 @@ import http
 import log
 import migrate
 import monitor/scheduler
-import routes/[auth, clients, health, heartbeat, invoices, monitors, payments,
-  ping, projects, server, summary]
+import ops/cli
+import routes/[auth, clients, health, heartbeat, invoices, monitors, ops,
+  payments, ping, projects, server, summary]
 import server/stream
 
 proc main() =
+  # `ops-token` is an admin command on the same binary: it must exit without
+  # binding a port (AC-1.10), so it is handled before anything starts.
+  let params = commandLineParams()
+  if params.len > 0 and params[0] == "ops-token":
+    quit(runOpsTokenCommand(loadConfig(), params[1 .. ^1]))
+
   let cfg = loadConfig()
   let conn = openDb(cfg)
 
@@ -36,6 +43,7 @@ proc main() =
   summary.registerRoutes(conn)
   monitors.registerRoutes(conn, cfg)
   heartbeat.registerRoutes(conn)
+  ops.registerRoutes(conn, cfg)
   registerAuthFilter(conn)
 
   if cfg.migrationsDir.len > 0:

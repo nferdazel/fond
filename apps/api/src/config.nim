@@ -42,6 +42,20 @@ type
       ## FOND_SCHEDULER_ENABLED (fallback QUARKUS_SCHEDULER_ENABLED), default
       ## true. Dimatikan saat capture/verifikasi golden supaya riwayat cek tidak
       ## mengubah respons `/api/monitors*` — sama seperti capture Java.
+    opsRateLimitPerMin*: int
+      ## FOND_OPS_RATE_LIMIT_PER_MIN, default 120: ingest calls per app per
+      ## minute. Row math: 120 calls x 200 events = 24.000 rows/min ceiling,
+      ## which is the budget the 600 default (120.000 rows/min) blew past.
+      ## A value of 0 means "use the default" so older Config literals in tests
+      ## do not block every request.
+    opsMaxBodyBytes*: int
+      ## FOND_OPS_MAX_BODY_BYTES, default 131072 (128 KB), hanya untuk
+      ## `POST /api/ops/events`; batas global 8 MiB tetap berlaku.
+    opsIpSalt*: string
+      ## FOND_OPS_IP_SALT: garam hash IP di `attrs`. IP mentah tidak pernah
+      ## disimpan, jadi garam ini yang membuat hash tidak bisa dibalik. Kosong
+      ## atau di bawah 16 karakter -> ingest menjawab 503 `ingest_disabled` dan
+      ## tidak menulis apa pun (fail-closed, bukan hash yang bisa ditebak).
 
 const
   passwordSentinel* = "__set_me__"
@@ -101,6 +115,9 @@ proc loadConfig*(): Config =
   result.monitorStaleSeconds = envInt("FOND_MONITOR_STALE_SECONDS", 300)
   result.monitorRetentionDays = envInt("FOND_MONITOR_RETENTION_DAYS", 14)
   result.watchdogUrl = getEnv("FOND_WATCHDOG_URL", "")
+  result.opsRateLimitPerMin = envInt("FOND_OPS_RATE_LIMIT_PER_MIN", 120)
+  result.opsMaxBodyBytes = envInt("FOND_OPS_MAX_BODY_BYTES", 131072)
+  result.opsIpSalt = getEnv("FOND_OPS_IP_SALT", "")
   # Nama env Java dihormati juga: saat cutover, unit quadlet yang sudah ada
   # (memakai QUARKUS_SCHEDULER_ENABLED) tidak perlu diubah.
   #

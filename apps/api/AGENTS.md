@@ -178,6 +178,8 @@ tinggal di berkasnya masing-masing.
 | `t23_heartbeat` | `fond_monitor23` | 18772 |
 | `t24_scheduler` | `fond_monitor24` | 18770 (stub), 18781, 18799 (port mati) |
 | `t25_http_kontrak` | `fond_server25` | 18773 |
+| `t26_ops_ingest` | `fond_ops26` | 18774 |
+| `t28_ops_retention` | `fond_ops28` | — (pekerjaan DB saja) |
 
 Cara jalan (cwd `apps/api`): `nim c -r --hints:off tests/tXX_nama.nim` per berkas.
 `nimble test` **tidak** menjalankan semua berkas (berhenti di `t12`), jadi jangan

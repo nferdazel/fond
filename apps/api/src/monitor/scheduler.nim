@@ -27,6 +27,8 @@ import ../log
 import httpx
 import notifier
 import repository
+from ../ops/repository import fillOpsHourly, purgeOpsEvents, purgeOpsHourly
+from ../ops/service import eventRetentionDays, hourlyRetentionDays
 
 const
   roundSeconds* = 60
@@ -209,6 +211,30 @@ proc purgeSesi*(db: Db) =
   except CatchableError as e:
     log.warn("auth: purge sesi gagal: " & e.msg)
 
+proc purgeOps*(db: Db) =
+  ## Retensi platform ops (AC-1.11): satu baris log per tabel, termasuk saat 0.
+  try:
+    let n = db.purgeOpsEvents(eventRetentionDays)
+    log.info("ops: purge retensi event " & $eventRetentionDays &
+      " hari selesai, " & $n & " baris dihapus")
+  except CatchableError as e:
+    log.warn("ops: purge event gagal: " & e.msg)
+  try:
+    let n = db.purgeOpsHourly(hourlyRetentionDays)
+    log.info("ops: purge retensi rollup " & $hourlyRetentionDays &
+      " hari selesai, " & $n & " baris dihapus")
+  except CatchableError as e:
+    log.warn("ops: purge rollup gagal: " & e.msg)
+
+proc rollupOps*(db: Db) =
+  ## Rollup per jam (AC-1.12). Idempoten: hanya jam yang sudah lewat, dan
+  ## upsert menimpa hasil sebelumnya.
+  try:
+    let n = db.fillOpsHourly()
+    log.info("ops: rollup per jam selesai, " & $n & " baris ditulis")
+  except CatchableError as e:
+    log.warn("ops: rollup per jam gagal: " & e.msg)
+
 proc pingWatchdog*(cfg: Config) {.async, gcsafe.} =
   ## Dead man's switch: lapor "hidup" ke layanan luar. No-op bila belum diisi.
   try:
@@ -254,6 +280,13 @@ proc startMonitorScheduler*(db: Db, cfg: Config) =
     while true:
       await sleepAsync(jedaKeJam(3, 30))
       purge(db, cfg)
+      purgeOps(db)
+
+  proc loopRollupOps() {.async, gcsafe.} =
+    ## Hourly rollup: one pass at start (catch up after a restart), then hourly.
+    while true:
+      rollupOps(db)
+      await sleepAsync(60 * 60 * 1000)
 
   proc loopPurgeSesi() {.async, gcsafe.} =
     while true:
@@ -270,6 +303,7 @@ proc startMonitorScheduler*(db: Db, cfg: Config) =
   asyncCheck loopSelfCheck()
   asyncCheck loopPurge()
   asyncCheck loopPurgeSesi()
+  asyncCheck loopRollupOps()
   asyncCheck loopWatchdog()
   log.info("monitor: scheduler aktif (putaran " & $roundSeconds &
     " dtk, ambang kegagalan " & $cfg.monitorFailThreshold & ")")
