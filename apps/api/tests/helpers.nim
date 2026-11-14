@@ -37,12 +37,30 @@ proc findMigrationsDir*(): string =
   raise newException(ValueError,
     "direktori migrasi tidak ditemukan dari " & getCurrentDir())
 
-proc jumlahMigrasi(dir: string): int =
-  ## Cacah `V*.sql` yang berlaku di direktori migrasi. Angka inilah yang harus
-  ## sama dengan `applied.len` setelah skema dibuat ulang — bukan konstanta.
+proc namaMigrasiSah*(nama: string): bool =
+  ## `V<n>__<desc>.sql` and nothing else: the runner only accepts that shape,
+  ## so counting a stray `V16.sql` here would make a broken directory look
+  ## complete (Adit M2).
+  if not nama.endsWith(".sql") or nama.len < 5 or nama[0] != 'V':
+    return false
+  let sep = nama.find("__")
+  if sep < 2:
+    return false
+  for i in 1 ..< sep:
+    if nama[i] notin {'0' .. '9'}:
+      return false
+  # The runner drops a file whose description is empty (migrate.nim:113-114),
+  # so `V1__.sql` must not be counted here either.
+  if nama.len - 4 <= sep + 2:
+    return false
+  true
+
+proc jumlahMigrasi*(dir: string): int =
+  ## Cacah `V<n>__<desc>.sql` yang berlaku di direktori migrasi. Angka inilah
+  ## yang harus sama dengan `applied.len` setelah skema dibuat ulang — bukan
+  ## konstanta.
   for kind, path in walkDir(dir):
-    if kind == pcFile and extractFilename(path).startsWith("V") and
-        path.endsWith(".sql"):
+    if kind == pcFile and namaMigrasiSah(extractFilename(path)):
       inc result
 
 proc resetSchema*(db: Db) =
