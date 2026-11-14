@@ -18,6 +18,7 @@ import log
 import migrate
 import monitor/scheduler
 import ops/cli
+import ops/collector
 import ops/writer
 import routes/[auth, clients, health, heartbeat, invoices, monitors, ops,
   payments, ping, projects, server, summary]
@@ -29,6 +30,8 @@ proc main() =
   let params = commandLineParams()
   if params.len > 0 and params[0] == "ops-token":
     quit(runOpsTokenCommand(loadConfig(), params[1 .. ^1]))
+  if params.len > 0 and params[0] == "ops-collect":
+    quit(runCollectCommand(loadConfig(collectorMode = true)))
 
   let cfg = loadConfig()
   let conn = openDb(cfg)

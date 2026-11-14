@@ -1,0 +1,5 @@
+{"__CURSOR":"s=fixture1;i=1","__REALTIME_TIMESTAMP":"1763125500000000","PRIORITY":"6","_SYSTEMD_UNIT":"fond-api.service","MESSAGE":"layout marker alpha"}
+{"__CURSOR":"s=fixture2;i=2","__REALTIME_TIMESTAMP":"1763125501000000","PRIORITY":"6","_SYSTEMD_UNIT":"fond-api.service","MESSAGE":"layout marker beta"}
+{"__CURSOR":"s=fixture3;i=3","__REALTIME_TIMESTAMP":"1763125502000000","PRIORITY":"3","_SYSTEMD_UNIT":"fond-api.service","MESSAGE":"layout marker gamma"}
+{"__CURSOR":"s=fixture4;i=4","__REALTIME_TIMESTAMP":"1763125503000000","PRIORITY":"6","_SYSTEMD_UNIT":"fond-worker.service","MESSAGE":"layout marker delta"}
+{"__CURSOR":"s=fixture5;i=5","__REALTIME_TIMESTAMP":"1763125504000000","PRIORITY":"6","broken

@@ -636,3 +636,58 @@ suite "ops probe events (slice 2, AC-2.8/AC-2.9)":
       "SELECT count(*) AS n FROM ops_event WHERE kind = 'probe.miss'")
     require row.isSome
     check row.get.intv("n") == 1
+
+  test "collector watchdog: stale cursor opens one incident, fresh closes it":
+    # A fresh check keeps the monitor watchdog quiet, so every Telegram message
+    # counted here belongs to the collector branch.
+    let id = monitorContoh("mon-collector", "https://contoh.test")
+    discard db.exec(
+      "INSERT INTO check_result (monitor_id, up, checked_at) " &
+        "VALUES (?, true, now())", arg(int(id)))
+    lastRunEpoch = int64(epochTime())
+    discard writer.configure(db, "fond-monitor24")
+
+    var cfg = testCfg(telegram = true)
+    cfg.monitorStaleSeconds = 300
+    cfg.collectorCursor = getTempDir() / "fond_collector_cursor_t24.json"
+    cfg.collectorStaleSeconds = 60
+    writeFile(cfg.collectorCursor, """{"cursor":"x","ts":"x"}""")
+    setLastModificationTime(cfg.collectorCursor,
+      getTime() - initDuration(hours = 1))
+    telegramApiBase = "http://127.0.0.1:" & $stubPort
+
+    # Stay away from a window edge: both ticks must share one stale window.
+    while (int64(epochTime()) mod 60) > 57:
+      waitFor sleepAsync(200)
+
+    let sebelumPesan = telegramDiterima
+    waitFor selfCheck(db, cfg)
+    waitFor selfCheck(db, cfg)
+    discard flushPending(db)
+
+    let kebuka = db.queryOne(
+      "SELECT count(*) AS n FROM ops_incident " &
+        "WHERE rule_name = 'collector.miss' AND resolved_at IS NULL")
+    require kebuka.isSome
+    check kebuka.get.intv("n") == 1
+    check telegramDiterima == sebelumPesan + 1
+
+    let event = db.queryOne(
+      "SELECT count(*) AS n FROM ops_event WHERE kind = 'collector.miss'")
+    require event.isSome
+    check event.get.intv("n") == 1
+
+    # A run lands: the incident closes and no second message goes out.
+    setLastModificationTime(cfg.collectorCursor, getTime())
+    waitFor selfCheck(db, cfg)
+    let tertutup = db.queryOne(
+      "SELECT count(*) AS n FROM ops_incident " &
+        "WHERE rule_name = 'collector.miss' AND resolved_at IS NOT NULL")
+    require tertutup.isSome
+    check tertutup.get.intv("n") == 1
+    let masihBuka = db.queryOne(
+      "SELECT count(*) AS n FROM ops_incident " &
+        "WHERE rule_name = 'collector.miss' AND resolved_at IS NULL")
+    require masihBuka.isSome
+    check masihBuka.get.intv("n") == 0
+    check telegramDiterima == sebelumPesan + 1

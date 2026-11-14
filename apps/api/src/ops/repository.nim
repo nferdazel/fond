@@ -71,6 +71,24 @@ proc ensureAppByName*(db: Db, name, tokenHash: string): int64 =
     return 0'i64
   int64(row.get.intv("id"))
 
+proc openIncident*(db: Db, appName, ruleName, openedAt: string): bool =
+  ## True when a new incident row was opened, false when one is already open
+  ## for that (app, rule). One statement, so two ticks cannot both open one.
+  db.exec(
+    "INSERT INTO ops_incident (app_name, rule_name, opened_at, event_count) " &
+      "SELECT ?, ?, ?, 1 " &
+      "WHERE NOT EXISTS (SELECT 1 FROM ops_incident " &
+      "WHERE app_name = ? AND rule_name = ? AND resolved_at IS NULL)",
+    arg(appName), arg(ruleName), arg(openedAt), arg(appName),
+    arg(ruleName)) == 1
+
+proc resolveIncidents*(db: Db, appName, ruleName, resolvedAt: string): int =
+  ## Closes every open row for that (app, rule); 0 when nothing was open.
+  db.exec(
+    "UPDATE ops_incident SET resolved_at = ? " &
+      "WHERE app_name = ? AND rule_name = ? AND resolved_at IS NULL",
+    arg(resolvedAt), arg(appName), arg(ruleName))
+
 proc insertEvent*(db: Db, appId: int64, ev: OpsEventRow): bool =
   ## True when the row was written, false when `dedupe_key` already existed for
   ## this app (a retry, AC-1.5). The ON CONFLICT predicate must repeat the

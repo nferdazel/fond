@@ -180,6 +180,7 @@ tinggal di berkasnya masing-masing.
 | `t25_http_kontrak` | `fond_server25` | 18773 |
 | `t26_ops_ingest` | `fond_ops26` | 18774 |
 | `t28_ops_retention` | `fond_ops28` | — (pekerjaan DB saja) |
+| `t32_collector` | `fond_collect32` | — (pekerjaan DB saja) |
 | `t30_ops_writers` | `fond_ops30` | 18775 |
 
 Cara jalan (cwd `apps/api`): `nim c -r --hints:off tests/tXX_nama.nim` per berkas.

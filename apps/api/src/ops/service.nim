@@ -35,7 +35,7 @@ const
   knownKinds* = [
     "http.request", "auth.login", "auth.register", "auth.fail", "auth.lockout",
     "deploy.start", "deploy.ok", "deploy.fail", "probe.up", "probe.down",
-    "probe.miss", "sec.suspicious", "app.error"]
+    "probe.miss", "sec.suspicious", "app.error", "log.line", "collector.miss"]
 
   knownSeverities = ["info", "warn", "error", "critical"]
 

@@ -18,8 +18,8 @@
 ## dimatikan oleh `FOND_SCHEDULER_ENABLED=false` (padanan
 ## `QUARKUS_SCHEDULER_ENABLED=false`, yang dipakai saat capture golden).
 
-import std/[asyncdispatch, asyncnet, json, net, options, parseutils, strutils,
-  times]
+import std/[asyncdispatch, asyncnet, json, net, options, os, parseutils,
+  strutils, times]
 
 from ../auth/repository import deleteExpiredSessions
 import ../config
@@ -29,8 +29,8 @@ import ../ops/writer
 import httpx
 import notifier
 import repository
-from ../ops/repository import OpsEventRow, fillOpsHourly, purgeOpsEvents,
-  purgeOpsHourly
+from ../ops/repository import OpsEventRow, fillOpsHourly, openIncident,
+  purgeOpsEvents, purgeOpsHourly, resolveIncidents
 from ../ops/service import eventRetentionDays, hourlyRetentionDays,
   maxAttrStringLen, truncateUtf8
 
@@ -202,6 +202,36 @@ proc putaran*(db: Db, cfg: Config) {.async, gcsafe.} =
       log.warn("monitor: cek '" & m.name & "' gagal: " & e.msg)
   lastRunEpoch = int64(epochTime())
 
+proc collectorWatch(db: Db, cfg: Config) {.async, gcsafe.} =
+  ## AC-2.11: a collector that stopped is visible through the same notifier
+  ## path. The cursor mtime is "last successful run"; the incident is opened
+  ## once per open window, the event once per stale window, and a fresh mtime
+  ## closes the incident. An empty cursor path disables all of it, so a local
+  ## run stays quiet.
+  try:
+    if cfg.collectorCursor.len == 0:
+      return
+    let stale =
+      if cfg.collectorStaleSeconds > 0: cfg.collectorStaleSeconds else: 600
+    let nowSec = int(epochTime())
+    var umur = stale + 1
+    if fileExists(cfg.collectorCursor):
+      umur = nowSec - int(getLastModificationTime(cfg.collectorCursor).toUnix)
+    if umur > stale:
+      var attrs = newJObject()
+      attrs["cause"] = %("no collector run in " & $umur & "s")
+      discard submit(OpsEventRow(kind: "collector.miss", severity: "warn",
+        ts: eventTsNow(), attrsJson: $attrs,
+        dedupeKey: "collector.miss:" & $(int64(nowSec) div int64(stale))))
+      if db.openIncident("collector", "collector.miss", eventTsNow()):
+        log.warn("monitor: collector tampak mati (cursor " & $umur & " dtk)")
+        await notifier.kirim(cfg, "â ï¸ fond collector: tidak ada run sukses " &
+          $umur & " dtk (ambang " & $stale & " dtk).")
+    elif db.resolveIncidents("collector", "collector.miss", eventTsNow()) > 0:
+      log.info("monitor: collector pulih, insiden collector.miss ditutup")
+  except CatchableError as e:
+    log.warn("monitor: watchdog collector gagal: " & e.msg)
+
 proc selfCheck*(db: Db, cfg: Config) {.async, gcsafe.} =
   ## Watchdog internal: hasil cek terakhir DAN putaran saat ini sama-sama tua
   ## → scheduler dianggap macet.
@@ -223,6 +253,9 @@ proc selfCheck*(db: Db, cfg: Config) {.async, gcsafe.} =
       await notifier.kirimMacet(cfg, ageSec)
   except CatchableError as e:
     log.warn("monitor: self-check gagal: " & e.msg)
+  # Separate try inside collectorWatch: a monitor-check failure above must not
+  # swallow the collector's own verdict.
+  await collectorWatch(db, cfg)
 
 proc purge*(db: Db, cfg: Config) =
   try:

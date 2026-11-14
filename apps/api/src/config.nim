@@ -60,6 +60,20 @@ type
       ## FOND_OPS_APP, default "fond": baris `ops_app` tempat proses ini menulis
       ## event-nya sendiri (access line, auth, probe). Nama yang sama dipakai
       ## hook deploy, jadi satu app tidak terpecah jadi dua baris.
+    collectorCursor*: string
+      ## FOND_COLLECTOR_CURSOR, default /var/lib/fond-collector/cursor. Kosong
+      ## mematikan watchdog collector.miss (run lokal tetap sunyi).
+    collectorUnits*: string
+      ## FOND_COLLECTOR_UNITS, daftar "unit:app" dipisah koma. Kosong -> `fond
+      ## ops-collect` keluar 0 dengan satu WARN dan tidak menulis apa pun.
+    collectorFixture*: string
+      ## FOND_COLLECTOR_FIXTURE: berkas JSONL sebagai pengganti journalctl.
+      ## Hanya untuk test; produksi tidak mengisinya.
+    collectorDryRun*: bool
+      ## FOND_COLLECTOR_DRY_RUN: cetak event turunan tanpa menyentuh DB/kursor.
+    collectorStaleSeconds*: int
+      ## FOND_COLLECTOR_STALE_SECONDS, default 600: umur kursor yang dianggap
+      ## "collector mati" oleh selfCheck.
 
 const
   passwordSentinel* = "__set_me__"
@@ -86,7 +100,11 @@ proc envBool(name: string, default: bool): bool =
     raise newException(ConfigError,
       name & " harus berupa boolean, dapat: " & raw)
 
-proc loadConfig*(): Config =
+proc loadConfig*(collectorMode = false): Config =
+  ## `collectorMode` is set only by `fond ops-collect`: a dry run never opens a
+  ## database, so the prod password guard must not block the one command whose
+  ## whole point is to run without one. A real collector run still fails closed
+  ## (the guard is skipped only when FOND_COLLECTOR_DRY_RUN is on).
   ## Baca env. Melempar `ConfigError` bila password produksi masih kosong /
   ## sentinel — inilah "gagal keras" yang meniru Flyway migrate-at-start.
   let profile =
@@ -123,6 +141,12 @@ proc loadConfig*(): Config =
   result.opsMaxBodyBytes = envInt("FOND_OPS_MAX_BODY_BYTES", 131072)
   result.opsIpSalt = getEnv("FOND_OPS_IP_SALT", "")
   result.opsAppName = getEnv("FOND_OPS_APP", "fond")
+  result.collectorCursor = getEnv("FOND_COLLECTOR_CURSOR",
+    "/var/lib/fond-collector/cursor")
+  result.collectorUnits = getEnv("FOND_COLLECTOR_UNITS", "")
+  result.collectorFixture = getEnv("FOND_COLLECTOR_FIXTURE", "")
+  result.collectorDryRun = envBool("FOND_COLLECTOR_DRY_RUN", false)
+  result.collectorStaleSeconds = envInt("FOND_COLLECTOR_STALE_SECONDS", 600)
   # Nama env Java dihormati juga: saat cutover, unit quadlet yang sudah ada
   # (memakai QUARKUS_SCHEDULER_ENABLED) tidak perlu diubah.
   #
@@ -135,7 +159,7 @@ proc loadConfig*(): Config =
   else:
     result.schedulerEnabled = envBool("QUARKUS_SCHEDULER_ENABLED", true)
 
-  if profile == "prod" and
+  if profile == "prod" and not (collectorMode and result.collectorDryRun) and
       (result.dbPassword.len == 0 or result.dbPassword == passwordSentinel):
     raise newException(ConfigError,
       "DB_PASSWORD wajib diisi di profil prod (sentinel \"" & passwordSentinel &
