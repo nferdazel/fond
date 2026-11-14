@@ -57,6 +57,20 @@ proc rotateAppToken*(db: Db, name, tokenHash: string): bool =
 proc revokeApp*(db: Db, name: string): bool =
   db.exec("UPDATE ops_app SET active = false WHERE name = ?", arg(name)) == 1
 
+proc ensureAppByName*(db: Db, name, tokenHash: string): int64 =
+  ## Id of this app's own row, creating it on first use. Slice 2's in-process
+  ## writer runs before anyone has necessarily issued a token, so it needs a row
+  ## without one; the random hash it gets means "no usable token yet" and
+  ## `ops-token rotate` still installs a known one later. 0 when the row could
+  ## not be created or read.
+  discard db.exec(
+    "INSERT INTO ops_app (name, token_hash) VALUES (?, ?) " &
+      "ON CONFLICT (name) DO NOTHING", arg(name), arg(tokenHash))
+  let row = db.queryOne("SELECT id FROM ops_app WHERE name = ?", arg(name))
+  if row.isNone:
+    return 0'i64
+  int64(row.get.intv("id"))
+
 proc insertEvent*(db: Db, appId: int64, ev: OpsEventRow): bool =
   ## True when the row was written, false when `dedupe_key` already existed for
   ## this app (a retry, AC-1.5). The ON CONFLICT predicate must repeat the

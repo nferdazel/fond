@@ -14,6 +14,7 @@
 import std/[options, strutils]
 
 import ../db
+import ../ops/writer
 import bcrypt
 import repository
 import tokens
@@ -38,16 +39,21 @@ proc login*(db: Db, username, password: string): Option[LoginResult] =
   let record = db.findPasswordByUsername(username)
   if record.isNone:
     discard verifyPassword(password, dummyHashValue())
+    # AC-2.3: recorded where the decision is made, actor = submitted username.
+    authFail(username)
     return none(LoginResult)
   let rec = record.get
   let validPassword = verifyPassword(password, rec.passwordHash)
   if not validPassword or not rec.active:
+    authFail(username)
     return none(LoginResult)
   let user = db.findById(rec.id)
   if user.isNone:
+    authFail(username)
     return none(LoginResult)
   let token = generateToken()
   db.createSession(user.get.id, tokenHash(token))
+  authLogin(user.get.id)
   some(LoginResult(token: token, user: user.get))
 
 proc authenticate*(db: Db, rawToken: string): Option[AuthUser] =
@@ -72,4 +78,8 @@ proc bootstrapOwner*(db: Db, username, displayName, email,
     return none(AuthUser)
   let created = db.createOwnerIfNone(username, displayName, email,
     hashPassword(password), "owner")
-  if created.isSome: db.findById(created.get) else: none(AuthUser)
+  if created.isSome:
+    authRegister(created.get)
+    db.findById(created.get)
+  else:
+    none(AuthUser)

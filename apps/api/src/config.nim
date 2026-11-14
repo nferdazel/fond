@@ -56,6 +56,10 @@ type
       ## disimpan, jadi garam ini yang membuat hash tidak bisa dibalik. Kosong
       ## atau di bawah 16 karakter -> ingest menjawab 503 `ingest_disabled` dan
       ## tidak menulis apa pun (fail-closed, bukan hash yang bisa ditebak).
+    opsAppName*: string
+      ## FOND_OPS_APP, default "fond": baris `ops_app` tempat proses ini menulis
+      ## event-nya sendiri (access line, auth, probe). Nama yang sama dipakai
+      ## hook deploy, jadi satu app tidak terpecah jadi dua baris.
 
 const
   passwordSentinel* = "__set_me__"
@@ -118,6 +122,7 @@ proc loadConfig*(): Config =
   result.opsRateLimitPerMin = envInt("FOND_OPS_RATE_LIMIT_PER_MIN", 120)
   result.opsMaxBodyBytes = envInt("FOND_OPS_MAX_BODY_BYTES", 131072)
   result.opsIpSalt = getEnv("FOND_OPS_IP_SALT", "")
+  result.opsAppName = getEnv("FOND_OPS_APP", "fond")
   # Nama env Java dihormati juga: saat cutover, unit quadlet yang sudah ada
   # (memakai QUARKUS_SCHEDULER_ENABLED) tidak perlu diubah.
   #

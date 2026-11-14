@@ -21,6 +21,7 @@ import std/[asyncdispatch, asyncnet, httpcore, json, monotimes, net, options,
   strutils, tables, times, uri]
 
 import log
+import ops/[repository, writer]
 
 export httpcore
 
@@ -291,6 +292,13 @@ proc respond*(req: Request, code: HttpCode, content: string,
       1000.0, ffDecimal, 3)
     log.info("req=" & req.reqId & " method=" & $req.reqMethod & " route=" &
       tpl & " status=" & $int(code) & " ms=" & ms)
+    # AC-2.1: the same request id, route template, status and duration go to
+    # the ops platform. `submit` only appends to an in-memory queue, so the
+    # response is never slowed or failed by telemetry (AC-2.2).
+    discard submit(OpsEventRow(kind: "http.request",
+      severity: (if int(code) >= 500: "error" else: "info"),
+      ts: eventTsNow(), requestId: req.reqId, route: tpl, status: int(code),
+      hasStatus: true, durationMs: ms))
   if req.client.isNil or req.client.isClosed:
     return
   var kepala = "HTTP/1.1 " & $int(code) & " " & alasan(code) & "\r\n"

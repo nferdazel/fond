@@ -18,6 +18,7 @@ import log
 import migrate
 import monitor/scheduler
 import ops/cli
+import ops/writer
 import routes/[auth, clients, health, heartbeat, invoices, monitors, ops,
   payments, ping, projects, server, summary]
 import server/stream
@@ -52,6 +53,10 @@ proc main() =
       $res.skipped.len & " dilewati")
   else:
     log.info("migrasi dilewati (FOND_MIGRATIONS_DIR kosong)")
+
+  # Slice 2: this process writes its own events (AC-2.1, 2.3, 2.8, 2.9). Started
+  # before the monitor scheduler so the first probe transition can be published.
+  startOpsWriter(conn, cfg.opsAppName)
 
   # Pengecek health berkala (parity @Scheduled Java); dimatikan oleh
   # FOND_SCHEDULER_ENABLED=false saat verifikasi golden.
