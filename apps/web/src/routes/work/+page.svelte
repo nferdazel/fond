@@ -647,11 +647,14 @@
   /* Client Directory Grid */
   .client-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+    /* minmax(0, 1fr): a long client name must not set the track's min-content
+       width, which used to push the whole page to 688px at 360px. */
+    grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
     gap: var(--space-4);
   }
 
   .client-card {
+    min-width: 0;
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
@@ -794,7 +797,7 @@
       padding: var(--space-3);
     }
     .client-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 

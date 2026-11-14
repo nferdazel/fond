@@ -266,6 +266,7 @@
             </tbody>
           </table>
         </div>
+        <p class="scroll-hint">{t('common.scrollHint')}</p>
       {/if}
     </section>
 
@@ -311,6 +312,7 @@
             </tbody>
           </table>
         </div>
+        <p class="scroll-hint">{t('common.scrollHint')}</p>
       {/if}
     </section>
   </div>
@@ -591,12 +593,22 @@
   .ledger-table-wrap {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
   }
 
   .ledger-table {
     width: 100%;
+    /* Let the table be wider than the panel and scroll, instead of squeezing
+       amounts and invoice numbers until they clip mid-token at 360px. */
+    min-width: max-content;
     border-collapse: collapse;
     font-size: 0.88rem;
+  }
+
+  .ledger-table .th-right,
+  .ledger-table .td-right,
+  .ledger-table .inv-no {
+    white-space: nowrap;
   }
 
   .ledger-table th {
@@ -770,6 +782,20 @@
     .ledger-table th {
       padding: 0.45rem 0.35rem;
       font-size: 0.82rem;
+    }
+  }
+  /* The ledgers scroll sideways on a phone; say so instead of letting the
+     total look cut off. */
+  .scroll-hint {
+    display: none;
+    margin: var(--space-2) 0 0;
+    font-size: var(--fs-label);
+    color: var(--text-muted);
+  }
+
+  @media (max-width: 720px) {
+    .scroll-hint {
+      display: block;
     }
   }
 </style>

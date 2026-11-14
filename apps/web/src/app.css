@@ -16,7 +16,7 @@
   --surface-2: #ece8df;
   --text: #141311;
   --text-muted: #5f5c55;
-  --line: #d8d2c4;
+  --line: #8f8879;
   --accent: #b23a1a;
   --accent-contrast: #fffdf8;
   --accent-soft: #f3e2da;
@@ -69,7 +69,7 @@
   --surface-2: #242119;
   --text: #f4f1ea;
   --text-muted: #a8a29a;
-  --line: #2e2b26;
+  --line: #746c59;
   --accent: #e4683f;
   --accent-contrast: #141311;
   --accent-soft: #2a1d16;
@@ -209,8 +209,10 @@ input:not([type='checkbox']):not([type='radio']):focus,
 select:focus,
 textarea:focus {
   border-color: var(--accent);
-  outline: none;
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  /* A focused field must be visible on its own: 2px --focus at 5.88:1 light / 5.25:1 dark. */
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  box-shadow: none;
 }
 
 button {
@@ -268,14 +270,6 @@ button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
   transform: none;
-}
-
-@media (pointer: coarse) {
-  button,
-  input:not([type='checkbox']):not([type='radio']),
-  select {
-    min-height: 44px;
-  }
 }
 
 .visually-hidden {
@@ -400,4 +394,22 @@ tr.editing td {
 .loading,
 .muted {
   color: var(--text-muted);
+}
+
+/* Touch: every control gets a 44 px box. This block sits last on purpose so it
+   wins over the component base rules (a.btn-link and friends declare 32 px). */
+@media (pointer: coarse) {
+  button,
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  a.btn-link,
+  a.action-btn,
+  a.action-link,
+  a.ledger-link,
+  a.pdf-btn,
+  a.skip-link,
+  .seg-btn,
+  .wordmark {
+    min-height: 44px;
+  }
 }

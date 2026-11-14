@@ -21,12 +21,15 @@
     services = [],
     host = null,
     dbMonitor = null,
-    backupMonitor = null
+    backupMonitor = null,
+    gateway = null
   }: {
     services: ServiceHealth[];
     host: HostMetrics | null;
     dbMonitor?: MonitorStatus | null;
     backupMonitor?: MonitorStatus | null;
+    /** The API this screen talks to: live SSE state and the measured browser RTT. */
+    gateway?: { up: boolean; millis: number | null } | null;
   } = $props();
 
   let canvasEl: HTMLCanvasElement | undefined = $state();
@@ -48,15 +51,18 @@
     category: 'hq' | 'api' | 'web' | 'infra' | 'db';
     url: string;
     up: boolean;
-    millis: number;
-    status: number;
+    /** Null when nothing was measured: the node must not print a number. */
+    millis: number | null;
+    status: number | null;
+    /** False when the node has no telemetry at all; it reads NO DATA, not a status. */
+    hasData: boolean;
     x: number;
     y: number;
     width: number;
     height: number;
     isHq: boolean;
     isDb?: boolean;
-    backupUp?: boolean;
+    backupUp?: boolean | null;
   }
 
   // Viewfinder Camera State
@@ -85,21 +91,8 @@
   let packetSpawnTimer = 0;
   let radarPulse = 0;
 
-  // Fallback service catalogue if API telemetry is awaiting
-  const defaultServices = [
-    { name: 'QOUVER CORE API', category: 'api' as const, url: 'https://qouver.com/healthz' },
-    {
-      name: 'SDS DATA BUNKERS',
-      category: 'api' as const,
-      url: 'https://api.qouver.com/sds/health'
-    },
-    { name: 'KRAN CLOUD SPIRE', category: 'web' as const, url: 'https://cbs.qouver.com/healthz' },
-    {
-      name: 'MAJADU DEPOT',
-      category: 'infra' as const,
-      url: 'https://api.qouver.com/majadu/healthz'
-    }
-  ];
+  // No invented service catalogue: the orbit draws only services the API actually
+  // returned. A placeholder node used to claim "200 OK" for services never probed.
 
   function getThemeColors() {
     const isDocDark =
@@ -139,10 +132,11 @@
       id: 'gateway-hq',
       name: 'CENTRAL GATEWAY',
       category: 'hq',
-      url: 'https://fond.internal/gateway',
-      up: true,
-      millis: Math.max(1, Math.round((host?.load1 || 0.4) * 22)),
-      status: 200,
+      url: typeof location !== 'undefined' ? location.origin : '',
+      up: gateway?.up === true,
+      millis: gateway?.millis ?? null,
+      status: null,
+      hasData: gateway !== null,
       x: cx,
       y: cy,
       width: 172,
@@ -151,11 +145,10 @@
     });
 
     // 2. Satellite App Nodes arranged in a spacious orbit.
-    // The API may return fewer services than defaultServices (or more), so the
-    // orbit count follows the real data and every index has a safe fallback.
-    // A hardcoded count here used to crash the render loop when skyward was
-    // removed from the service list.
-    const satCount = Math.max(services.length, defaultServices.length);
+    // One node per real service; an empty service list means no orbit, not a
+    // fake fleet. A hardcoded count here used to crash the render loop when
+    // skyward was removed from the service list.
+    const satCount = services.length;
     const rx = 360;
     const ry = 195;
     const startAngle = -Math.PI / 2;
@@ -166,27 +159,16 @@
       const ny = cy + ry * Math.sin(angle);
 
       const sService = services[i];
-      const fallback = defaultServices[i] ?? {
-        name: `SERVICE ${i + 1}`,
-        category: 'api' as const,
-        url: ''
-      };
-      const name = (sService?.name || fallback.name).toUpperCase();
-      const category =
-        (sService as { category?: 'api' | 'web' | 'infra' })?.category || fallback.category;
-      const url = sService?.url || fallback.url;
-      const isUp = sService ? sService.up !== false : false;
-      const millis = sService?.millis || 42;
-      const status = sService?.status || 200;
 
       nodes.push({
         id: `sat-${i}`,
-        name,
-        category,
-        url,
-        up: isUp,
-        millis,
-        status,
+        name: sService.name.toUpperCase(),
+        category: (sService as { category?: 'api' | 'web' | 'infra' }).category || 'api',
+        url: sService.url,
+        up: sService.up === true,
+        millis: sService.millis ?? null,
+        status: sService.status ?? null,
+        hasData: true,
         x: nx,
         y: ny,
         width: 154,
@@ -196,28 +178,37 @@
     }
 
     // 3. Postgres Data Vault Node (Dual-bus to Gateway)
-    const dbUp = dbMonitor ? dbMonitor.up === true : true;
-    const dbMillis = dbMonitor?.latencyMs ?? 2;
-    const backupUp = backupMonitor ? backupMonitor.up === true : true;
-
     nodes.push({
       id: 'db-vault',
       name: 'POSTGRES DATA VAULT',
       category: 'db',
-      url: dbMonitor?.url || 'qouver-postgres:5432',
-      up: dbUp,
-      millis: dbMillis,
-      status: 200,
+      url: dbMonitor?.url || '',
+      up: dbMonitor?.up === true,
+      millis: dbMonitor?.latencyMs ?? null,
+      status: dbMonitor?.statusCode ?? null,
+      // A monitor that exists but has never been checked (up === null) is unknown,
+      // not offline: it must read NO DATA like a missing monitor.
+      hasData: dbMonitor !== null && dbMonitor.up !== null,
       x: cx,
       y: cy + 132,
       width: 180,
       height: 50,
       isHq: false,
       isDb: true,
-      backupUp
+      backupUp: backupMonitor ? backupMonitor.up === true : null
     });
 
     return nodes;
+  }
+
+  /** Honest one-line telemetry: never invents a latency or an HTTP code. */
+  function telemetryLine(node: LayoutNode): string {
+    if (!node.hasData) return 'NO DATA';
+    if (!node.up) return 'OFFLINE · FAULT';
+    const parts: string[] = [];
+    if (node.millis !== null) parts.push(`${node.millis}ms`);
+    if (node.status !== null) parts.push(`HTTP ${node.status}`);
+    return parts.length > 0 ? parts.join(' · ') : 'UP';
   }
 
   function evaluateBezier(
@@ -487,7 +478,7 @@
       packetSpawnTimer = 0;
       satellites.forEach((sat, idx) => {
         if (!sat.up) return;
-        const latencyFactor = Math.min(2.4, Math.max(0.4, 110 / (sat.millis || 45)));
+        const latencyFactor = Math.min(2.4, Math.max(0.4, 110 / (sat.millis ?? 110)));
         const isInbound = Math.random() > 0.45;
         packets.push({
           id: nextPacketId++,
@@ -667,7 +658,7 @@
       // Latency & Code Tag
       ctx.fillStyle = colors.textMuted;
       ctx.font = '600 9.5px monospace';
-      const statusText = sat.up ? `${sat.millis}ms · 200 OK` : 'OFFLINE · FAULT';
+      const statusText = telemetryLine(sat);
       ctx.fillText(statusText, rx + 14, ry + 42);
     });
 
@@ -755,10 +746,12 @@
       // Latency & Backup Telemetry
       ctx.fillStyle = colors.textMuted;
       ctx.font = '600 9.5px monospace';
-      const backupStr = dbNode.backupUp ? 'BKUP: OK' : 'BKUP: WARN';
-      const dbStatusText = dbNode.up
-        ? `${dbNode.millis}ms · PORT 5432 · ${backupStr}`
-        : 'OFFLINE · FAULT';
+      const backupStr =
+        dbNode.backupUp === null ? 'BKUP: NO DATA' : dbNode.backupUp ? 'BKUP: OK' : 'BKUP: WARN';
+      const dbStatusText =
+        dbNode.hasData && dbNode.up
+          ? `${telemetryLine(dbNode)} · ${backupStr}`
+          : telemetryLine(dbNode);
       ctx.fillText(dbStatusText, rx + 14, ry + 34);
     }
 
@@ -838,8 +831,9 @@
       // Subtitle with Load
       ctx.fillStyle = colors.textMuted;
       ctx.font = '600 10px monospace';
-      const hLoad = host?.load1 !== undefined ? host.load1.toFixed(2) : '0.38';
-      ctx.fillText(`HOST LOAD ${hLoad} · ACTIVE`, rx + 16, ry + 38);
+      const hLoad =
+        host && host.memTotalKb > 0 ? `HOST LOAD ${host.load1.toFixed(2)}` : 'HOST LOAD NO DATA';
+      ctx.fillText(hLoad, rx + 16, ry + 38);
     }
 
     ctx.restore(); // Exit Viewfinder Transform
@@ -1135,8 +1129,10 @@
       aria-label="Node Telemetry"
     >
       <div class="hud-header">
-        <span class="hud-badge {selectedNode.up ? 'ok' : 'err'}">
-          {selectedNode.up ? '200 OK' : 'OFFLINE'}
+        <span
+          class="hud-badge {selectedNode.hasData ? (selectedNode.up ? 'ok' : 'err') : 'nodata'}"
+        >
+          {telemetryLine(selectedNode)}
         </span>
         <strong class="hud-title">{selectedNode.name}</strong>
         <button
@@ -1158,7 +1154,9 @@
 
         <div class="hud-stat-row">
           <span class="hud-label">{t('server.time')}</span>
-          <span class="hud-val bold">{selectedNode.millis} ms</span>
+          <span class="hud-val bold"
+            >{selectedNode.millis !== null ? `${selectedNode.millis} ms` : 'n/a'}</span
+          >
         </div>
 
         <div class="hud-stat-row">
@@ -1178,13 +1176,23 @@
           </div>
           <div class="hud-stat-row">
             <span class="hud-label">Automated Backup</span>
-            <span class="hud-val {selectedNode.backupUp ? 'ok' : 'err'}">
-              {selectedNode.backupUp ? 'ACTIVE (Daily 02:00 UTC)' : 'DEGRADED / CHECK'}
+            <span
+              class="hud-val {selectedNode.backupUp === null
+                ? ''
+                : selectedNode.backupUp
+                  ? 'ok'
+                  : 'err'}"
+            >
+              {selectedNode.backupUp === null
+                ? 'n/a'
+                : selectedNode.backupUp
+                  ? 'ACTIVE'
+                  : 'DEGRADED / CHECK'}
             </span>
           </div>
         {/if}
 
-        {#if selectedNode.isHq && host}
+        {#if selectedNode.isHq && host && host.memTotalKb > 0}
           <div class="hud-divider"></div>
           <div class="hud-stat-row">
             <span class="hud-label">{t('server.load')} (1m)</span>
@@ -1340,6 +1348,12 @@
     background: var(--danger-soft, rgba(165, 39, 31, 0.16));
     color: var(--danger);
     border: 1px solid var(--danger);
+  }
+
+  .hud-badge.nodata {
+    background: var(--surface-2, #242119);
+    color: var(--text-muted);
+    border: 1px solid var(--line);
   }
 
   .hud-title {
