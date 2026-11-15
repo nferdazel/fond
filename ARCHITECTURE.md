@@ -3,15 +3,21 @@
 ## Bentuk
 
 Container tunggal (`fond-api`) melayani JSON API. Web adalah **file statis**
-(dibangun `adapter-static`), diserve Caddy. Tidak ada container web.
+(dibangun `adapter-static`), hari ini masih diserve Caddy langsung dari folder.
 
 ```
 Browser ── HTTPS ──► fond.qouver.com (Caddy)
-                        ├── /            → /srv/qouver/apps/fond/web (statis)
+                        ├── /            → /srv/qouver/apps/fond/web (statis, AKTIF)
+                        │                  atau reverse_proxy 127.0.0.1:8094 (fond-web, siap)
                         └── /api/*       → reverse_proxy 127.0.0.1:8099 (fond-api)
                                                     │
                                             qouver-postgres (DB fond)
 ```
+
+Jalur kedua (container `fond-web` + nginx) sudah dibangun dan di-deploy tiap
+commit yang menyentuh `apps/web`: image `ghcr.io/nferdazel/fond-web:sha-<7>`
+ditarik di VPS, `/healthz` diverifikasi, tag `:local`/`:prev` dirotasi. Blok
+Caddy di host belum dipindah ke 8094, jadi prod masih memakai folder statis.
 
 ## Prinsip
 
@@ -63,11 +69,14 @@ Satu jalur, mengikuti pola cbs/sds/majadu:
 push main
    └─► GitHub webhook ──► ops/scripts/deploy-vps.sh (di VPS)
           ├─ git fetch + reset
-          ├─ podman build API (image Nim) -> localhost/fond-api:local -> restart
-          └─ pnpm run build web -> swap folder statis
+          ├─ podman build API (image Nim) -> localhost/fond-api:local -> restart -> health
+          ├─ pnpm run build web -> swap folder statis (yang dilayani Caddy sekarang)
+          └─ podman pull ghcr.io/nferdazel/fond-web:sha-<7> -> localhost/fond-web:local
+             -> restart fond-web -> /healthz harus melaporkan rev commit itu
 ```
 
-- **Tanpa registry / GHCR.** Tanpa secrets GitHub.
+- **Registry hanya untuk image web.** API tetap dibangun di VPS. Tanpa secrets GitHub:
+  CI memakai `GITHUB_TOKEN` untuk GHCR, VPS menarik paket publik.
 - CI (`.github/workflows/ci.yml`) menjalankan build + test tanpa DB dengan Nim 2.4.0
   (`setup-nim-action`), lalu pemeriksaan web (`pnpm install --frozen-lockfile`,
   `pnpm run check`, `pnpm run format:check`, `pnpm test`, `pnpm run build`) dan gitleaks — bukan
