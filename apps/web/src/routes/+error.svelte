@@ -26,19 +26,19 @@
 <style>
   .box {
     max-width: 34rem;
-    margin: var(--space-6) auto;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-6);
+    margin: var(--space-7) auto;
+    border-top: 2px solid var(--text);
+    padding: var(--space-4) 0 0;
   }
   h1 {
-    font-size: var(--fs-title);
+    font-size: 22px;
     margin: 0 0 var(--space-2);
+    letter-spacing: -0.02em;
   }
   .muted {
     color: var(--text-muted);
     margin: 0 0 var(--space-4);
+    font-size: 0.845rem;
   }
   .detail {
     font-family: var(--font-mono);

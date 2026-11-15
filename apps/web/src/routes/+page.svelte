@@ -46,6 +46,9 @@
     active: t('status.active'),
     paused: t('status.paused'),
     done: t('status.done'),
+    in_progress: t('status.inProgress'),
+    completed: t('status.completed'),
+    planned: t('status.planned'),
     draft: t('invstatus.draft'),
     sent: t('invstatus.sent'),
     paid: t('invstatus.paid'),
@@ -717,13 +720,19 @@
 
   .stamp-active,
   .stamp-done,
+  .stamp-completed,
   .stamp-paid {
     color: var(--ok);
   }
 
-  .stamp-paused,
-  .stamp-draft,
+  .stamp-in_progress,
   .stamp-sent {
+    color: var(--accent);
+  }
+
+  .stamp-paused,
+  .stamp-planned,
+  .stamp-draft {
     color: var(--text-muted);
   }
 

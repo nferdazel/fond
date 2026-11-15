@@ -104,7 +104,10 @@
   const statusLabels = $derived<Record<string, string>>({
     active: t('status.active'),
     paused: t('status.paused'),
-    done: t('status.done')
+    done: t('status.done'),
+    in_progress: t('status.inProgress'),
+    completed: t('status.completed'),
+    planned: t('status.planned')
   });
 
   function derivedRate(p: Project): string {
@@ -624,11 +627,17 @@
   }
 
   .stamp-active,
-  .stamp-done {
+  .stamp-done,
+  .stamp-completed {
     color: var(--ok);
   }
 
-  .stamp-paused {
+  .stamp-in_progress {
+    color: var(--accent);
+  }
+
+  .stamp-paused,
+  .stamp-planned {
     color: var(--text-muted);
   }
 

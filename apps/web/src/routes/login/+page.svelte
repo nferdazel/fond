@@ -108,56 +108,44 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: calc(100dvh - var(--space-7));
-    padding: var(--space-4) 0;
+    min-height: 100dvh;
+    padding: var(--space-6) var(--space-4);
+    background: var(--canvas);
   }
 
+  /* Direction A: the sign-in door is a panel on the canvas, not a bare column. */
   .login-column {
     display: flex;
     flex-direction: column;
     width: 100%;
-    max-width: 26rem;
+    max-width: 24rem;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg);
+    padding: var(--space-5);
   }
 
   .wordmark {
-    margin: var(--space-2) 0 0;
-    font-family: var(--font-sans);
-    font-size: var(--fs-figure);
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 22px;
     font-weight: 600;
-    line-height: 0.86;
-    letter-spacing: -0.045em;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
     color: var(--text);
   }
 
   .wordmark-rule {
     height: 0;
-    margin: var(--space-3) 0 var(--space-5);
-    border-top: var(--rule-ink);
-    transform-origin: left center;
-    animation: rule-draw var(--motion-slow) both;
-  }
-
-  @keyframes rule-draw {
-    from {
-      transform: scaleX(0);
-    }
-    to {
-      transform: scaleX(1);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .wordmark-rule {
-      animation: none;
-      transform: none;
-    }
+    margin: var(--space-3) 0 var(--space-4);
+    border-top: 1px solid var(--line);
   }
 
   .hint {
-    margin: 0 0 var(--space-5);
+    margin: 0 0 var(--space-4);
     color: var(--text-muted);
-    font-size: var(--fs-small);
-    line-height: 1.45;
+    font-size: 12.5px;
+    line-height: 1.5;
   }
 
   .alert-hint {
@@ -169,47 +157,44 @@
     align-items: baseline;
     gap: var(--space-2);
     margin-bottom: var(--space-4);
-    padding: var(--space-2) 0;
-    border-top: 1px solid var(--danger);
-    border-bottom: 1px solid var(--danger);
+    padding: var(--space-2) var(--space-3);
+    border-left: 3px solid var(--danger);
+    background: var(--danger-soft);
+    border-radius: var(--radius-sm);
     color: var(--danger);
   }
 
   .error-label {
-    font-size: var(--fs-micro);
-    font-weight: 700;
-    letter-spacing: 0.08em;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
   }
 
   .error-text {
-    font-size: var(--fs-small);
+    font-size: 12.5px;
   }
 
   form {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: var(--space-3);
   }
 
   .field-group {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: 5px;
   }
 
   .field-label {
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    font-size: 12px;
     color: var(--text-muted);
   }
 
   .field-input {
     width: 100%;
-    min-height: 42px;
-    padding: 0.6rem 0.75rem;
+    min-height: 38px;
+    padding: 0.5rem 0.625rem;
     font-size: var(--fs-body);
   }
 
@@ -221,16 +206,26 @@
 
   .submit-btn {
     width: 100%;
-    min-height: 44px;
+    min-height: 38px;
     margin-top: var(--space-2);
-    font-size: var(--fs-body);
-    font-weight: 600;
-    letter-spacing: 0.01em;
+    font-size: 13px;
+    font-weight: 500;
   }
 
   .door-line {
-    margin: var(--space-5) 0 0;
-    font-size: var(--fs-micro);
+    margin: var(--space-4) 0 0;
+    font-size: 11.5px;
     color: var(--text-muted);
+    text-align: center;
+  }
+
+  @media (max-width: 640px) {
+    .login-wrapper {
+      padding: var(--space-4);
+    }
+
+    .login-column {
+      padding: var(--space-4);
+    }
   }
 </style>

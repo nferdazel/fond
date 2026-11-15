@@ -862,7 +862,6 @@
     display: flex;
     flex-direction: column;
     gap: 7px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
     transition: border-color var(--motion);
   }
 
@@ -1127,9 +1126,8 @@
   .filter-tabs button.active {
     background: var(--surface);
     color: var(--text);
-    font-weight: 700;
-    border-color: var(--line);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+    font-weight: 500;
+    border-color: var(--line-strong);
     border-bottom: 2px solid var(--accent);
   }
 
@@ -1205,27 +1203,29 @@
     gap: var(--space-2);
   }
 
+  .services {
+    gap: 0;
+    border-top: 1px solid var(--line-strong);
+    margin-top: 0;
+  }
+
   .services li {
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: 0.5rem 0.65rem;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
-    transition:
-      background var(--motion),
-      border-color var(--motion);
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    padding: 0.4rem 0.15rem;
+    transition: background var(--motion);
   }
 
   .services li:hover {
-    background: var(--surface-2);
-    border-color: var(--accent);
+    background: var(--surface);
   }
 
   .services li.down {
-    border-color: var(--danger);
     background: var(--danger-soft, rgba(165, 39, 31, 0.1));
   }
 
