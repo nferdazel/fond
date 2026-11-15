@@ -158,16 +158,16 @@ proc registerRoutes*(db: Db, cfg: Config) =
     try:
       node = parseJson(ctx.req.body)
     except CatchableError:
-      await ctx.error(Http400, "data tidak valid")
+      await ctx.error(Http400, "invalid data")
       return
     if node.kind != JObject or appMismatch(node, app.name):
       if node.kind != JObject:
-        await ctx.error(Http400, "data tidak valid")
+        await ctx.error(Http400, "invalid data")
       else:
         await ctx.error(Http403, "app_mismatch")
       return
     if not node.hasKey("events") or node["events"].kind != JArray:
-      await ctx.error(Http400, "data tidak valid")
+      await ctx.error(Http400, "invalid data")
       return
 
     let events = node["events"]

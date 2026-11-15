@@ -7,7 +7,8 @@
 ##
 ## `GET /api/invoices/{id}/pdf` (PDF) ditambahkan di N18: lihat
 ## `billing/invoice_pdf`. Content-type `application/pdf`, `Content-Disposition`
-## inline dengan nama `<nomor invoice>.pdf`, `lang` default "id".
+## inline dengan nama `<nomor invoice>.pdf`, `lang` default "en" (pass
+## `?lang=id` untuk faktur berbahasa Indonesia).
 
 import std/[asyncdispatch, httpcore, json, options, strutils, tables, uri]
 
@@ -19,18 +20,18 @@ import ../http
 import ./helpers
 
 proc langParam(ctx: Ctx): string =
-  ## `?lang=` dari query; default "id" (parity Java `lang == null ? "id" : lang`).
-  ## Hanya "en" (tanpa peduli huruf besar/kecil) yang memilih bahasa Inggris.
+  ## `?lang=` dari query; default "en". Hanya "id" (tanpa peduli huruf
+  ## besar/kecil) yang memilih bahasa Indonesia untuk faktur ke klien lokal.
   let q = ctx.req.url.query
   if q.len == 0:
-    return "id"
+    return "en"
   for part in q.split('&'):
     let eq = part.find('=')
     if eq < 0:
       continue
     if decodeUrl(part[0 ..< eq]) == "lang":
       return decodeUrl(part[eq + 1 .. ^1])
-  "id"
+  "en"
 
 proc registerRoutes*(db: Db, cfg: Config) =
   get("/api/invoices", proc (ctx: Ctx) {.async, gcsafe.} =

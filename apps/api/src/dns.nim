@@ -92,5 +92,5 @@ proc resolveHostAsync*(host: string, port: Port, timeoutMs: int): Future[seq[Res
   if err.len > 0:
     raise newException(IOError, err)
   if addrs.len == 0:
-    raise newException(IOError, "Alamat host tidak ditemukan: " & host)
+    raise newException(IOError, "host not found: " & host)
   return addrs

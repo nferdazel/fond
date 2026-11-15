@@ -63,14 +63,14 @@ proc list*(db: Db): seq[Monitor] =
 
 proc create*(db: Db, input: MonitorInput): Monitor =
   if input.name.strip.len == 0:
-    raise apiError(400, "nama wajib")
+    raise apiError(400, "name is required")
   if input.url.strip.len == 0:
-    raise apiError(400, "url wajib")
+    raise apiError(400, "url is required")
   let kind =
     if input.kind.isSome and input.kind.get.strip.len > 0: input.kind.get
     else: "http"
   if kind != "http" and kind != "push":
-    raise apiError(400, "kind harus http|push")
+    raise apiError(400, "kind must be http or push")
   let intervalSec = if input.intervalSec <= 0: 60 else: input.intervalSec
   withTx(db):
     var id: int64
@@ -79,24 +79,24 @@ proc create*(db: Db, input: MonitorInput): Monitor =
         intervalSec)
     except DbError as e:
       if e.msg.contains("duplicate key") or e.msg.contains("unique") or e.msg.contains("monitor_name_key"):
-        raise apiError(409, "nama monitor sudah dipakai")
+        raise apiError(409, "monitor name is already taken")
       raise e
     if kind == "push":
       discard repository.createPushToken(db, id)
     let created = repository.findById(db, id)
     if created.isNone:
-      raise apiError(404, "monitor tidak ditemukan")
+      raise apiError(404, "monitor not found")
     result = created.get
 
 proc delete*(db: Db, id: int64) =
   withTx(db):
     if not repository.delete(db, id):
-      raise apiError(404, "monitor tidak ditemukan")
+      raise apiError(404, "monitor not found")
 
 proc setActive*(db: Db, id: int64, active: bool) =
   withTx(db):
     if not repository.setActive(db, id, active):
-      raise apiError(404, "monitor tidak ditemukan")
+      raise apiError(404, "monitor not found")
 
 proc incidents*(db: Db, limit: int): seq[Incident] =
   ## Java membatasi limit ke rentang 1..100 (`Math.min(Math.max(limit, 1), 100)`).
@@ -105,6 +105,6 @@ proc incidents*(db: Db, limit: int): seq[Incident] =
 proc heartbeat*(db: Db, token: string) =
   ## Terima heartbeat push monitor. Token tak dikenal → 404 (parity Java).
   if repository.monitorIdByToken(db, token).isNone:
-    raise apiError(404, "token tidak dikenal")
+    raise apiError(404, "unknown token")
   withTx(db):
     repository.touchHeartbeat(db, token)

@@ -42,7 +42,7 @@ proc moneyText(o: RawObject, key: string, ps: var seq[string]): Option[string] =
       return none(string)
     some(m.toPlainString())
   except MoneyError:
-    ps.add "data tidak valid"
+    ps.add "invalid data"
     none(string)
 
 proc isIsoDate(s: string): bool =
@@ -61,7 +61,7 @@ proc dateText(o: RawObject, key: string, ps: var seq[string]): Option[string] =
   if v.isNone:
     return none(string)
   if not isIsoDate(v.get):
-    ps.add "data tidak valid"
+    ps.add "invalid data"
     return none(string)
   some(v.get)
 
@@ -75,7 +75,7 @@ proc projectInput(o: RawObject): tuple[inp: ProjectInput, problems: seq[string]]
     try:
       clientId = parseBiggestInt(cid.get).int64
     except ValueError:
-      ps.add "data tidak valid"
+      ps.add "invalid data"
   let name = o.strValue("name").get("")
   if name.strip.len == 0:
     ps.add "name: must not be blank"
@@ -122,7 +122,7 @@ proc registerRoutes*(db: Db) =
       return
     let body = parseRawBody(ctx)
     if body.isNone:
-      await ctx.error(Http400, "data tidak valid")
+      await ctx.error(Http400, "invalid data")
       return
     let (inp, ps) = projectInput(body.get)
     if ps.len > 0:
@@ -140,7 +140,7 @@ proc registerRoutes*(db: Db) =
       return
     let body = parseRawBody(ctx)
     if body.isNone:
-      await ctx.error(Http400, "data tidak valid")
+      await ctx.error(Http400, "invalid data")
       return
     let (inp, ps) = projectInput(body.get)
     if ps.len > 0:

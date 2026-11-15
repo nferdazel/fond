@@ -82,7 +82,7 @@ proc registerRoutes*(db: Db) =
       return
     let body = parseRawBody(ctx)
     if body.isNone:
-      await ctx.error(Http400, "data tidak valid")
+      await ctx.error(Http400, "invalid data")
       return
     let inp = toInput(body.get)
     let ps = problems(inp)
@@ -101,7 +101,7 @@ proc registerRoutes*(db: Db) =
       return
     let body = parseRawBody(ctx)
     if body.isNone:
-      await ctx.error(Http400, "data tidak valid")
+      await ctx.error(Http400, "invalid data")
       return
     let inp = toInput(body.get)
     let ps = problems(inp)

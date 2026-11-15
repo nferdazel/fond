@@ -62,7 +62,7 @@ proc issuerLines*(cfg: Config): seq[string] =
   ## nama. Alamat boleh berbaris-baris (dipisah `\n`); baris kosong dibuang dan
   ## spasi tepi dipangkas. Email ditambahkan apa adanya.
   if cfg.issuerName.strip.len == 0:
-    result.add "[Nama penerbit belum diisi]"
+    result.add "[Issuer name not set]"
   else:
     result.add cfg.issuerName
   if cfg.issuerAddress.strip.len > 0:

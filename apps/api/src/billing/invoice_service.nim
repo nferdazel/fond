@@ -30,11 +30,11 @@ proc zeroPad(n, width: int): string =
 
 proc requireClient(db: Db, clientId: int) =
   if not freelanceRepo.clientExists(db, int64(clientId)):
-    raiseApi(Http400, "klien tidak ditemukan")
+    raiseApi(Http400, "client not found")
 
 proc requireProject(db: Db, projectId: Option[int]) =
   if projectId.isSome and not freelanceRepo.projectExists(db, int64(projectId.get)):
-    raiseApi(Http400, "project tidak ditemukan")
+    raiseApi(Http400, "project not found")
 
 proc fitsNumeric(value: Money, precision, scale: int): bool =
   ## Padanan `InvoiceService.fitsNumeric`: bulatkan ke `scale` dulu (seperti
@@ -48,7 +48,7 @@ proc validate(inp: InvoiceInput) =
   ## multi-error tidak mungkin dicapai dengan satu `raise` — deviasi dicatat di
   ## audit. Pesan mengikuti pesan bawaan Hibernate Validator.
   if inp.items.len == 0:
-    raiseApi(Http400, "invoice harus punya minimal satu item")
+    raiseApi(Http400, "invoice must have at least one item")
   if not validIssuedAt(inp.issuedAt):
     raiseApi(Http400, "issuedAt: must be a valid ISO-8601 date")
   if inp.dueDays < 0:
@@ -56,7 +56,7 @@ proc validate(inp: InvoiceInput) =
   if inp.dueDays > high(int32):
     # Java: `int dueDays` — di luar int32 gagal deserialisasi (400). Di sini
     # int64, jadi tanpa cek ini nilai besar lolos ke kolom INTEGER → 500.
-    raiseApi(Http400, "data tidak valid")
+    raiseApi(Http400, "invalid data")
   # `issued_at + due_days` dievaluasi SQL untuk SETIAP baris invoice
   # (`invoice_repo.nim`), dan PostgreSQL menolak DATE di luar tahun 5874897: satu
   # invoice ber-`dueDays` ekstrem membuat `GET /api/invoices` 500 PERMANEN
@@ -66,16 +66,16 @@ proc validate(inp: InvoiceInput) =
     try: parseInt(dateOrToday(inp.issuedAt)[0 .. 3])
     except ValueError: 0
   if issuedYear > 0 and inp.dueDays > (5874897 - issuedYear) * 365:
-    raiseApi(Http400, "data tidak valid")
+    raiseApi(Http400, "invalid data")
   if inp.currency.isSome and inp.currency.get.len != 3:
     raiseApi(Http400, "currency: size must be between 3 and 3")
   if inp.exchangeRate.isSome and inp.exchangeRate.get.signum <= 0:
     raiseApi(Http400, "exchangeRate: must be greater than 0")
   if inp.taxRate.isSome and (inp.taxRate.get.signum < 0 or
       inp.taxRate.get.cmp(moneyFromInt(1)) > 0):
-    raiseApi(Http400, "tarif pajak tidak wajar")
+    raiseApi(Http400, "unreasonable tax rate")
   if inp.exchangeRate.isSome and not fitsNumeric(inp.exchangeRate.get, 18, 6):
-    raiseApi(Http400, "kurs terlalu besar")
+    raiseApi(Http400, "exchange rate too large")
   if inp.notes.isSome and javaLen(inp.notes.get) > 1000:
     raiseApi(Http400, "notes: size must be between 0 and 1000")
   for it in inp.items:
@@ -89,15 +89,15 @@ proc validate(inp: InvoiceInput) =
       # Indonesia di bawah.
       raiseApi(Http400, "quantity: must be greater than or equal to 0")
     if it.quantity.signum == 0:
-      raiseApi(Http400, "kuantitas item harus lebih dari 0")
+      raiseApi(Http400, "item quantity must be greater than 0")
     if it.unitPrice.signum < 0:
       raiseApi(Http400, "unitPrice: must be greater than or equal to 0")
     if not fitsNumeric(it.quantity, 12, 2):
-      raiseApi(Http400, "kuantitas item terlalu besar")
+      raiseApi(Http400, "item quantity too large")
     if not fitsNumeric(it.unitPrice, 14, 2):
-      raiseApi(Http400, "harga satuan item terlalu besar")
+      raiseApi(Http400, "item unit price too large")
     if not fitsNumeric(lineAmount(it.quantity, it.unitPrice), 14, 2):
-      raiseApi(Http400, "total baris item terlalu besar")
+      raiseApi(Http400, "item line total too large")
 
 proc insertItems(db: Db, invoiceId: int, items: seq[InvoiceItemInput]) =
   var order = 0
@@ -118,20 +118,20 @@ proc list*(db: Db): seq[Invoice] =
 proc get*(db: Db, id: int): Invoice =
   let inv = findById(db, id)
   if inv.isNone:
-    raiseApi(Http404, "invoice tidak ditemukan")
+    raiseApi(Http404, "invoice not found")
   inv.get
 
 proc requireEditable(db: Db, id: int): Invoice =
   let current = findById(db, id)
   if current.isNone:
-    raiseApi(Http404, "invoice tidak ditemukan")
+    raiseApi(Http404, "invoice not found")
   if current.get.status == "void":
-    raiseApi(Http409, "invoice sudah dibatalkan (void)")
+    raiseApi(Http409, "invoice is already voided")
   current.get
 
 proc create*(db: Db, inp: InvoiceInput): Invoice =
   if inp.clientId.isNone:
-    raiseApi(Http400, "klien tidak ditemukan")
+    raiseApi(Http400, "client not found")
   requireClient(db, inp.clientId.get)
   requireProject(db, inp.projectId)
   validate(inp)
@@ -151,12 +151,12 @@ proc create*(db: Db, inp: InvoiceInput): Invoice =
       # UNIQUE(number): dua pembuatan bersamaan bisa mengambil nomor yang sama.
       if e.msg.toLowerAscii.contains("duplicate key") or
           e.msg.toLowerAscii.contains("unique"):
-        raiseApi(Http409, "nomor invoice bentrok; coba lagi")
+        raiseApi(Http409, "invoice number conflict; try again")
       raise
 
 proc update*(db: Db, id: int, inp: InvoiceInput): Invoice =
   if inp.clientId.isNone:
-    raiseApi(Http400, "klien tidak ditemukan")
+    raiseApi(Http400, "client not found")
   requireClient(db, inp.clientId.get)
   requireProject(db, inp.projectId)
   validate(inp)
@@ -168,7 +168,7 @@ proc update*(db: Db, id: int, inp: InvoiceInput): Invoice =
     let taxRate = if inp.taxRate.isSome: inp.taxRate.get else: zero(0)
     if not updateHeader(db, id, inp.clientId.get, inp.projectId, currency, rate,
         dateOrToday(inp.issuedAt), inp.dueDays, taxRate, inp.notes):
-      raiseApi(Http404, "invoice tidak ditemukan")
+      raiseApi(Http404, "invoice not found")
     deleteItems(db, id)
     insertItems(db, id, inp.items)
     # A-38: total/kurs bisa berubah di sini, jadi status diselaraskan ulang —
@@ -179,20 +179,20 @@ proc update*(db: Db, id: int, inp: InvoiceInput): Invoice =
 proc updateStatus*(db: Db, id: int, status: Option[string]): Invoice =
   let s = if status.isSome: status.get else: ""
   if s.len == 0 or s notin validStatus:
-    raiseApi(Http400, "status tidak valid")
+    raiseApi(Http400, "invalid status")
   discard requireEditable(db, id)
   db.withTx:
     if not invoice_repo.updateStatus(db, id, s):
-      raiseApi(Http404, "invoice tidak ditemukan")
+      raiseApi(Http404, "invoice not found")
     result = findById(db, id).get
 
 proc delete*(db: Db, id: int) =
   db.withTx:
     try:
       if not invoice_repo.delete(db, id):
-        raiseApi(Http404, "invoice tidak ditemukan")
+        raiseApi(Http404, "invoice not found")
     except DbError as e:
       # FK: masih ada pembayaran menunjuk invoice ini.
       if e.msg.toLowerAscii.contains("foreign key"):
-        raiseApi(Http409, "invoice punya pembayaran; hapus pembayarannya dulu")
+        raiseApi(Http409, "invoice has payments; delete them first")
       raise

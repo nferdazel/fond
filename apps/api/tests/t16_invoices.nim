@@ -133,11 +133,11 @@ suite "status":
     inp.items = @[item("x", "1", "1000")]
     let inv = create(db, inp)
     check updateStatus(db, inv.id, some("sent")).status == "sent"
-    expectApi(Http400, "status tidak valid"):
+    expectApi(Http400, "invalid status"):
       discard updateStatus(db, inv.id, some("bogus"))
-    expectApi(Http400, "status tidak valid"):
+    expectApi(Http400, "invalid status"):
       discard updateStatus(db, inv.id, none(string))
-    expectApi(Http404, "invoice tidak ditemukan"):
+    expectApi(Http404, "invoice not found"):
       discard updateStatus(db, 999999, some("sent"))
 
   test "void final: tak bisa diubah/dihidupkan":
@@ -148,9 +148,9 @@ suite "status":
     inp.items = @[item("x", "1", "1000")]
     let inv = create(db, inp)
     check updateStatus(db, inv.id, some("void")).status == "void"
-    expectApi(Http409, "invoice sudah dibatalkan (void)"):
+    expectApi(Http409, "invoice is already voided"):
       discard updateStatus(db, inv.id, some("sent"))
-    expectApi(Http409, "invoice sudah dibatalkan (void)"):
+    expectApi(Http409, "invoice is already voided"):
       discard update(db, inv.id, inp)
 
 suite "validasi ukuran NUMERIC (400, bukan 500)":
@@ -160,23 +160,23 @@ suite "validasi ukuran NUMERIC (400, bukan 500)":
     var inp = baseInput(cid, 0)
     inp.projectId = none(int)
     inp.items = @[]
-    expectApi(Http400, "invoice harus punya minimal satu item"):
+    expectApi(Http400, "invoice must have at least one item"):
       discard create(db, inp)
 
     inp.items = @[item("nol", "0", "100")]
-    expectApi(Http400, "kuantitas item harus lebih dari 0"):
+    expectApi(Http400, "item quantity must be greater than 0"):
       discard create(db, inp)
 
     inp.items = @[item("besar", "1", "1000000000000")] # 13 digit integer
-    expectApi(Http400, "harga satuan item terlalu besar"):
+    expectApi(Http400, "item unit price too large"):
       discard create(db, inp)
 
     inp.items = @[item("besar", "1000000", "100000000")] # amount > NUMERIC(14,2)
-    expectApi(Http400, "total baris item terlalu besar"):
+    expectApi(Http400, "item line total too large"):
       discard create(db, inp)
 
     inp.items = @[item("kuantitas", "10000000000", "1")] # > NUMERIC(12,2)
-    expectApi(Http400, "kuantitas item terlalu besar"):
+    expectApi(Http400, "item quantity too large"):
       discard create(db, inp)
 
   test "batas @NotBlank/@Size/positif seperti bean validation Java":
@@ -209,10 +209,10 @@ suite "validasi ukuran NUMERIC (400, bukan 500)":
     # `int dueDays` di Java: di luar int32 = gagal deserialisasi (400), bukan 500.
     inp.notes = none(string)
     inp.dueDays = int(high(int32)) + 1
-    expectApi(Http400, "data tidak valid"):
+    expectApi(Http400, "invalid data"):
       discard create(db, inp)
 
-  test "description absen di JSON = string kosong (bukan 'data tidak valid')":
+  test "description absen di JSON = string kosong (bukan 'invalid data')":
     resetSchema(db)
     let cid = seedClient()
     let inp = parseInvoiceInput("{\"clientId\":" & $cid &
@@ -242,11 +242,11 @@ suite "validasi ukuran NUMERIC (400, bukan 500)":
     # membuat SELURUH `GET /api/invoices` 500 — dan invoice yang sudah `sent`
     # tak bisa dihapus lagi dari API.
     inp.dueDays = 2146000000
-    expectApi(Http400, "data tidak valid"):
+    expectApi(Http400, "invalid data"):
       discard create(db, inp)
 
     inp.dueDays = int(high(int32))
-    expectApi(Http400, "data tidak valid"):
+    expectApi(Http400, "invalid data"):
       discard create(db, inp)
 
     inp.dueDays = 36500 # 100 tahun: tetap wajar untuk PostgreSQL
@@ -265,7 +265,7 @@ suite "validasi ukuran NUMERIC (400, bukan 500)":
 
     # …sedangkan nol lolos bean lalu ditolak `InvoiceService.validate`.
     inp.items = @[item("nol", "0", "100")]
-    expectApi(Http400, "kuantitas item harus lebih dari 0"):
+    expectApi(Http400, "item quantity must be greater than 0"):
       discard create(db, inp)
 
   test "batas muat NUMERIC(14,2) diterima":
@@ -281,13 +281,13 @@ suite "klien/project":
     resetSchema(db)
     var inp = baseInput(999999, 0)
     inp.items = @[item("x", "1", "1")]
-    expectApi(Http400, "klien tidak ditemukan"):
+    expectApi(Http400, "client not found"):
       discard create(db, inp)
 
     let cid = seedClient()
     inp.clientId = some(cid)
     inp.projectId = some(999999)
-    expectApi(Http400, "project tidak ditemukan"):
+    expectApi(Http400, "project not found"):
       discard create(db, inp)
 
 suite "hapus":
@@ -302,7 +302,7 @@ suite "hapus":
       "INSERT INTO payment (invoice_id, paid_at, amount, currency, " &
         "exchange_rate, amount_idr) VALUES (?, '2026-10-05', 100, 'IDR', 1, 100)",
       arg(inv.id))
-    expectApi(Http409, "invoice punya pembayaran; hapus pembayarannya dulu"):
+    expectApi(Http409, "invoice has payments; delete them first"):
       delete(db, inv.id)
 
   test "invoice tanpa pembayaran dihapus; yang hilang 404":
@@ -313,7 +313,7 @@ suite "hapus":
     inp.items = @[item("x", "1", "100")]
     let inv = create(db, inp)
     delete(db, inv.id)
-    expectApi(Http404, "invoice tidak ditemukan"):
+    expectApi(Http404, "invoice not found"):
       discard get(db, inv.id)
 
 suite "daftar":
@@ -361,7 +361,7 @@ suite "pemetaan nilai ala Java (A-15, A-16)":
     check create(db, inp).number.len > 0
 
     # String yang BUKAN angka tetap 400, bukan diterima diam-diam.
-    expectApi(Http400, "data tidak valid"):
+    expectApi(Http400, "invalid data"):
       discard parseInvoiceInput("{\"clientId\":" & $cid &
         ",\"dueDays\":\"abc\",\"items\":[{\"description\":\"x\"," &
         "\"quantity\":\"1\",\"unitPrice\":\"1\"}]}")
@@ -418,17 +418,17 @@ suite "cabang validasi invoice (A-45)":
     inp.exchangeRate = some(parseMoney("1"))
 
     inp.taxRate = some(parseMoney("-0.01"))
-    expectApi(Http400, "tarif pajak tidak wajar"):
+    expectApi(Http400, "unreasonable tax rate"):
       discard create(db, inp)
 
     inp.taxRate = some(parseMoney("1.01"))
-    expectApi(Http400, "tarif pajak tidak wajar"):
+    expectApi(Http400, "unreasonable tax rate"):
       discard create(db, inp)
     inp.taxRate = none(Money)
 
     # Di luar jangkauan NUMERIC(18,6) kolom kurs.
     inp.exchangeRate = some(parseMoney("1000000000000"))
-    expectApi(Http400, "kurs terlalu besar"):
+    expectApi(Http400, "exchange rate too large"):
       discard create(db, inp)
     inp.exchangeRate = some(parseMoney("1"))
 

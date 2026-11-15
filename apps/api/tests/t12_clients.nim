@@ -148,7 +148,7 @@ suite "klien service":
       check false
     except ApiError as e:
       check e.status == 404
-      check e.msg == "klien tidak ditemukan"
+      check e.msg == "client not found"
 
   test "update hilang -> 404, delete hilang -> 404":
     resetSchema(db)
@@ -174,7 +174,7 @@ suite "klien service":
       check false
     except ApiError as e:
       check e.status == 409
-      check e.msg == "klien masih dipakai (mis. project)"
+      check e.msg == "client is still in use (e.g. a project)"
 
 suite "wire klien":
   test "null -> null, string dikutip":

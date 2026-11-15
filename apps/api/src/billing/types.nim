@@ -151,13 +151,13 @@ proc toJson*(p: Payment): JsonNode =
 proc parseRaw*(raw: string): JsonNode =
   ## Parse body dengan literal angka dibiarkan sebagai teks mentah.
   if raw.len == 0:
-    raiseApi(Http400, "data tidak valid")
+    raiseApi(Http400, "invalid data")
   try:
     result = parseJson(raw, rawIntegers = true, rawFloats = true)
   except CatchableError:
-    raiseApi(Http400, "data tidak valid")
+    raiseApi(Http400, "invalid data")
   if result.kind != JObject:
-    raiseApi(Http400, "data tidak valid")
+    raiseApi(Http400, "invalid data")
 
 proc field(n: JsonNode, key: string): JsonNode =
   if n.kind == JObject and n.hasKey(key): n[key] else: nil
@@ -181,15 +181,15 @@ proc optIntField*(n: JsonNode, key: string): Option[int] =
   let f = field(n, key)
   if f == nil or f.kind == JNull: return none(int)
   let t = numText(f)
-  if t.isNone: raiseApi(Http400, "data tidak valid")
+  if t.isNone: raiseApi(Http400, "invalid data")
   try:
     some(parseInt(t.get))
   except ValueError:
-    raiseApi(Http400, "data tidak valid")
+    raiseApi(Http400, "invalid data")
 
 proc reqIntField*(n: JsonNode, key: string): int =
   let v = optIntField(n, key)
-  if v.isNone: raiseApi(Http400, "data tidak valid")
+  if v.isNone: raiseApi(Http400, "invalid data")
   v.get
 
 proc optStrField*(n: JsonNode, key: string): Option[string] =
@@ -207,19 +207,19 @@ proc optStrField*(n: JsonNode, key: string): Option[string] =
 
 proc reqStrField*(n: JsonNode, key: string): string =
   let v = optStrField(n, key)
-  if v.isNone: raiseApi(Http400, "data tidak valid")
+  if v.isNone: raiseApi(Http400, "invalid data")
   v.get
 
 proc optMoneyField*(n: JsonNode, key: string): Option[Money] =
   let f = field(n, key)
   if f == nil or f.kind == JNull: return none(Money)
   let t = numText(f)
-  if t.isNone: raiseApi(Http400, "data tidak valid")
+  if t.isNone: raiseApi(Http400, "invalid data")
   some(parseMoney(t.get)) # MoneyError dipetakan 400 di rute
 
 proc reqMoneyField*(n: JsonNode, key: string): Money =
   let v = optMoneyField(n, key)
-  if v.isNone: raiseApi(Http400, "data tidak valid")
+  if v.isNone: raiseApi(Http400, "invalid data")
   v.get
 
 proc validDate(s: string): bool =
@@ -244,10 +244,10 @@ proc parseInvoiceInput*(raw: string): InvoiceInput =
 
   let items = field(n, "items")
   if items == nil or items.kind != JArray:
-    raiseApi(Http400, "data tidak valid")
+    raiseApi(Http400, "invalid data")
   for el in items.elems:
     if el.kind != JObject:
-      raiseApi(Http400, "data tidak valid")
+      raiseApi(Http400, "invalid data")
     result.items.add InvoiceItemInput(
       description: optStrField(el, "description").get(""),
       quantity: reqMoneyField(el, "quantity"),

@@ -32,8 +32,8 @@ proc pesanUp*(m: Monitor): string =
   "🟢 UP: " & m.name & "\n" & m.url
 
 proc pesanMacet*(ageSec: int): string =
-  "⚠️ fond monitor: scheduler tampak MACET (tidak ada cek baru " &
-    $ageSec & " dtk)."
+  "⚠️ fond monitor: scheduler looks STUCK (no new check for " &
+    $ageSec & "s)."
 
 proc kirim*(cfg: Config, teks: string) {.async, gcsafe.} =
   ## Catat selalu, kirim bila Telegram terkonfigurasi.

@@ -147,13 +147,13 @@ suite "penulis PDF (murni, tanpa DB)":
 
   test "penerbit kosong -> penanda jujur, tanpa nama karangan":
     let lines = issuerLines(Config())
-    check lines == @["[Nama penerbit belum diisi]"]
+    check lines == @["[Issuer name not set]"]
     let inv = Invoice(number: "INV-2026-0002", currency: "IDR",
       exchangeRate: parseMoney("1"), issuedAt: "2026-10-03", dueDays: 0,
       taxRate: parseMoney("0"), subtotal: parseMoney("0"), taxAmount:
       parseMoney("0"), total: parseMoney("0"), items: @[])
     let pdf = renderInvoicePdf(inv, lines, "id")
-    check pdf.contains("[Nama penerbit belum diisi]")
+    check pdf.contains("[Issuer name not set]")
 
   test "issuerLines: alamat berbaris, baris kosong dibuang, spasi dipangkas":
     let lines = issuerLines(Config(issuerName: "PT Contoh",

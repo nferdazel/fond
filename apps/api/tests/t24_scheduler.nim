@@ -160,7 +160,7 @@ proc monitorContoh(nama, url: string, kind = "http"): int64 =
 
 proc toMonitorAktif(id: int64): Monitor =
   let m = db.findById(id)
-  doAssert m.isSome, "monitor tidak ditemukan"
+  doAssert m.isSome, "monitor not found"
   m.get
 
 proc hasilUp(): HasilProbe =
@@ -205,7 +205,7 @@ suite "scheduler monitor (N24)":
     # Belum ada heartbeat sama sekali.
     let pertama = cekPush(db, m, 1)
     check pertama.verdict == vDown
-    check pertama.cause.get == "belum ada heartbeat"
+    check pertama.cause.get == "no heartbeat yet"
 
     # Heartbeat baru -> pulih (insiden ditutup). Token push dibuat seperti
     # service (kind push -> satu token unik).
@@ -254,7 +254,7 @@ suite "scheduler monitor (N24)":
 
     let salah = waitFor probeTcp("tanpa-port")
     check not salah.up
-    check salah.error.get == "format tcp harus host:port"
+    check salah.error.get == "tcp format must be host:port"
 
   test "putaran: probe + catat + transisi insiden bekerja bersama":
     ensureStub()
@@ -323,7 +323,7 @@ suite "scheduler monitor (N24)":
     check pesanDown(m, none(string)) == "🔴 DOWN: sds\nhttps://sds.qouver.com"
     check pesanUp(m) == "🟢 UP: sds\nhttps://sds.qouver.com"
     check pesanMacet(301) ==
-      "⚠️ fond monitor: scheduler tampak MACET (tidak ada cek baru 301 dtk)."
+      "⚠️ fond monitor: scheduler looks STUCK (no new check for 301s)."
 
   test "notifier: tanpa Telegram = no-op (tidak menyentuh jaringan)":
     ensureStub()
@@ -439,7 +439,7 @@ suite "scheduler: inti (A-47)":
       "SELECT count(*) AS n FROM check_result WHERE monitor_id = ?", arg(int(id)))
     check sisa.get.intv("n") == 1
 
-  test "selfCheck: cek terakhir tua -> notifikasi MACET, cek segar -> diam":
+  test "selfCheck: cek terakhir tua -> notifikasi STUCK, cek segar -> diam":
     ensureStub()
     telegramApiBase = "http://127.0.0.1:" & $stubPort
     kodeStub = 200
@@ -455,7 +455,7 @@ suite "scheduler: inti (A-47)":
     cfg.monitorStaleSeconds = 60
     waitFor selfCheck(db, cfg)
     check badanTerakhir.len > 0
-    check badanTerakhir.contains("MACET")
+    check badanTerakhir.contains("STUCK")
 
     # Hasil cek segar + putaran baru -> tidak macet, tidak ada notifikasi.
     badanTerakhir = ""
@@ -525,11 +525,11 @@ suite "probe: port, Host, IPv6 (A-23/A-24/A-25)":
 
     let tcp = waitFor probeTcp("127.0.0.1:" & $palsu)
     check not tcp.up
-    check tcp.error.get.contains("tidak sah")
+    check tcp.error.get.contains("out of range")
 
     let http = waitFor probeHttp("http://127.0.0.1:" & $palsu & "/ok")
     check not http.up
-    check http.error.get.contains("tidak sah")
+    check http.error.get.contains("out of range")
 
     waitFor sleepAsync(100)
     check tersambung == 0        # tidak pernah menghubungi port hasil potongan
