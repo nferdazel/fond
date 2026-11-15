@@ -164,8 +164,8 @@
             aria-pressed={filterClientId === null}
             onclick={() => (filterClientId = null)}
           >
-            <span class="row-name">
-              {t('work.all')}
+            <span class="row-name-wrap">
+              <span class="row-name">{t('work.all')}</span>
               <span class="row-name-rule" aria-hidden="true"></span>
             </span>
             <span class="row-meta">{clientProjects(projects.length)}</span>
@@ -180,8 +180,8 @@
               aria-pressed={filterClientId === c.id}
               onclick={() => (filterClientId = c.id)}
             >
-              <span class="row-name">
-                {c.name}
+              <span class="row-name-wrap">
+                <span class="row-name">{c.name}</span>
                 <span class="row-name-rule" aria-hidden="true"></span>
               </span>
               <span class="row-meta">
@@ -233,66 +233,70 @@
       </p>
     {/if}
 
-    <DataTable
-      empty={shown.length === 0}
-      emptyText={projectsFailed ? t('work.projectsFailed') : t('projects.empty')}
-      caption={t('projects.title')}
-    >
-      {#snippet head()}
-        <tr>
-          <th>{t('projects.name')}</th>
-          <th>{t('projects.client')}</th>
-          <th>{t('projects.status')}</th>
-          <th class="th-right">{t('projects.price')}</th>
-          <th class="th-right">{t('work.effectiveRate')}</th>
-          <th>{t('work.timeline')}</th>
-          <th class="th-right"></th>
-        </tr>
-      {/snippet}
-      {#snippet body()}
-        {#each shown as p (p.id)}
+    {#if projectsFailed && shown.length === 0}
+      <!-- The error line above is the only message; the empty box would repeat it. -->
+    {:else}
+      <DataTable
+        empty={shown.length === 0}
+        emptyText={t('projects.empty')}
+        caption={t('projects.title')}
+      >
+        {#snippet head()}
           <tr>
-            <td class="r-main">
-              <span class="project-title">{p.name}</span>
-            </td>
-            <td class="r-sub">{p.clientName}</td>
-            <td>
-              <span class="status-stamp stamp-{p.status}">
-                {statusLabels[p.status] ?? p.status}
-              </span>
-            </td>
-            <td class="r-num td-right mono">
-              {#if p.price !== null}
-                <span class="curr-prefix">{p.currency}</span>
-                {p.price.toLocaleString(i18n.intlLocale())}
-              {:else}
-                <span class="muted">—</span>
-              {/if}
-            </td>
-            <td class="r-num td-right mono rate-val">{derivedRate(p)}</td>
-            <td class="r-sub mono dates-cell">{dateRange(p)}</td>
-            <td class="table-actions">
-              <button
-                type="button"
-                class="action-btn"
-                onclick={() => (projectDialog = { open: true, editing: p })}
-                aria-label="{t('common.edit')} {p.name}"
-              >
-                {t('common.edit')}
-              </button>
-              <button
-                type="button"
-                class="action-btn danger"
-                onclick={() => (pendingDelete = { kind: 'project', id: p.id, name: p.name })}
-                aria-label="{t('common.delete')} {p.name}"
-              >
-                {t('common.delete')}
-              </button>
-            </td>
+            <th>{t('projects.name')}</th>
+            <th>{t('projects.client')}</th>
+            <th>{t('projects.status')}</th>
+            <th class="th-right">{t('projects.price')}</th>
+            <th class="th-right">{t('work.effectiveRate')}</th>
+            <th>{t('work.timeline')}</th>
+            <th class="th-right"></th>
           </tr>
-        {/each}
-      {/snippet}
-    </DataTable>
+        {/snippet}
+        {#snippet body()}
+          {#each shown as p (p.id)}
+            <tr>
+              <td class="r-main">
+                <span class="project-title">{p.name}</span>
+              </td>
+              <td class="r-sub">{p.clientName}</td>
+              <td>
+                <span class="status-stamp stamp-{p.status}">
+                  {statusLabels[p.status] ?? p.status}
+                </span>
+              </td>
+              <td class="r-num td-right mono">
+                {#if p.price !== null}
+                  <span class="curr-prefix">{p.currency}</span>
+                  {p.price.toLocaleString(i18n.intlLocale())}
+                {:else}
+                  <span class="muted">—</span>
+                {/if}
+              </td>
+              <td class="r-num td-right mono rate-val">{derivedRate(p)}</td>
+              <td class="r-sub mono dates-cell">{dateRange(p)}</td>
+              <td class="table-actions">
+                <button
+                  type="button"
+                  class="action-btn"
+                  onclick={() => (projectDialog = { open: true, editing: p })}
+                  aria-label="{t('common.edit')} {p.name}"
+                >
+                  {t('common.edit')}
+                </button>
+                <button
+                  type="button"
+                  class="action-btn danger"
+                  onclick={() => (pendingDelete = { kind: 'project', id: p.id, name: p.name })}
+                  aria-label="{t('common.delete')} {p.name}"
+                >
+                  {t('common.delete')}
+                </button>
+              </td>
+            </tr>
+          {/each}
+        {/snippet}
+      </DataTable>
+    {/if}
   </section>
 {/if}
 
@@ -487,12 +491,20 @@
     transform: none;
   }
 
-  .row-name {
+  /* Grid placement lives on the wrapper: the rule must not sit inside the
+     element that clips the ellipsis. */
+  .row-name-wrap {
     grid-column: 1;
     justify-self: start;
     position: relative;
     display: inline-block;
     max-width: 100%;
+    /* room for the rule that hangs below: it must not strike the line under it */
+    margin-bottom: var(--space-2);
+  }
+
+  .row-name {
+    display: block;
     font-family: var(--font-sans);
     font-size: var(--fs-h2);
     font-weight: 600;
@@ -508,7 +520,7 @@
     position: absolute;
     left: 0;
     right: 0;
-    bottom: -3px;
+    bottom: -4px;
     height: 2px;
     background: var(--accent);
     opacity: 0;
