@@ -301,12 +301,6 @@
             >{invoices.length} {t('invoices.title').toLowerCase()}</span
           >
         </div>
-        {#if invoices.length > 0}
-          <div class="ledger-aggregate mono">
-            <span class="muted">{t('invoices.ledgerTotal')}</span>
-            <strong>{money(totalLedgerSum, 'IDR')}</strong>
-          </div>
-        {/if}
       </div>
 
       {#if paymentsWarning}
@@ -341,15 +335,13 @@
                   <span class="client-name" title={inv.clientName}>{inv.clientName}</span>
                   <span class="date-sub mono">{t('invoices.issued')} {inv.issuedAt}</span>
                 </td>
-                <td>
-                  <div class="stamp-wrap">
-                    <span class="invoice-stamp stamp-{inv.status}">
-                      {statusLabels[inv.status] ?? inv.status}
-                    </span>
-                    {#if inv.overdue}
-                      <span class="overdue-stamp">{t('invoices.overdue')}</span>
-                    {/if}
-                  </div>
+                <td class="st-cell">
+                  <span class="status-word status-{inv.status}">
+                    {statusLabels[inv.status] ?? inv.status}
+                  </span>
+                  {#if inv.overdue}
+                    <span class="overdue-mark">{t('invoices.overdue')}</span>
+                  {/if}
                 </td>
                 <td class="td-right r-amt mono">
                   <span class="curr-tag">{inv.currency}</span>
@@ -389,6 +381,12 @@
         </DataTable>
       </div>
       {#if invoices.length > 0}
+        <!-- The total closes the ledger: the receipt's last line, on the rule. -->
+        <div class="ledger-total">
+          <span class="visually-hidden">{t('invoices.ledgerTotal')}</span>
+          <span class="total-currency mono">IDR</span>
+          <span class="total-figure mono">{totalLedgerSum.toLocaleString(i18n.intlLocale())}</span>
+        </div>
         <p class="scroll-hint">{t('common.scrollHint')}</p>
       {/if}
     {/if}
@@ -683,11 +681,14 @@
     padding: var(--space-5) 0;
   }
 
+  /* Pending request only: composite-only pulse (scaleX + opacity), never width.
+     Sits where the ledger renders so the page does not jump. */
   .pulse-bar {
     height: 3px;
     width: 6rem;
     background: var(--accent);
     margin-bottom: var(--space-2);
+    transform-origin: left;
     animation: barPulse 1s ease-in-out infinite alternate;
   }
 
@@ -738,10 +739,61 @@
     color: var(--text-muted);
   }
 
-  .ledger-aggregate {
-    font-size: 0.85rem;
+  /* The ledger's closing line. The 2px ink rule is a pseudo-element, not a
+     border, because a border cannot be scaled and this rule has to draw once
+     from the left. Rule width == table width at desktop. */
+  .ledger-total {
+    position: relative;
+    margin-top: var(--space-4);
+    padding-top: var(--space-3);
     display: flex;
-    gap: 0.35rem;
+    justify-content: flex-end;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+
+  .ledger-total::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--text);
+    transform-origin: left;
+    animation: totalDraw var(--motion-slow) both;
+  }
+
+  @keyframes totalDraw {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  /* Must sit after both animated rules: same specificity, so a block placed
+     earlier loses the cascade and never cancels anything. */
+  @media (prefers-reduced-motion: reduce) {
+    .pulse-bar,
+    .ledger-total::before {
+      animation: none;
+    }
+  }
+
+  .total-currency {
+    font-size: var(--fs-label);
+    color: var(--text-muted);
+    letter-spacing: 0.04em;
+  }
+
+  .total-figure {
+    font-size: var(--fs-h2);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
   }
 
   /* Invoice Table Cells */
@@ -801,63 +853,44 @@
     font-size: var(--fs-label);
   }
 
-  .stamp-wrap {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    flex-wrap: wrap;
-  }
-
-  /* Status Stamps */
-  .invoice-stamp {
-    display: inline-block;
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    padding: 0.12rem 0.5rem;
-    border: 1.5px solid currentColor;
-    border-radius: var(--radius-sm);
+  /* Status is a word, not a stamp. Only overdue carries terracotta, and it is
+     the only terracotta object in tbody. */
+  .st-cell {
     white-space: nowrap;
-    line-height: 1.2;
   }
 
-  .stamp-draft {
-    border-color: var(--line);
+  .status-word {
+    font-size: var(--fs-small);
+    color: var(--text);
+  }
+
+  .status-draft,
+  .status-sent,
+  .status-void {
     color: var(--text-muted);
-    background: var(--surface-2);
   }
 
-  .stamp-sent {
-    border-color: var(--accent);
-    color: var(--accent);
-    background: var(--accent-soft);
-  }
-
-  .stamp-paid {
-    border-color: var(--ok);
-    color: var(--ok);
-    background: var(--ok-soft);
-  }
-
-  .stamp-void {
-    border-color: var(--danger);
-    color: var(--danger);
-    background: var(--danger-soft);
+  .status-void {
     text-decoration: line-through;
   }
 
-  .overdue-stamp {
-    font-size: 0.68rem;
+  .status-paid {
+    color: var(--ok);
+    font-weight: 600;
+  }
+
+  .overdue-mark {
+    display: block;
+    width: fit-content;
+    margin-top: var(--space-1);
+    padding-top: 3px;
+    border-top: 2px solid var(--accent);
     font-family: var(--font-mono);
-    font-weight: 700;
+    font-size: var(--fs-micro);
+    font-weight: 600;
     text-transform: uppercase;
-    color: var(--danger);
-    background: var(--danger-soft);
-    border: 1px solid var(--danger);
-    border-radius: var(--radius-sm);
-    padding: 0.08rem 0.35rem;
+    letter-spacing: 0.06em;
+    color: var(--accent);
   }
 
   .r-amt {
@@ -870,6 +903,10 @@
     font-size: 0.72rem;
     color: var(--text-muted);
     margin-right: 0.2rem;
+  }
+
+  .amt-figure {
+    font-variant-numeric: tabular-nums;
   }
 
   .th-right,
@@ -891,11 +928,8 @@
   .pdf-btn {
     font-family: var(--font-mono);
     font-weight: 600;
-  }
-
-  .send-btn {
-    border-color: var(--accent);
-    color: var(--accent);
+    /* Rule 3: terracotta is meaning, not paint. Row actions are ink. */
+    color: var(--text);
   }
 
   .pay-btn {
