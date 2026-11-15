@@ -42,6 +42,7 @@ export const en: Dict = {
   'auth.expired': 'Session ended. Please sign in again.',
   'auth.subtitle': 'Precision operations workspace for freelance delivery and server telemetry.',
   'auth.error': 'Something went wrong',
+  'auth.onlyDoor': 'One door. No account, no signup.',
 
   'common.save': 'Save',
   'common.saving': 'Saving…',
@@ -314,6 +315,7 @@ export const id: Dict = {
   'auth.expired': 'Sesi berakhir. Silakan masuk lagi.',
   'auth.subtitle': 'Ruang kerja presisi untuk manajemen freelance dan telemetri server.',
   'auth.error': 'Terjadi kesalahan',
+  'auth.onlyDoor': 'Satu pintu. Tanpa akun, tanpa daftar.',
 
   'common.save': 'Simpan',
   'common.saving': 'Menyimpan…',
