@@ -289,7 +289,7 @@
       {/if}
     </div>
 
-    <!-- Main Grid: Left Topology Canvas & Instruments, Right Monitor Rack -->
+    <!-- Main grid: topology and host meters on the left, monitor rack on the right -->
     <div class="grid">
       <section class="left">
         <ServerScene
@@ -300,13 +300,12 @@
           gateway={{ up: live, millis: clientRtt }}
         />
 
-        <!-- Industrial Telemetry Instruments (Analog/Digital Gauges) -->
+        <!-- Host meters: load, memory, disk -->
         <div class="metrics">
           <!-- 1. CPU Load Average Instrument -->
           <div class="meter-card">
             <div class="meter-header">
               <div class="meter-id">
-                <span class="meter-tag">M-01</span>
                 <span class="meter-label">{t('server.load')}</span>
               </div>
               <span
@@ -371,7 +370,6 @@
           <div class="meter-card">
             <div class="meter-header">
               <div class="meter-id">
-                <span class="meter-tag">M-02</span>
                 <span class="meter-label">{t('server.memory')}</span>
               </div>
               <span
@@ -442,7 +440,6 @@
           <div class="meter-card">
             <div class="meter-header">
               <div class="meter-id">
-                <span class="meter-tag">M-03</span>
                 <span class="meter-label">{t('server.disk')}</span>
               </div>
               <span
@@ -815,12 +812,6 @@
       min-height: 0;
       height: 100%;
     }
-    .left :global(.scene-container) {
-      flex: 1 1 auto;
-      min-height: 380px;
-      height: 100%;
-      max-height: none;
-    }
     .right {
       display: flex;
       flex-direction: column;
@@ -879,17 +870,6 @@
     display: flex;
     align-items: center;
     gap: 5px;
-  }
-
-  .meter-tag {
-    font-family: var(--font-mono);
-    font-size: 0.65rem;
-    font-weight: 700;
-    color: var(--accent);
-    background: var(--surface-2);
-    padding: 1px 4px;
-    border-radius: 2px;
-    border: 1px solid var(--line);
   }
 
   .meter-label {
@@ -977,7 +957,7 @@
 
   .led-seg {
     flex: 1;
-    background: rgba(0, 0, 0, 0.08);
+    background: var(--line);
     border-radius: 1px;
     opacity: 0.4;
     transform: scaleY(0.55);
@@ -987,10 +967,6 @@
       opacity 132ms ease-out calc(var(--i, 0) * 12ms),
       transform 132ms ease-out calc(var(--i, 0) * 12ms);
     will-change: opacity, transform;
-  }
-
-  :global([data-theme='dark']) .led-seg {
-    background: rgba(255, 255, 255, 0.08);
   }
 
   .led-seg.active {
@@ -1226,7 +1202,7 @@
   }
 
   .services li.down {
-    background: var(--danger-soft, rgba(165, 39, 31, 0.1));
+    background: var(--danger-soft);
   }
 
   /* LED Status Beacon */
@@ -1460,7 +1436,7 @@
   .token-btn.copied {
     border-color: var(--ok);
     color: var(--ok);
-    background: var(--ok-soft, rgba(31, 122, 77, 0.12));
+    background: var(--ok-soft);
   }
 
   .action-link {
@@ -1495,7 +1471,7 @@
     font-weight: 700;
     padding: 1px 5px;
     border-radius: 2px;
-    background: var(--danger-soft, rgba(165, 39, 31, 0.15));
+    background: var(--danger-soft);
     color: var(--danger);
     border: 1px solid var(--danger);
   }
