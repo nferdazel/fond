@@ -126,12 +126,13 @@ jobs:
         # pnpm/action-setup refuse to run (two competing versions).
         uses: pnpm/action-setup@v4
 
+      # No pnpm cache here: the job audits the lockfile without installing, so
+      # the store directory never exists and setup-node's post step failed the
+      # job trying to save it.
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
 
       # Known CVEs in the frontend dependency tree fail the build: high and
       # above, production dependencies only.
