@@ -65,6 +65,10 @@
     filterClientId === null ? null : (clients.find((c) => c.id === filterClientId) ?? null)
   );
 
+  // A failed projects fetch without a cache leaves the count unknown, not zero.
+  // Printing "0 projects" there would state a fact the page does not have.
+  const projectsKnown = $derived(!(projectsFailed && cachedProjects === undefined));
+
   function startCreateProject() {
     projectDialog = {
       open: true,
@@ -168,7 +172,9 @@
               <span class="row-name">{t('work.all')}</span>
               <span class="row-name-rule" aria-hidden="true"></span>
             </span>
-            <span class="row-meta">{clientProjects(projects.length)}</span>
+            <span class="row-meta">
+              {projectsKnown ? clientProjects(projects.length) : '—'}
+            </span>
           </button>
         </li>
         {#each clients as c (c.id)}
@@ -185,7 +191,11 @@
                 <span class="row-name-rule" aria-hidden="true"></span>
               </span>
               <span class="row-meta">
-                {clientProjects(pCount)} · {c.defaultCurrency}
+                {#if projectsKnown}
+                  {clientProjects(pCount)} · {c.defaultCurrency}
+                {:else}
+                  {c.defaultCurrency}
+                {/if}
               </span>
               {#if c.email}
                 <span class="row-contact">{c.email}</span>
@@ -220,7 +230,7 @@
     <div class="section-header">
       <div class="section-title">
         <h2>{t('projects.title')}</h2>
-        <span class="section-count mono">{shown.length}</span>
+        <span class="section-count mono">{projectsKnown ? shown.length : '—'}</span>
       </div>
     </div>
 

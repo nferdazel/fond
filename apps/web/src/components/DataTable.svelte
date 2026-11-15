@@ -79,12 +79,12 @@
   :global(table tr:last-child td) {
     border-bottom: none;
   }
+  /* Rule 1: an empty state is a line of text, not a box. A hairline opens it
+     where the header rule would be. */
   .empty {
     color: var(--text-muted);
-    background: var(--surface);
-    border: 1px dashed var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-5);
-    text-align: center;
+    border-top: var(--rule-hair);
+    padding: var(--space-4) 0;
+    margin: 0;
   }
 </style>

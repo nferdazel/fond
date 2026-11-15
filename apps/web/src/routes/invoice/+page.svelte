@@ -739,6 +739,17 @@
     color: var(--text-muted);
   }
 
+  /* The cells set the table's min-content, and at 1440 that floor was 737px
+     inside a 728px track (S6 audit F3), so 9px of the table sat outside the
+     wrapper and the closing rule stopped short of the table edge. Trimming the
+     inline padding to 0.5rem lowers the floor to ~705px, so the table fills
+     the track exactly. Below 720px the table still needs the wrapper. */
+  .ledger-scroll :global(table th),
+  .ledger-scroll :global(table td) {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+
   /* The ledger's closing line. The 2px ink rule is a pseudo-element, not a
      border, because a border cannot be scaled and this rule has to draw once
      from the left. Rule width == table width at desktop. */
