@@ -1,0 +1,34 @@
+# Quadlet unit — fond web (nginx, static tree)
+# Salin ke VPS: ~/.config/containers/systemd/fond-web.container
+# Reload: systemctl --user daemon-reload && systemctl --user enable --now fond-web
+#
+# Belum dipasang: hari ini Caddy masih men-serve direktorinya langsung
+# (/srv/qouver/apps/fond/web). Untuk mengaktifkannya, blok Caddy diganti
+# `reverse_proxy 127.0.0.1:8094`; untuk membatalkan, blok itu dikembalikan ke
+# `root *` dan unit ini di-disable.
+
+[Unit]
+Description=fond web (static tree, nginx)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=localhost/fond-web:local
+ContainerName=fond-web
+PublishPort=127.0.0.1:8094:8080
+Pull=never
+NoNewPrivileges=true
+DropCapability=ALL
+ReadOnly=true
+# nginx menulis pid, cache, dan body sementara: ketiganya cukup di tmpfs.
+Tmpfs=/tmp
+Tmpfs=/var/cache/nginx
+Tmpfs=/var/run
+
+[Service]
+Restart=always
+RestartSec=3
+MemoryMax=128M
+
+[Install]
+WantedBy=default.target
