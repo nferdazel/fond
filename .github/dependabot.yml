@@ -5,7 +5,15 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Patch and minor land together; a major stays its own PR so a breaking
+    # bump is never mixed into a batch that is safe to merge unread.
     groups:
+      npm-patch-minor:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+          - minor
       svelte:
         patterns:
           - "svelte*"
@@ -15,3 +23,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"

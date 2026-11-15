@@ -2,7 +2,10 @@
 # Salin ke /etc/caddy/Caddyfile di server (edit manual + `caddy validate` +
 # `systemctl reload caddy`). File Caddyfile server adalah sumber kebenaran.
 #
-# API di-reverse-proxy; sisanya file statis dari hasil build web.
+# API di-reverse-proxy; web dilayani container nginx di loopback 8094, image-nya
+# ditarik dan diverifikasi deploy script. Rollback flip: ganti blok `handle`
+# web kembali ke `root * /srv/qouver/apps/fond/web` + try_files + file_server;
+# folder statis tetap ditulis tiap deploy selama blok itu dipakai.
 
 fond.qouver.com {
 	encode zstd gzip
@@ -12,11 +15,9 @@ fond.qouver.com {
 		reverse_proxy 127.0.0.1:8099
 	}
 
-	# Web statis (SPA fallback ditangani index.html hasil adapter-static)
+	# Web: container nginx di loopback (quadlet fond-web, image GHCR)
 	handle {
-		root * /srv/qouver/apps/fond/web
-		try_files {path} /index.html
-		file_server
+		reverse_proxy 127.0.0.1:8094
 	}
 
 	header {
