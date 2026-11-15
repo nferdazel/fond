@@ -1,39 +1,45 @@
-/* fond: design tokens & foundations (v4: Ledger Presisi). Lihat DESIGN.md. */
-
-/* Archivo (variable) dari brand Qouver. Self-hosted, tanpa CDN. */
-@font-face {
-  font-family: 'Archivo';
-  src: url('/archivo-var.woff2') format('woff2');
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
+/* fond: design tokens & foundations (v5: Shift Console). Lihat DESIGN.md.
+   Direction A: light, cool grey canvas, hairline rules, one blue accent,
+   geometric sans for text and a tabular mono for every number. No webfont:
+   the stack is the system's own, so nothing is fetched at runtime. */
 
 :root {
-  /* Palet: Light (Kanvas Kertas Hangat + Terakota Presisi) */
-  --canvas: #f4f1ea;
-  --surface: #fffdf8;
-  --surface-2: #ece8df;
-  --text: #141311;
-  --text-muted: #5f5c55;
-  --line: #8f8879;
-  --accent: #b23a1a;
-  --accent-contrast: #fffdf8;
-  --accent-soft: #f3e2da;
-  --danger: #a5271f;
-  --danger-soft: #f7e2df;
-  --ok: #1f7a4d;
-  --ok-soft: #e2f0e8;
-  --focus: #b23a1a;
+  /* Surfaces */
+  --canvas: #eff1f4;
+  --surface: #ffffff;
+  --surface-2: #f6f7f9;
 
-  /* Bentuk & Garis Presisi */
-  --radius-sm: 4px;
-  --radius-md: 4px;
-  --radius-lg: 6px;
+  /* Ink */
+  --text: #12161c;
+  --text-muted: #59616e;
+  /* Aliases used by newer components. */
+  --ink: var(--text);
+  --muted: var(--text-muted);
+
+  /* Rules */
+  --line: #d3d8df;
+  --line-strong: #b9c0ca;
+
+  /* One accent, and what it means: this is the thing to look at. */
+  --accent: #163ca8;
+  --accent-contrast: #ffffff;
+  --accent-soft: #e7ecfb;
+  --on-accent: var(--accent-contrast);
+
+  --danger: #b02a20;
+  --danger-soft: #fae7e5;
+  --ok: #0e7a4a;
+  --ok-soft: #e4f2ea;
+  --focus: #163ca8;
+
+  /* Shape: instrument panels are square-ish. */
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 4px;
   --border-width: 1px;
   --border-accent: 2px solid var(--accent);
 
-  /* Jarak Skala Disiplin */
+  /* Spacing */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -42,51 +48,54 @@
   --space-6: 2rem;
   --space-7: 3rem;
 
-  /* Tata letak & garis: halaman bergaris, bukan kotak (DESIGN.md §5 §6) */
-  --measure: 78rem;
+  /* Layout & rules: bands opened by a hairline, a page by a 2px ink rule. */
+  --measure: 88rem;
   --rule-ink: 2px solid var(--text);
   --rule-hair: 1px solid var(--line);
 
-  /* Tipografi Instrumen: Archivo + Monospace Teknis */
-  --font-sans: 'Archivo', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+  /* Type: geometric sans + tabular mono, both from the system. */
+  --font-sans:
+    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, 'Cascadia Mono', Consolas, monospace;
 
-  /* Skala Kontras Dramatis (DESIGN.md §4) */
   --fs-micro: 0.68rem;
   --fs-label: 0.72rem;
   --fs-small: 0.82rem;
-  --fs-body: 0.95rem;
+  --fs-body: 0.875rem;
   --fs-h3: 1rem;
   --fs-h2: 1.15rem;
-  --fs-title: clamp(1.6rem, 1.2rem + 2vw, 2.4rem);
-  --fs-hero: clamp(2.2rem, 1.6rem + 2.4vw, 3rem);
-  /* The one figure that owns a screen (Overview hero). */
-  --fs-figure: clamp(3rem, 2rem + 7vw, 7.5rem);
+  --fs-title: clamp(1.4rem, 1.2rem + 1vw, 1.625rem);
+  --fs-hero: 3.5rem;
+  --fs-figure: clamp(2.4rem, 1.6rem + 3.2vw, 3.5rem);
 
-  /* Gerak Cepat & Bermakna (120-160ms) */
   --motion: 140ms cubic-bezier(0.16, 1, 0.3, 1);
-  /* Satu gerak per layar (240ms, composite only) */
   --motion-slow: 240ms cubic-bezier(0.16, 1, 0.3, 1);
 
   color-scheme: light;
 }
 
 [data-theme='dark'] {
-  /* Palet: Dark (Panel Mesin Industri + Terakota Berpendar) */
-  --canvas: #141311;
-  --surface: #1c1a17;
-  --surface-2: #242119;
-  --text: #f4f1ea;
-  --text-muted: #a8a29a;
-  --line: #746c59;
-  --accent: #e4683f;
-  --accent-contrast: #141311;
-  --accent-soft: #2a1d16;
-  --danger: #f0827a;
+  --canvas: #0f1216;
+  --surface: #14171c;
+  --surface-2: #1a1e24;
+
+  --text: #e8ebef;
+  --text-muted: #98a1ad;
+
+  --line: #2a3038;
+  --line-strong: #3a424d;
+
+  --accent: #7d9bff;
+  --accent-contrast: #0f1216;
+  --accent-soft: #1c2438;
+  --on-accent: var(--accent-contrast);
+
+  --danger: #f08a80;
   --danger-soft: #2a1a18;
-  --ok: #5fbf8a;
-  --ok-soft: #17271e;
-  --focus: #e4683f;
+  --ok: #4fc08a;
+  --ok-soft: #14251c;
+  --focus: #7d9bff;
 
   color-scheme: dark;
 }
@@ -108,16 +117,9 @@ body {
   line-height: 1.5;
   color: var(--text);
   background-color: var(--canvas);
-  /* Tekstur kanvas halus: tactile paper grain, membedakan dari AI cards polos */
-  background-image: radial-gradient(rgba(20, 19, 17, 0.038) 1px, transparent 0);
-  background-size: 5px 5px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-synthesis-weight: none;
-}
-
-[data-theme='dark'] body {
-  background-image: radial-gradient(rgba(244, 241, 234, 0.045) 1px, transparent 0);
 }
 
 h1,
@@ -131,17 +133,17 @@ h4 {
   color: var(--text);
 }
 
-/* Label kecil, uppercase, tracking (kontras tipe instrumen) */
+/* Micro label: mono, uppercase, tracked. It names a band, it is not a heading. */
 .eyebrow {
+  font-family: var(--font-mono);
   font-size: var(--fs-label);
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
   color: var(--text-muted);
-  font-weight: 700;
+  font-weight: 500;
   line-height: 1.2;
 }
 
-/* Tipe teknis / angka tabular */
 .mono,
 .tabular {
   font-family: var(--font-mono);
@@ -156,18 +158,16 @@ a {
 }
 
 a:hover {
-  filter: brightness(1.1);
+  color: color-mix(in srgb, var(--accent) 78%, var(--text));
 }
 
-/* Fokus presisi: celah warna kanvas + ring aksen kontras tinggi */
+/* Focus: a 2px accent ring, offset onto the surface behind it. */
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--canvas);
   border-radius: var(--radius-sm);
 }
 
-/* Skip link (a11y) */
 .skip-link {
   position: absolute;
   left: var(--space-4);
@@ -176,7 +176,7 @@ a:hover {
   background: var(--surface);
   color: var(--text);
   padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-top: 2px solid var(--accent);
   border-radius: var(--radius-sm);
   font-weight: 600;
@@ -190,7 +190,6 @@ a:hover {
   top: var(--space-4);
 }
 
-/* Kontrol dasar: radius tegas 4px, border 1px presisi */
 input,
 select,
 textarea,
@@ -203,10 +202,10 @@ input:not([type='checkbox']):not([type='radio']),
 select,
 textarea {
   width: 100%;
-  padding: 0.55rem 0.75rem;
+  padding: 0.5rem 0.625rem;
   color: var(--text);
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   transition:
     border-color var(--motion),
@@ -218,7 +217,6 @@ input:not([type='checkbox']):not([type='radio']):focus,
 select:focus,
 textarea:focus {
   border-color: var(--accent);
-  /* A focused field must be visible on its own: 2px --focus at 5.88:1 light / 5.25:1 dark. */
   outline: 2px solid var(--focus);
   outline-offset: 1px;
   box-shadow: none;
@@ -229,42 +227,35 @@ button {
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  min-height: 38px;
-  padding: 0.45rem 0.9rem;
-  border: 1px solid var(--line);
+  min-height: 34px;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-weight: 500;
+  letter-spacing: -0.005em;
   cursor: pointer;
   transition:
     background-color var(--motion),
     border-color var(--motion),
-    color var(--motion),
-    transform 60ms ease;
+    color var(--motion);
 }
 
 button:hover {
-  background: var(--surface-2);
-  border-color: color-mix(in srgb, var(--line) 70%, var(--text));
-}
-
-button:active {
-  transform: translateY(1px);
-}
-
-button.primary {
-  background: var(--text);
-  color: var(--canvas);
   border-color: var(--text);
 }
 
+button.primary {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: var(--accent);
+}
+
 button.primary:hover {
-  /* Terangkat dari --text ke arah kanvas: kelihatan di tema terang maupun gelap. */
-  background: color-mix(in srgb, var(--text) 86%, var(--canvas));
-  border-color: color-mix(in srgb, var(--text) 86%, var(--canvas));
-  color: var(--canvas);
+  background: color-mix(in srgb, var(--accent) 86%, var(--text));
+  border-color: color-mix(in srgb, var(--accent) 86%, var(--text));
+  color: var(--accent-contrast);
 }
 
 button.danger {
@@ -281,7 +272,6 @@ button.danger:hover {
 button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-  transform: none;
 }
 
 .visually-hidden {
@@ -293,7 +283,6 @@ button:disabled {
   white-space: nowrap;
 }
 
-/* Tautan bergaya tombol */
 a.btn-link {
   display: inline-flex;
   align-items: center;
@@ -301,10 +290,10 @@ a.btn-link {
   min-height: 32px;
   padding: 0.25rem 0.6rem;
   font-size: var(--fs-small);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text);
   text-decoration: none;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
   transition:
@@ -313,11 +302,10 @@ a.btn-link {
 }
 
 a.btn-link:hover {
-  background: var(--surface-2);
-  border-color: color-mix(in srgb, var(--line) 70%, var(--text));
+  border-color: var(--text);
 }
 
-/* Pola halaman CRUD */
+/* CRUD layout: content on the left, the form on a fixed rail. */
 .crud {
   display: grid;
   grid-template-columns: 1fr 22rem;
@@ -331,10 +319,10 @@ a.btn-link:hover {
   }
 }
 
-/* Panel bukan kotak: blok yang dibuka garis tinta (DESIGN.md §5) */
+/* A band, not a card: opened by a hairline, closed by whitespace. */
 .panel {
-  border-top: var(--rule-ink);
-  padding: var(--space-5) 0 0;
+  border-top: 1px solid var(--line-strong);
+  padding: var(--space-4) 0 0;
 }
 
 .panel h2 {
@@ -362,8 +350,8 @@ a.btn-link:hover {
 
 .table-actions button {
   margin-left: var(--space-1);
-  min-height: 30px;
-  padding: 0.2rem 0.55rem;
+  min-height: 28px;
+  padding: 0.15rem 0.5rem;
   font-size: var(--fs-small);
 }
 
@@ -371,7 +359,6 @@ tr.editing td {
   background: var(--accent-soft);
 }
 
-/* Status teks seragam */
 .loading,
 .muted {
   color: var(--text-muted);
