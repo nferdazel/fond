@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { ApiError } from '$lib/api';
-  import { serverApi } from '$lib/server';
+  import { serverApi } from '$lib/serverApi';
   import { monitorApi } from '$lib/monitors';
   import type { MonitorStatus, Incident } from '$lib/monitors';
   import { t, i18n } from '$lib/i18n.svelte';
