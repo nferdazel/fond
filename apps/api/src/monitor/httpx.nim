@@ -37,7 +37,7 @@ proc batasWaktu[T](fut: Future[T], ms: int, tahap: string): Future[T] {.async.} 
   ## `withTimeout` hanya melaporkan selesai/tidak, bukan nilainya (pola sama
   ## dengan `server/probe.nim`).
   if not (await withTimeout(fut, ms)):
-    raise newException(TimeoutError, tahap & " melewati " & $ms & " ms")
+    raise newException(TimeoutError, tahap & " exceeded " & $ms & " ms")
   fut.read()
 
 proc nilaiHost(host, scheme: string, port: int): string =
@@ -62,7 +62,7 @@ proc sambungSemua(host: string, port: Port, ms: int): Future[AsyncSocket] {.asyn
   let batas = getMonoTime() + initDuration(milliseconds = ms)
   let sisaAwal = int((batas - getMonoTime()).inMilliseconds)
   if sisaAwal <= 0:
-    raise newException(TimeoutError, "connect melewati " & $ms & " ms")
+    raise newException(TimeoutError, "connect exceeded " & $ms & " ms")
 
   let targets = await resolveHostAsync(host, port, sisaAwal)
   var terakhir: ref CatchableError = nil
@@ -80,7 +80,7 @@ proc sambungSemua(host: string, port: Port, ms: int): Future[AsyncSocket] {.asyn
         sock.close()
   if terakhir != nil:
     raise terakhir
-  raise newException(TimeoutError, "connect melewati " & $ms & " ms")
+  raise newException(TimeoutError, "connect exceeded " & $ms & " ms")
 
 proc parseStatusLine(line: string): int =
   ## "HTTP/1.1 200 OK" -> 200; bentuk tak dikenal -> 0.
@@ -113,7 +113,7 @@ proc mintaAsync*(metode, url: string, body = "", connectMs = 5000,
   var sock: AsyncSocket = nil
   try:
     if host.len == 0:
-      raise newException(ValueError, "url tanpa host")
+      raise newException(ValueError, "url has no host")
     if port < 1 or port > 65535:
       # `Port(x)` Nim memotong modulo 65536 (99999 -> 34463), jadi tanpa
       # pemeriksaan ini monitor memeriksa port yang salah
@@ -148,7 +148,7 @@ proc mintaAsync*(metode, url: string, body = "", connectMs = 5000,
       let sisa = int((selesai - getMonoTime()).inMilliseconds)
       if sisa <= 0:
         raise newException(TimeoutError,
-          "badan respons melewati " & $requestMs & " ms")
+          "response body exceeded " & $requestMs & " ms")
       let potongan = await batasWaktu(sock.recv(4096), sisa, "recv")
       if potongan.len == 0:
         break
