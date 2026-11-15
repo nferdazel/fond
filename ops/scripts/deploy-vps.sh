@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
-# Deploy fond — pola SAMA dengan cbs/sds/majadu: build DI VPS.
-# Tanpa registry, tanpa GHCR, tanpa secrets GitHub.
+# Deploy fond — pola SAMA dengan cbs/sds/majadu: build API DI VPS.
+# Satu-satunya registry adalah GHCR untuk image web. Tanpa secrets GitHub di VPS.
 #
 #   - API : podman build (image Nim) -> localhost/fond-api:local
-#   - Web : npm run build -> folder statis (Caddy serve)
+#   - Web : npm run build -> folder statis (Caddy serve) DAN image nginx
+#           ghcr.io/nferdazel/fond-web:sha-<7> -> localhost/fond-web:local
+#
+# Folder statis tetap ditulis selama Caddy masih `root *`. Image web yang akan
+# dilayani begitu blok Caddy jadi `reverse_proxy 127.0.0.1:8094`.
 #
 # Kontrak tetap: ref-guard fail-closed, fetch+reset, health gate.
 set -euo pipefail
+
+# Node 26 no longer ships corepack; pnpm lives in ~/.local/share/pnpm/bin.
+export PATH="$HOME/.local/share/fnm/current/bin:$HOME/.local/share/fnm/aliases/default/bin:$HOME/.local/share/pnpm/bin:$HOME/.local/bin:$PATH"
 
 REPO="${1:-fond}"
 REF="${2:-}"
@@ -14,6 +21,67 @@ LOG="/srv/qouver/apps/fond/logs/deploy.log"
 APP_DIR="/srv/qouver/apps/fond"
 mkdir -p "$APP_DIR/logs"
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG"; }
+
+# ── ops events (fond observability) ──────────────────────────────────────────
+# deploy.start / deploy.ok / deploy.fail go to fond's ingest endpoint.
+# Best effort by design: an empty FOND_OPS_URL turns the hook off, and a post
+# that fails can never change this script's exit status (no set -e abort).
+OPS_URL="${FOND_OPS_URL:-}"
+OPS_TOKEN="${FOND_OPS_TOKEN:-}"
+OPS_APP="${FOND_OPS_APP:-fond}"
+OPS_DROPPED=0
+
+# %3N is GNU date; the odd value BSD date returns falls back to whole seconds.
+now_ms() {
+  local n
+  n=$(date +%s%3N 2>/dev/null || true)
+  case "$n" in
+    ''|*[!0-9]*) n=$(( $(date +%s) * 1000 )) ;;
+  esac
+  printf '%s' "$n"
+}
+SCRIPT_START_MS=$(now_ms)
+ms_since_start() { echo $(( $(now_ms) - SCRIPT_START_MS )); }
+
+# Values reach a JSON string: keep only what git and the webhook can produce.
+json_safe() { printf '%s' "${1:-}" | tr -cd 'A-Za-z0-9._/@:+-'; }
+
+ops_drop() {
+  if [ "$OPS_DROPPED" -eq 0 ]; then
+    OPS_DROPPED=1
+    log "ops: event dropped"
+  fi
+  return 0
+}
+
+# ops_post <kind> <severity> <exit_code> [duration_ms]
+ops_post() {
+  local kind="$1" severity="$2" exit_code="$3" dur_ms="${4:-0}" body code
+  [ -n "$OPS_URL" ] || return 0
+  # Token base64url/hex only. Anything else is a misconfiguration, and writing
+  # it into a curl config line would corrupt the header, so it never gets there.
+  if [ -n "$OPS_TOKEN" ] && [ "$(printf '%s' "$OPS_TOKEN" | tr -cd 'A-Za-z0-9._~+/=-')" != "$OPS_TOKEN" ]; then
+    ops_drop
+    return 0
+  fi
+  # app at the event top level is a self-declaration the handler compares with
+  # the token's app (403 app_mismatch on a mismatch), so a wrong token surfaces
+  # instead of quietly filing the deploy under another app. attrs.app stays.
+  body=$(printf '{"events":[{"app":"%s","kind":"%s","severity":"%s","ts":"%s","duration_ms":%s,"attrs":{"app":"%s","ref":"%s","commit":"%s","exit_code":%s}}]}' \
+    "$(json_safe "$OPS_APP")" "$kind" "$severity" "$(date -u '+%Y-%m-%dT%H:%M:%S.000Z')" "$dur_ms" \
+    "$(json_safe "$OPS_APP")" "$(json_safe "$REF")" "$(json_safe "${NEW_REV:-unknown}")" "$exit_code")
+  # Headers travel through curl's config stream on stdin, never argv: /proc/<pid>/cmdline
+  # is world-readable on the VPS, so `-H "Authorization: ..."` exposed the token to any ps.
+  code=$(printf 'header = "Authorization: Bearer %s"\nheader = "Content-Type: application/json"\n' "$OPS_TOKEN" |
+    curl -sS --max-time 5 --config - -o /dev/null -w '%{http_code}' \
+      --data-binary "$body" \
+      "${OPS_URL%/}/api/ops/events" 2>/dev/null || true)
+  case "$code" in
+    2[0-9][0-9]) return 0 ;;
+  esac
+  ops_drop
+  return 0
+}
 
 # Rollback bila fond-api tidak sehat setelah update
 rollback() {
@@ -31,11 +99,23 @@ rollback() {
   fi
 }
 
+# Rollback web image: :prev -> :local lalu restart unit 8094. Selama Caddy masih
+# `root *`, prod tidak ikut bergerak; yang pulih hanya kontainer web-nya.
+rollback_web() {
+  if podman image exists localhost/fond-web:prev; then
+    log "==> rollback web image: localhost/fond-web:prev -> :local"
+    podman tag localhost/fond-web:prev localhost/fond-web:local
+    systemctl --user restart fond-web 2>&1 | tee -a "$LOG" || true
+  else
+    log "==> rollback web image dilewati: tidak ada localhost/fond-web:prev"
+  fi
+}
+
 # Tunggu fond-api sehat; bila tidak, hentikan deploy (exit 1) — jangan "sukses" palsu.
 wait_healthy() {
   local healthy=0
   for i in $(seq 1 15); do
-    if curl -fsS http://127.0.0.1:8099/q/health/live >/dev/null 2>&1; then
+    if curl -fsS --max-time 3 http://127.0.0.1:8099/q/health/live >/dev/null 2>&1; then
       healthy=1
       break
     fi
@@ -44,10 +124,36 @@ wait_healthy() {
   if [ "$healthy" -eq 1 ]; then
     log "==> fond-api healthy"
   else
-    log "==> ERROR: fond-api tidak sehat setelah restart; auto-rollback dan hentikan deploy"
+    log "==> ERROR: healthcheck gagal ref=$REF commit=${NEW_REV:-unknown} exit=1 durasi=$(ms_since_start)ms; auto-rollback dan hentikan deploy"
     rollback
+    ops_post deploy.fail error 1 "$(ms_since_start)"
     exit 1
   fi
+}
+
+# Tunggu fond-web (nginx) sehat DAN melaporkan revisi yang barusan ditarik.
+# /healthz berisi {"rev":"<sha>","part":"web"} yang dicap saat build lewat
+# build-arg GIT_REV, jadi rev yang tidak cocok berarti image lama yang masih
+# jalan, bukan image commit ini.
+wait_healthy_web() {
+  local want="$1" body rev part
+  rev=""; part=""
+  for i in $(seq 1 15); do
+    body=$(curl -fsS --max-time 3 http://127.0.0.1:8094/healthz 2>/dev/null || true)
+    if [ -n "$body" ]; then
+      rev=$(printf '%s' "$body" | sed -n 's/.*"rev":"\([^"]*\)".*/\1/p')
+      part=$(printf '%s' "$body" | sed -n 's/.*"part":"\([^"]*\)".*/\1/p')
+      if [ "$part" = "web" ] && [ "$rev" = "$want" ]; then
+        log "==> fond-web healthy rev=$rev"
+        return 0
+      fi
+    fi
+    sleep 2
+  done
+  log "==> ERROR: /healthz 8094 tidak melaporkan rev=$want (dapat rev=${rev:-<kosong>} part=${part:-<kosong>}); rollback web image dan hentikan deploy"
+  rollback_web
+  ops_post deploy.fail error 1 "$(ms_since_start)"
+  exit 1
 }
 
 log "Deploy trigger received for: $REPO ref=$REF"
@@ -60,9 +166,9 @@ fi
 
 # Lock: satu deploy pada satu waktu (mencegah webhook berbalapan)
 exec 9>"$APP_DIR/.deploy.lock"
-if ! flock -n 9; then
+if ! flock -w 1200 9; then
   log "==> deploy lain sedang berjalan; keluar tanpa menunggu"
-  exit 0
+  exit 1
 fi
 
 : "${FOND_GIT_URL:=github-fond:nferdazel/fond.git}"
@@ -96,6 +202,10 @@ else
   IS_FIRST=1
 fi
 
+# Revisi yang benar-benar di-build sudah diketahui di sini, bukan HEAD git saat
+# webhook datang. Kabari fond bahwa build dimulai.
+ops_post deploy.start info 0 "$(ms_since_start)" || true
+
 # Self-update: samakan script server dengan versi di repo agar tidak drift.
 # Perubahan deploy-vps.sh berlaku pada deploy BERIKUTNYA.
 #
@@ -111,21 +221,36 @@ if [ -f "$REPO_SCRIPT" ] && ! cmp -s "$REPO_SCRIPT" "$SELF_SCRIPT"; then
     && log "==> scripts/deploy-vps.sh diperbarui dari repo (berlaku deploy berikutnya)"
 fi
 
+# Sync helper scripts so the server copies do not drift from the repo.
+for helper in smoke.sh rollback.sh; do
+  SRC="$MONO_DIR/ops/scripts/$helper"
+  DST="$APP_DIR/scripts/$helper"
+  if [ -f "$SRC" ] && ! cmp -s "$SRC" "$DST"; then
+    cp -f "$SRC" "$DST.new.$$" && chmod +x "$DST.new.$$" && mv -f "$DST.new.$$" "$DST" \
+      && log "==> scripts/$helper diperbarui dari repo"
+  fi
+done
+
 # Self-update unit quadlet: samakan unit di ~/.config/containers/systemd dengan
 # repo, agar tak drift. daemon-reload agar unit baru dipakai saat restart di bawah.
-REPO_UNIT="$MONO_DIR/ops/systemd/fond-api.container"
+# fond-web ikut: dulu hanya fond-api yang disync, jadi host baru tidak pernah
+# punya unit 8094 dan flip Caddy akan menunjuk port kosong.
 UNIT_DIR="$HOME/.config/containers/systemd"
-LIVE_UNIT="$UNIT_DIR/fond-api.container"
 UNIT_CHANGED=0
-if [ -f "$REPO_UNIT" ]; then
-  mkdir -p "$UNIT_DIR"
+mkdir -p "$UNIT_DIR"
+for unit in fond-api.container fond-web.container; do
+  REPO_UNIT="$MONO_DIR/ops/systemd/$unit"
+  LIVE_UNIT="$UNIT_DIR/$unit"
+  [ -f "$REPO_UNIT" ] || continue
   if ! cmp -s "$REPO_UNIT" "$LIVE_UNIT"; then
-    cp -f "$REPO_UNIT" "$LIVE_UNIT" \
-      && systemctl --user daemon-reload \
-      && UNIT_CHANGED=1 \
-      && log "==> unit fond-api.container diperbarui dari repo"
+    if cp -f "$REPO_UNIT" "$LIVE_UNIT" && systemctl --user daemon-reload; then
+      log "==> unit $unit diperbarui dari repo"
+      if [ "$unit" = "fond-api.container" ]; then
+        UNIT_CHANGED=1
+      fi
+    fi
   fi
-fi
+done
 
 # ── 1. API (build image di VPS) ──
 if echo "$CHANGED_FILES" | grep -q "^apps/api/" || [ "$IS_FIRST" -eq 1 ]; then
@@ -135,7 +260,7 @@ if echo "$CHANGED_FILES" | grep -q "^apps/api/" || [ "$IS_FIRST" -eq 1 ]; then
   if podman image exists localhost/fond-api:local; then
     podman tag localhost/fond-api:local localhost/fond-api:prev 2>/dev/null || true
   fi
-  podman build -t localhost/fond-api:local . 2>&1 | tail -15 | tee -a "$LOG"
+  /srv/qouver/bin/qouver-build-lock fond -- podman build -t localhost/fond-api:local . 2>&1 | tail -15 | tee -a "$LOG"
   systemctl --user restart fond-api 2>&1 | tee -a "$LOG"
   sleep 4
   systemctl --user is-active fond-api 2>&1 | tee -a "$LOG"
@@ -156,8 +281,8 @@ fi
 if echo "$CHANGED_FILES" | grep -q "^apps/web/" || [ "$IS_FIRST" -eq 1 ]; then
   log "==> Build web (static)..."
   cd "$MONO_DIR"
-  corepack pnpm install --frozen-lockfile 2>&1 | tail -5 | tee -a "$LOG"
-  corepack pnpm --filter fond-web build 2>&1 | tail -10 | tee -a "$LOG"
+  pnpm install --frozen-lockfile 2>&1 | tail -5 | tee -a "$LOG"
+  pnpm --filter fond-web build 2>&1 | tail -10 | tee -a "$LOG"
 
   if [ -d "$MONO_DIR/apps/web/build" ]; then
     WEB_NEW="$APP_DIR/web.new"
@@ -174,6 +299,32 @@ if echo "$CHANGED_FILES" | grep -q "^apps/web/" || [ "$IS_FIRST" -eq 1 ]; then
     log "==> ERROR: build web tidak menghasilkan folder build/"
     exit 1
   fi
+
+  # ── 2b. Web image (nginx, GHCR) ──
+  # Pull fail-closed: hanya "manifest unknown" berarti "commit ini belum punya
+  # image" (job image-web di CI belum selesai), dan itu tidak menggagalkan
+  # deploy karena folder statis di atas sudah melayani prod. Registry atau auth
+  # yang mati bukan alasan untuk sukses palsu: deploy berhenti di sini.
+  if [ -n "${NEW_REV:-}" ]; then
+    WEB_IMAGE="ghcr.io/nferdazel/fond-web:sha-${NEW_REV:0:7}"
+    WEB_LOCAL="localhost/fond-web:local"
+    PULL_LOG="$APP_DIR/logs/web-pull.last"
+    if podman pull "$WEB_IMAGE" >"$PULL_LOG" 2>&1; then
+      if podman image exists "$WEB_LOCAL"; then
+        podman tag "$WEB_LOCAL" localhost/fond-web:prev 2>/dev/null || true
+      fi
+      podman tag "$WEB_IMAGE" "$WEB_LOCAL"
+      log "==> web image: $WEB_IMAGE -> $WEB_LOCAL digest=$(podman image inspect --format '{{.Digest}}' "$WEB_LOCAL" 2>/dev/null || echo unknown)"
+      systemctl --user restart fond-web 2>&1 | tee -a "$LOG"
+      wait_healthy_web "$NEW_REV"
+    elif grep -qiE 'manifest unknown|no such manifest|manifest for .* not found' "$PULL_LOG"; then
+      log "==> web image: $WEB_IMAGE belum ada di registry, web lama dibiarkan: $(tail -1 "$PULL_LOG")"
+    else
+      log "==> ERROR: pull web image gagal (registry/auth), deploy dihentikan: $(tail -1 "$PULL_LOG")"
+      ops_post deploy.fail error 1 "$(ms_since_start)"
+      exit 1
+    fi
+  fi
 fi
 
 log "Deployment completed successfully for $REPO"
@@ -182,3 +333,6 @@ log "Deployment completed successfully for $REPO"
 if [ -n "${NEW_REV:-}" ]; then
   echo "$NEW_REV" > "$STATE_FILE"
 fi
+
+# Build, health, web: semuanya lolos. Ini event terakhir sebelum exit 0.
+ops_post deploy.ok info 0 "$(ms_since_start)" || true

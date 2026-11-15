@@ -54,13 +54,11 @@
   .wrap {
     overflow-x: auto;
   }
+  /* Not a box (Rule 1): no border, no fill, no radius. The header is opened by
+     a 2px ink rule instead. */
   table {
     width: 100%;
     border-collapse: collapse;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    overflow: hidden;
   }
   :global(table th),
   :global(table td) {
@@ -70,6 +68,7 @@
     border-bottom: 1px solid var(--line);
   }
   :global(table th) {
+    border-top: 2px solid var(--text);
     background: var(--surface-2);
     font-weight: 600;
     font-size: var(--fs-label);
@@ -80,12 +79,12 @@
   :global(table tr:last-child td) {
     border-bottom: none;
   }
+  /* Rule 1: an empty state is a line of text, not a box. A hairline opens it
+     where the header rule would be. */
   .empty {
     color: var(--text-muted);
-    background: var(--surface);
-    border: 1px dashed var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-5);
-    text-align: center;
+    border-top: var(--rule-hair);
+    padding: var(--space-4) 0;
+    margin: 0;
   }
 </style>

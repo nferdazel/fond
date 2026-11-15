@@ -37,28 +37,25 @@
 </svelte:head>
 
 <div class="login-wrapper">
-  <div class="instrument-box">
-    <div class="instrument-header">
-      <div class="header-top">
-        <span class="eyebrow">fond · {isBootstrap ? 'bootstrap' : 'terminal'}</span>
-        <span class="status-indicator" aria-hidden="true">
-          <span class="status-dot"></span>
-          SYS.RDY
-        </span>
-      </div>
-      <h1 class="headline">{isBootstrap ? t('auth.setup') : t('auth.login')}</h1>
-      {#if isBootstrap}
-        <p class="hint">{t('auth.setupHint')}</p>
-      {:else if auth.expired}
-        <p class="hint alert-hint">{t('auth.expired')}</p>
-      {:else}
-        <p class="hint">{t('auth.subtitle')}</p>
-      {/if}
-    </div>
+  <div class="login-column">
+    {#if isBootstrap}
+      <span class="eyebrow">{t('auth.setup')}</span>
+    {/if}
+
+    <h1 class="wordmark">fond</h1>
+    <div class="wordmark-rule" aria-hidden="true"></div>
+
+    {#if isBootstrap}
+      <p class="hint">{t('auth.setupHint')}</p>
+    {:else if auth.expired}
+      <p class="hint alert-hint">{t('auth.expired')}</p>
+    {:else}
+      <p class="hint">{t('auth.subtitle')}</p>
+    {/if}
 
     {#if error}
-      <div class="error-banner" role="alert">
-        <span class="error-badge">ERR</span>
+      <div class="error-row" role="alert">
+        <span class="error-label mono">ERR</span>
         <span class="error-text">{error}</span>
       </div>
     {/if}
@@ -66,13 +63,7 @@
     <form onsubmit={submit}>
       <label class="field-group">
         <span class="field-label">{t('auth.username')}</span>
-        <input
-          class="field-input"
-          bind:value={username}
-          autocomplete="username"
-          required
-          placeholder="admin"
-        />
+        <input class="field-input" bind:value={username} autocomplete="username" required />
       </label>
 
       {#if isBootstrap}
@@ -100,7 +91,6 @@
           autocomplete={isBootstrap ? 'new-password' : 'current-password'}
           required
           minlength="8"
-          placeholder="••••••••••••"
         />
       </label>
 
@@ -109,10 +99,7 @@
       </button>
     </form>
 
-    <div class="instrument-footer">
-      <span class="footer-meta mono">FOND INSTRUMENT // V3</span>
-      <span class="footer-meta mono">PORT 5432 / 8080</span>
-    </div>
+    <p class="door-line">{t('auth.onlyDoor')}</p>
   </div>
 </div>
 
@@ -125,95 +112,77 @@
     padding: var(--space-4) 0;
   }
 
-  .instrument-box {
-    width: 100%;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-top: 2px solid var(--accent);
-    border-radius: var(--radius-md);
-    padding: var(--space-6);
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
-  }
-
-  .instrument-header {
+  .login-column {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    margin-bottom: var(--space-5);
-    padding-bottom: var(--space-4);
-    border-bottom: 1px solid var(--line);
+    width: 100%;
+    max-width: 26rem;
   }
 
-  .header-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .status-indicator {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: var(--fs-micro);
-    font-family: var(--font-mono);
-    font-weight: 700;
-    color: var(--text-muted);
-    letter-spacing: 0.05em;
-  }
-
-  .status-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--ok);
-  }
-
-  .headline {
-    font-size: 1.5rem;
-    font-weight: 800;
-    letter-spacing: -0.03em;
+  .wordmark {
+    margin: var(--space-2) 0 0;
+    font-family: var(--font-sans);
+    font-size: var(--fs-figure);
+    font-weight: 600;
+    line-height: 0.86;
+    letter-spacing: -0.045em;
     color: var(--text);
-    margin-top: 0.2rem;
+  }
+
+  .wordmark-rule {
+    height: 0;
+    margin: var(--space-3) 0 var(--space-5);
+    border-top: var(--rule-ink);
+    transform-origin: left center;
+    animation: rule-draw var(--motion-slow) both;
+  }
+
+  @keyframes rule-draw {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .wordmark-rule {
+      animation: none;
+      transform: none;
+    }
   }
 
   .hint {
+    margin: 0 0 var(--space-5);
     color: var(--text-muted);
-    font-size: 0.88rem;
+    font-size: var(--fs-small);
     line-height: 1.45;
-    margin: 0;
   }
 
   .alert-hint {
     color: var(--danger);
-    font-weight: 600;
   }
 
-  .error-banner {
+  .error-row {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: var(--space-2);
     margin-bottom: var(--space-4);
-    padding: var(--space-3) var(--space-4);
-    background: var(--danger-soft);
-    border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--line));
-    border-radius: var(--radius-sm);
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--danger);
+    border-bottom: 1px solid var(--danger);
+    color: var(--danger);
   }
 
-  .error-badge {
+  .error-label {
     font-size: var(--fs-micro);
-    font-family: var(--font-mono);
     font-weight: 700;
-    color: var(--danger);
-    background: var(--surface);
-    border: 1px solid var(--danger);
-    padding: 1px 4px;
-    border-radius: 2px;
+    letter-spacing: 0.08em;
   }
 
   .error-text {
     font-size: var(--fs-small);
-    color: var(--danger);
-    font-weight: 500;
   }
 
   form {
@@ -229,10 +198,11 @@
   }
 
   .field-label {
-    font-size: var(--fs-label);
-    font-weight: 700;
+    font-family: var(--font-mono);
+    font-size: var(--fs-micro);
+    font-weight: 500;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.08em;
     color: var(--text-muted);
   }
 
@@ -240,30 +210,27 @@
     width: 100%;
     min-height: 42px;
     padding: 0.6rem 0.75rem;
-    font-size: 0.95rem;
+    font-size: var(--fs-body);
+  }
+
+  @media (pointer: coarse) {
+    .field-input {
+      min-height: 44px;
+    }
   }
 
   .submit-btn {
     width: 100%;
     min-height: 44px;
     margin-top: var(--space-2);
-    font-size: 0.95rem;
-    font-weight: 700;
+    font-size: var(--fs-body);
+    font-weight: 600;
     letter-spacing: 0.01em;
   }
 
-  .instrument-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-top: var(--space-5);
-    padding-top: var(--space-4);
-    border-top: 1px solid var(--line);
-  }
-
-  .footer-meta {
+  .door-line {
+    margin: var(--space-5) 0 0;
     font-size: var(--fs-micro);
     color: var(--text-muted);
-    letter-spacing: 0.05em;
   }
 </style>

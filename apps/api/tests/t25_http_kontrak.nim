@@ -50,7 +50,8 @@ proc ensureServer() =
   registerAuthFilter(db)
   asyncCheck start(TestPort)
 
-type ReqResult = tuple[code: HttpCode, ct: string, body: string, allow: string]
+type ReqResult = tuple[code: HttpCode, ct: string, body: string, allow: string,
+  reqId: string]
 
 proc oneRequest(meth: HttpMethod, url, body: string,
     headers: HttpHeaders): Future[ReqResult] {.async.} =
@@ -67,6 +68,10 @@ proc oneRequest(meth: HttpMethod, url, body: string,
       result.allow = r.headers["allow"]
     else:
       result.allow = ""
+    if r.headers.hasKey("x-request-id"):
+      result.reqId = r.headers["x-request-id"]
+    else:
+      result.reqId = ""
     result.body = await r.body
   finally:
     client.close()
@@ -343,6 +348,40 @@ suite "kontrak HTTP lintas modul":
     check kode == 500
     check ct == ""
     check body == ""
+
+  test "access log: tiap respons membawa X-Request-Id, ID kiriman klien dipakai":
+    ensureServer()
+
+    let base = "http://127.0.0.1:" & $TestPort
+    var
+      idPertama = ""
+      idKedua = ""
+      idDipakai = ""
+      idDitolak = ""
+      idTanpaRute = ""
+
+    proc skenario() {.async.} =
+      idPertama = (await oneRequest(HttpGet, base & "/q/health/live", "",
+        newHttpHeaders())).reqId
+      idKedua = (await oneRequest(HttpGet, base & "/q/health/live", "",
+        newHttpHeaders())).reqId
+      idDipakai = (await oneRequest(HttpGet, base & "/q/health/live", "",
+        newHttpHeaders({"X-Request-Id": "trace-abc.123"}))).reqId
+      # Isi yang tidak aman masuk log (spasi, kutip) tidak boleh diteruskan.
+      idDitolak = (await oneRequest(HttpGet, base & "/q/health/live", "",
+        newHttpHeaders({"X-Request-Id": "a b\"c"}))).reqId
+      # 404 tidak punya template rute, tapi tetap wajib punya ID.
+      idTanpaRute = (await oneRequest(HttpGet, base & "/tidak/ada", "",
+        newHttpHeaders())).reqId
+
+    waitFor skenario()
+
+    check idPertama.len > 0
+    check idKedua.len > 0
+    check idPertama != idKedua          # satu permintaan satu ID
+    check idDipakai == "trace-abc.123"  # ID dari proxy/klien dipertahankan
+    check idDitolak.len > 0 and idDitolak != "a b\"c"
+    check idTanpaRute.len > 0
 
   # HARUS TERAKHIR di berkas ini: throttle jendela-60-detik bersifat GLOBAL untuk
   # proses, jadi setelah kena 429 test yang butuh login akan ikut tertahan.

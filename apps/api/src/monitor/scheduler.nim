@@ -18,15 +18,21 @@
 ## dimatikan oleh `FOND_SCHEDULER_ENABLED=false` (padanan
 ## `QUARKUS_SCHEDULER_ENABLED=false`, yang dipakai saat capture golden).
 
-import std/[asyncdispatch, asyncnet, net, options, parseutils, strutils, times]
+import std/[asyncdispatch, asyncnet, json, net, options, os, parseutils,
+  strutils, times]
 
 from ../auth/repository import deleteExpiredSessions
 import ../config
 import ../db
 import ../log
+import ../ops/writer
 import httpx
 import notifier
 import repository
+from ../ops/repository import OpsEventRow, fillOpsHourly, openIncident,
+  purgeOpsEvents, purgeOpsHourly, resolveIncidents
+from ../ops/service import eventRetentionDays, hourlyRetentionDays,
+  maxAttrStringLen, truncateUtf8
 
 const
   roundSeconds* = 60
@@ -136,6 +142,25 @@ proc catatHasil*(db: Db, m: Monitor, r: HasilProbe,
     elif r.up and insiden.isSome:
       db.resolveIncident(insiden.get)
       result = Outcome(verdict: vUp)
+  # AC-2.8: one row per transition, never per tick. The hysteresis above already
+  # decides what counts as a transition, so this only has to publish it.
+  case result.verdict
+  of vDown:
+    var attrs = newJObject()
+    attrs["monitor"] = %truncateUtf8(m.name, maxAttrStringLen)
+    if result.cause.isSome:
+      attrs["cause"] = %truncateUtf8(result.cause.get, maxAttrStringLen)
+    discard submit(OpsEventRow(kind: "probe.down", severity: "error",
+      ts: eventTsNow(), attrsJson: $attrs))
+  of vUp:
+    var attrs = newJObject()
+    attrs["monitor"] = %truncateUtf8(m.name, maxAttrStringLen)
+    if r.latencyMs.isSome:
+      attrs["latency_ms"] = %r.latencyMs.get
+    discard submit(OpsEventRow(kind: "probe.up", severity: "info",
+      ts: eventTsNow(), attrsJson: $attrs))
+  of vNone:
+    discard
 
 proc cekPush*(db: Db, m: Monitor, failThreshold: int): Outcome =
   ## Monitor push: status dari heartbeat terakhir (tanpa I/O jaringan).
@@ -177,6 +202,36 @@ proc putaran*(db: Db, cfg: Config) {.async, gcsafe.} =
       log.warn("monitor: cek '" & m.name & "' gagal: " & e.msg)
   lastRunEpoch = int64(epochTime())
 
+proc collectorWatch(db: Db, cfg: Config) {.async, gcsafe.} =
+  ## AC-2.11: a collector that stopped is visible through the same notifier
+  ## path. The cursor mtime is "last successful run"; the incident is opened
+  ## once per open window, the event once per stale window, and a fresh mtime
+  ## closes the incident. An empty cursor path disables all of it, so a local
+  ## run stays quiet.
+  try:
+    if cfg.collectorCursor.len == 0:
+      return
+    let stale =
+      if cfg.collectorStaleSeconds > 0: cfg.collectorStaleSeconds else: 600
+    let nowSec = int(epochTime())
+    var umur = stale + 1
+    if fileExists(cfg.collectorCursor):
+      umur = nowSec - int(getLastModificationTime(cfg.collectorCursor).toUnix)
+    if umur > stale:
+      var attrs = newJObject()
+      attrs["cause"] = %("no collector run in " & $umur & "s")
+      discard submit(OpsEventRow(kind: "collector.miss", severity: "warn",
+        ts: eventTsNow(), attrsJson: $attrs,
+        dedupeKey: "collector.miss:" & $(int64(nowSec) div int64(stale))))
+      if db.openIncident("collector", "collector.miss", eventTsNow()):
+        log.warn("monitor: collector tampak mati (cursor " & $umur & " dtk)")
+        await notifier.kirim(cfg, "fond collector: tidak ada run sukses " &
+          $umur & " dtk (ambang " & $stale & " dtk).")
+    elif db.resolveIncidents("collector", "collector.miss", eventTsNow()) > 0:
+      log.info("monitor: collector pulih, insiden collector.miss ditutup")
+  except CatchableError as e:
+    log.warn("monitor: watchdog collector gagal: " & e.msg)
+
 proc selfCheck*(db: Db, cfg: Config) {.async, gcsafe.} =
   ## Watchdog internal: hasil cek terakhir DAN putaran saat ini sama-sama tua
   ## → scheduler dianggap macet.
@@ -188,9 +243,19 @@ proc selfCheck*(db: Db, cfg: Config) {.async, gcsafe.} =
         sejakPutaran > int64(cfg.monitorStaleSeconds):
       log.error("monitor: PERINGATAN scheduler macet (cek terakhir " &
         $ageSec & " dtk lalu)")
+      # AC-2.9: the fact that telemetry stopped is itself an event, once per
+      # stale window (`missDedupeKey`), not once per tick.
+      var attrs = newJObject()
+      attrs["cause"] = %("no check in " & $ageSec & "s")
+      discard submit(OpsEventRow(kind: "probe.miss", severity: "warn",
+        ts: eventTsNow(), attrsJson: $attrs,
+        dedupeKey: missDedupeKey(cfg.monitorStaleSeconds, epochTime())))
       await notifier.kirimMacet(cfg, ageSec)
   except CatchableError as e:
     log.warn("monitor: self-check gagal: " & e.msg)
+  # Separate try inside collectorWatch: a monitor-check failure above must not
+  # swallow the collector's own verdict.
+  await collectorWatch(db, cfg)
 
 proc purge*(db: Db, cfg: Config) =
   try:
@@ -208,6 +273,30 @@ proc purgeSesi*(db: Db) =
     log.info("auth: purge sesi kedaluwarsa selesai, " & $n & " baris dihapus")
   except CatchableError as e:
     log.warn("auth: purge sesi gagal: " & e.msg)
+
+proc purgeOps*(db: Db) =
+  ## Retensi platform ops (AC-1.11): satu baris log per tabel, termasuk saat 0.
+  try:
+    let n = db.purgeOpsEvents(eventRetentionDays)
+    log.info("ops: purge retensi event " & $eventRetentionDays &
+      " hari selesai, " & $n & " baris dihapus")
+  except CatchableError as e:
+    log.warn("ops: purge event gagal: " & e.msg)
+  try:
+    let n = db.purgeOpsHourly(hourlyRetentionDays)
+    log.info("ops: purge retensi rollup " & $hourlyRetentionDays &
+      " hari selesai, " & $n & " baris dihapus")
+  except CatchableError as e:
+    log.warn("ops: purge rollup gagal: " & e.msg)
+
+proc rollupOps*(db: Db) =
+  ## Rollup per jam (AC-1.12). Idempoten: hanya jam yang sudah lewat, dan
+  ## upsert menimpa hasil sebelumnya.
+  try:
+    let n = db.fillOpsHourly()
+    log.info("ops: rollup per jam selesai, " & $n & " baris ditulis")
+  except CatchableError as e:
+    log.warn("ops: rollup per jam gagal: " & e.msg)
 
 proc pingWatchdog*(cfg: Config) {.async, gcsafe.} =
   ## Dead man's switch: lapor "hidup" ke layanan luar. No-op bila belum diisi.
@@ -254,6 +343,13 @@ proc startMonitorScheduler*(db: Db, cfg: Config) =
     while true:
       await sleepAsync(jedaKeJam(3, 30))
       purge(db, cfg)
+      purgeOps(db)
+
+  proc loopRollupOps() {.async, gcsafe.} =
+    ## Hourly rollup: one pass at start (catch up after a restart), then hourly.
+    while true:
+      rollupOps(db)
+      await sleepAsync(60 * 60 * 1000)
 
   proc loopPurgeSesi() {.async, gcsafe.} =
     while true:
@@ -270,6 +366,7 @@ proc startMonitorScheduler*(db: Db, cfg: Config) =
   asyncCheck loopSelfCheck()
   asyncCheck loopPurge()
   asyncCheck loopPurgeSesi()
+  asyncCheck loopRollupOps()
   asyncCheck loopWatchdog()
   log.info("monitor: scheduler aktif (putaran " & $roundSeconds &
     " dtk, ambang kegagalan " & $cfg.monitorFailThreshold & ")")

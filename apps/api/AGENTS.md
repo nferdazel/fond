@@ -8,7 +8,7 @@ Yang mengikat kedua app selama masa cutover: **kontrak REST**. Bentuk badan,
 status, content-type, nama field, dan format JSON harus sama. Kalau ragu, sumber
 kebenaran bukan dokumen ini, melainkan `tests/golden/` (hasil capture dari Java).
 
-Stack: **Nim 2.2** + stdlib (`asyncdispatch`, `asyncnet`) + `db_connector` (libpq)
+Stack: **Nim 2.4** + stdlib (`asyncdispatch`, `asyncnet`) + `db_connector` (libpq)
 + `nimcrypto`. Tanpa framework web, tanpa ORM, tanpa dependency lain tanpa alasan.
 
 ---
@@ -178,6 +178,10 @@ tinggal di berkasnya masing-masing.
 | `t23_heartbeat` | `fond_monitor23` | 18772 |
 | `t24_scheduler` | `fond_monitor24` | 18770 (stub), 18781, 18799 (port mati) |
 | `t25_http_kontrak` | `fond_server25` | 18773 |
+| `t26_ops_ingest` | `fond_ops26` | 18774 |
+| `t28_ops_retention` | `fond_ops28` | — (pekerjaan DB saja) |
+| `t32_collector` | `fond_collect32` | — (pekerjaan DB saja) |
+| `t30_ops_writers` | `fond_ops30` | 18775 |
 
 Cara jalan (cwd `apps/api`): `nim c -r --hints:off tests/tXX_nama.nim` per berkas.
 `nimble test` **tidak** menjalankan semua berkas (berhenti di `t12`), jadi jangan

@@ -42,6 +42,7 @@ export const en: Dict = {
   'auth.expired': 'Session ended. Please sign in again.',
   'auth.subtitle': 'Precision operations workspace for freelance delivery and server telemetry.',
   'auth.error': 'Something went wrong',
+  'auth.onlyDoor': 'One door. No account, no signup.',
 
   'common.save': 'Save',
   'common.saving': 'Saving…',
@@ -52,6 +53,7 @@ export const en: Dict = {
   'common.reload': 'Reload',
   'common.open': 'Open',
   'common.optional': 'optional',
+  'common.scrollHint': 'Scroll sideways for the rest of the row',
   'common.empty': 'Nothing here yet.',
   'common.confirm': 'Confirm',
   'common.yes': 'Yes',
@@ -175,6 +177,7 @@ export const en: Dict = {
   'overview.activeProjects': 'Active projects',
   'overview.invoicesPaid': 'Invoices Paid',
   'overview.unavailable': 'Summary unavailable.',
+  'overview.retry': 'Retry',
   'overview.pipeline': 'Operations & Cashflow Pipeline',
   'overview.outstanding': 'Outstanding Receivables',
   'overview.incomeVelocity': 'Income Velocity',
@@ -190,6 +193,7 @@ export const en: Dict = {
   'overview.viewAll': 'View all',
   'work.clientSwitcher': 'Client selection',
   'work.clientProjects': '{count} projects',
+  'work.clientProjectOne': '1 project',
   'work.effectiveRate': 'Rate',
   'work.timeline': 'Timeline',
   'invoices.stampDraft': 'DRAFT',
@@ -248,15 +252,39 @@ export const en: Dict = {
   'server.category': 'Category',
 
   'cms.title': 'Blog',
-  'cms.lead': 'The blog page is not built yet.',
-  'cms.body':
-    'Planned: manage articles (markdown) published to qouver.com via commit, keeping the site static. Nothing to show here yet.',
+  'cms.lead': 'Coming soon.',
+  'cms.body': 'Articles for qouver.com will be written and published from here.',
+  'cms.eyebrow': 'Content',
+  'cms.sheet': 'CMS',
+  'cms.colTitle': 'Title',
+  'cms.colLanguage': 'Language',
+  'cms.colUpdated': 'Updated',
+  'cms.nothing': 'Nothing is published yet. Posts, in Markdown, will land here.',
+  'cms.notScheduled': 'Not scheduled, not half-built: no backend exists for it.',
 
   'error.docTitle': 'Error · fond',
   'error.title': 'Something went wrong',
   'error.body': 'The page could not be shown.',
   'error.backHome': 'Back to overview',
-  'scene.error': '3D failed to load'
+  'scene.error': '3D failed to load',
+  'scene.map': 'Server operations map',
+  'scene.zoomControls': 'Map zoom controls',
+  'scene.zoomIn': 'Zoom in',
+  'scene.zoomOut': 'Zoom out',
+  'scene.resetView': 'Reset view',
+  'scene.nodeTelemetry': 'Node telemetry',
+
+  'overview.kpiLabel': 'Key performance indicators',
+  'server.telemetryRegion': 'Operational telemetry status',
+  'server.monitorRack': 'CH-02 // Monitor rack',
+  'invoices.ledgerTotal': 'Ledger total',
+  'invoices.loadFailed': 'Invoices could not be loaded.',
+  'invoices.paymentsFailed': 'Payment history could not be loaded.',
+  'work.clientsFailed': 'Clients could not be loaded.',
+  'work.projectsFailed': 'Projects could not be loaded.',
+  'error.notFoundTitle': 'Page not found',
+  'error.notFoundBody': 'That address does not exist in this app.',
+  'nav.pages': 'Pages'
 };
 
 /** Katalog Indonesia. */
@@ -294,6 +322,7 @@ export const id: Dict = {
   'auth.expired': 'Sesi berakhir. Silakan masuk lagi.',
   'auth.subtitle': 'Ruang kerja presisi untuk manajemen freelance dan telemetri server.',
   'auth.error': 'Terjadi kesalahan',
+  'auth.onlyDoor': 'Satu pintu. Tanpa akun, tanpa daftar.',
 
   'common.save': 'Simpan',
   'common.saving': 'Menyimpan…',
@@ -304,6 +333,7 @@ export const id: Dict = {
   'common.reload': 'Muat ulang',
   'common.open': 'Buka',
   'common.optional': 'opsional',
+  'common.scrollHint': 'Geser ke samping untuk sisa barisnya',
   'common.empty': 'Belum ada data.',
   'common.confirm': 'Konfirmasi',
   'common.yes': 'Ya',
@@ -427,6 +457,7 @@ export const id: Dict = {
   'overview.activeProjects': 'Project aktif',
   'overview.invoicesPaid': 'Invoice Lunas',
   'overview.unavailable': 'Ringkasan tidak tersedia.',
+  'overview.retry': 'Coba lagi',
   'overview.pipeline': 'Alur Operasional & Kas',
   'overview.outstanding': 'Piutang Beredar',
   'overview.incomeVelocity': 'Laju Pemasukan',
@@ -442,6 +473,7 @@ export const id: Dict = {
   'overview.viewAll': 'Lihat semua',
   'work.clientSwitcher': 'Pemilih klien',
   'work.clientProjects': '{count} proyek',
+  'work.clientProjectOne': '1 proyek',
   'work.effectiveRate': 'Tarif',
   'work.timeline': 'Linimasa',
   'invoices.stampDraft': 'DRAFT',
@@ -500,15 +532,39 @@ export const id: Dict = {
   'server.category': 'Kategori',
 
   'cms.title': 'Blog',
-  'cms.lead': 'Halaman blog belum dibangun.',
-  'cms.body':
-    'Rencananya: kelola artikel (markdown) yang dipublikasikan ke qouver.com lewat commit, situs tetap statis. Belum ada yang bisa ditampilkan.',
+  'cms.lead': 'Segera hadir.',
+  'cms.body': 'Artikel untuk qouver.com akan ditulis dan diterbitkan dari sini.',
+  'cms.eyebrow': 'Konten',
+  'cms.sheet': 'CMS',
+  'cms.colTitle': 'Judul',
+  'cms.colLanguage': 'Bahasa',
+  'cms.colUpdated': 'Diperbarui',
+  'cms.nothing': 'Belum ada yang terbit. Tulisan dalam Markdown akan mendarat di sini.',
+  'cms.notScheduled': 'Tidak dijadwalkan, tidak setengah jadi: belum ada backend untuk ini.',
 
   'error.docTitle': 'Kesalahan · fond',
   'error.title': 'Terjadi kesalahan',
   'error.body': 'Halaman tidak bisa ditampilkan.',
   'error.backHome': 'Kembali ke ringkasan',
-  'scene.error': '3D gagal dimuat'
+  'scene.error': '3D gagal dimuat',
+  'scene.map': 'Peta operasi server',
+  'scene.zoomControls': 'Kontrol zoom peta',
+  'scene.zoomIn': 'Perbesar',
+  'scene.zoomOut': 'Perkecil',
+  'scene.resetView': 'Atur ulang tampilan',
+  'scene.nodeTelemetry': 'Telemetri node',
+
+  'overview.kpiLabel': 'Indikator kinerja utama',
+  'server.telemetryRegion': 'Status telemetri operasional',
+  'server.monitorRack': 'CH-02 // Rak monitor',
+  'invoices.ledgerTotal': 'Total buku besar',
+  'invoices.loadFailed': 'Invoice gagal dimuat.',
+  'invoices.paymentsFailed': 'Riwayat pembayaran gagal dimuat.',
+  'work.clientsFailed': 'Klien gagal dimuat.',
+  'work.projectsFailed': 'Proyek gagal dimuat.',
+  'error.notFoundTitle': 'Halaman tidak ditemukan',
+  'error.notFoundBody': 'Alamat itu tidak ada di aplikasi ini.',
+  'nav.pages': 'Halaman'
 };
 
 const catalogs: Record<Locale, Dict> = { en, id };

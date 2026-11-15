@@ -8,39 +8,51 @@ langkah di bawah adalah ringkasan setup dan referensi operasional.
 Satu jalur, mengikuti pola cbs/sds/majadu (build **di VPS**, tanpa registry):
 
 ```
-push main → GitHub webhook → deploy/deploy-vps.sh (di VPS)
+push main → GitHub webhook → ops/scripts/deploy-vps.sh (di VPS)
    ├─ git fetch + reset
-   ├─ podman build API (image) → localhost/fond-api:local → restart fond-api
-   └─ npm run build web → swap folder statis
+   ├─ podman build API (image) → localhost/fond-api:local → restart fond-api →
+   │  /q/health/live
+   ├─ pnpm run build web → swap folder statis ($APP_DIR/web, yang dilayani Caddy)
+   └─ podman pull ghcr.io/nferdazel/fond-web:sha-<7> → localhost/fond-web:local →
+      restart fond-web → /healthz 8094 harus melaporkan rev commit itu
 ```
 
-- **Tanpa GHCR / registry.**
-- **Tanpa secrets GitHub.**
-- CI (`.github/workflows/ci.yml`) hanya test.
+- **Registry hanya untuk image web** (`ghcr.io/nferdazel/fond-web`). API tetap
+  dibangun di VPS.
+- **Tanpa secrets di VPS**: CI push pakai `GITHUB_TOKEN`, paketnya publik.
+- CI (`.github/workflows/ci.yml`) test + audit + build image, bukan deploy.
 
 ## Perilaku script
 
 - **Ref wajib, fail-closed.** `deploy-vps.sh <repo> <ref>`. Hanya
   `refs/heads/main` yang dideploy; ref kosong/event lain → `skip` (`exit 0`).
-  Manual: `deploy/deploy-vps.sh fond refs/heads/main`.
+  Manual: `ops/scripts/deploy-vps.sh fond refs/heads/main`.
 - **Health gate.** Setelah restart, script menunggu `/q/health/live` (fond-api).
-  Gagal sehat → `log ERROR` + `exit 1` — jangan "sukses" palsu.
+  Gagal sehat → `log ERROR` + `exit 1` — jangan "sukses" palsu. Untuk web,
+  gate-nya `/healthz` di `127.0.0.1:8094` dan harus menyebut rev commit yang
+  barusan ditarik (`{"rev":"<sha>","part":"web"}`).
+- **Pull web fail-closed.** Hanya `manifest unknown` yang dianggap "commit ini
+  belum punya image" (job `image-web` belum selesai) — web lama dibiarkan.
+  Registry/auth mati = `exit 1`, bukan sukses palsu. Tag yang disimpan hanya
+  `:local` dan `:prev` untuk API maupun web.
 - **Self-update script & unit.** Script menyalin versi terbaru dirinya
-  (`scripts/deploy-vps.sh`) dan unit quadlet (`fond-api.container`) dari repo, lalu
+  (`scripts/deploy-vps.sh`), helper (`smoke.sh`, `rollback.sh`), dan unit quadlet
+  (`fond-api.container`, `fond-web.container`) dari repo, lalu
   `systemctl --user daemon-reload`. Penggantian script server WAJIB lewat `mv`
   (inode baru), bukan `cp` ke file yang sedang dieksekusi (`cp` pernah menghentikan
   deploy, 2026-10-12).
 - **Build image API**: `podman build` di `apps/api` (multi-stage: Nim → Debian
-  slim; detail di `apps/api/Dockerfile`). Web: `npm ci` + `npm run build`.
+  slim; detail di `apps/api/Dockerfile`). Web: `pnpm install --frozen-lockfile` + `pnpm run build`.
 - **Publish hanya loopback**: `127.0.0.1:8099`.
 
 ## Berkas
 
 | Berkas | Fungsi |
 |---|---|
-| `deploy-vps.sh` | Deploy API (build image) + web (build static). Dipanggil webhook. Ref-guard `main`. |
-| `webhook.json` | Manifest webhook (placeholder secret; nilai asli hanya di server). |
+| `deploy-vps.sh` | Deploy API (build image) + web (folder statis + image nginx). Dipanggil webhook. Ref-guard `main`. |
+| `hook.fond.json.example` | Manifest webhook (placeholder secret; nilai asli hanya di server). |
 | `fond-api.container` | Unit quadlet API. Salin ke `~/.config/containers/systemd/`. |
+| `fond-web.container` | Unit quadlet web nginx (`127.0.0.1:8094`). Ikut disync oleh script. |
 | `env/fond-api.env.example` | Contoh env. Salin ke server, isi nilai, mode 600. |
 | `Caddyfile.fond.example` | Contoh blok Caddy (sumber kebenaran tetap file server). |
 
@@ -68,6 +80,21 @@ push main → GitHub webhook → deploy/deploy-vps.sh (di VPS)
    dibuat di server, **tidak** masuk repo). Pastikan env `FOND_GIT_URL` tersedia
    untuk webhook service.
 8. **Caddy**: tambah blok dari `Caddyfile.fond.example`, `caddy validate`, reload.
+
+## Pemasangan pertama: urutan token ingest
+
+Token ops dicetak **sekali** ke stdout dan hanya disimpan sebagai hash SHA-256,
+jadi salin langsung ke tempat rahasianya saat itu juga.
+
+- **Sebelum boot pertama** (DB masih kosong): `fond ops-token issue <app>` membuat
+  baris `ops_app` sekaligus mengembalikan token.
+- **Setelah boot pertama**: app membuat baris `ops_app` sendiri saat start
+  (`ensureAppByName`), jadi `issue` menjawab `app '<app>' sudah ada: pakai rotate`
+  dan yang benar adalah `fond ops-token rotate <app>`.
+
+Dengan kontainer yang sudah jalan: `podman exec <container> /app/fond ops-token issue <app>`
+(atau `rotate`). Rotasi memperbarui baris yang sama karena `ops_app.name` UNIQUE;
+`revoke` menghapus barisnya.
 
 ## Health
 

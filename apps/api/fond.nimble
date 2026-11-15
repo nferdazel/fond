@@ -5,7 +5,7 @@ license       = "MIT"
 srcDir        = "src"
 bin           = @["fond"]
 
-requires "nim >= 2.2.0"
+requires "nim >= 2.4.0"
 requires "db_connector"
 # SHA-256 untuk hash token sesi. Nim dari Homebrew tidak menyertakan
 # lib/std/sha2.nim (diperiksa 2026-10-12), dan nimcrypto murni Nim sehingga

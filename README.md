@@ -43,7 +43,7 @@ Architecture details (deploy paths, isolation, security) are in
 
 ## Stack
 
-- **API:** Nim 2.2 — server HTTP async dari stdlib, PostgreSQL lewat libpq,
+- **API:** Nim 2.4 — server HTTP async dari stdlib, PostgreSQL lewat libpq,
   SSE untuk endpoint real-time. Berlapis routes → service → repository, tanpa
   ORM.
 - **Web:** Svelte 5 (runes) + TypeScript, SvelteKit with `adapter-static`
@@ -70,14 +70,14 @@ AGENTS.md   Engineering patterns
 
 ## Local development
 
-Requires Nim 2.2+, libpq, OpenSSL, and Node 22+.
+Requires Nim 2.4+, libpq, OpenSSL, and Node 22+.
 
 ```bash
 # API (lihat apps/api/README.md untuk Postgres lokal & test)
 cd apps/api && nim c src/fond.nim && ./build/fond
 
 # Web
-cd apps/web && npm install && npm run dev
+cd apps/web && pnpm install && pnpm run dev
 ```
 
 The web dev server proxies `/api` to `http://127.0.0.1:8099`
@@ -90,17 +90,17 @@ The web dev server proxies `/api` to `http://127.0.0.1:8099`
 - **CI** (`.github/workflows/ci.yml`): build + test tanpa DB (Nim), svelte-check,
   Prettier, vitest, gitleaks — pada setiap push dan pull request. Tidak
   membangun/mendeploy.
-- **Deploy:** a GitHub webhook calls `deploy/deploy-vps.sh` on the VPS (the same
+- **Deploy:** a GitHub webhook calls `ops/scripts/deploy-vps.sh` on the VPS (the same
   pattern as the other Qouver projects). The API is built **on the VPS**
   (container image, dari `apps/api/`);
-  the web is built on the VPS (`npm ci` + `npm run build`). **No container
+  the web is built on the VPS (`pnpm install --frozen-lockfile` + `pnpm run build`). **No container
   registry, no GitHub secrets.**
-- **Manual deploy:** `deploy/deploy-vps.sh fond refs/heads/main`. The ref argument
+- **Manual deploy:** `ops/scripts/deploy-vps.sh fond refs/heads/main`. The ref argument
   is required — without it the fail-closed guard skips the deploy.
 
-The API image is multi-stage (`apps/api/Dockerfile`): stage build `nim:2.2.12`,
-stage runtime Debian slim dengan libpq + libssl + CA store. Migrasi SQL dibakar
-ke `/migrations` dan dijalankan saat start.
+The API image is multi-stage (`apps/api/Dockerfile`): stage build Debian slim dengan tarball Nim
+2.4.0 resmi (sha256 diverifikasi), stage runtime Debian slim dengan libpq + libssl + CA store.
+Migrasi SQL dibakar ke `/migrations` dan dijalankan saat start.
 
 ---
 

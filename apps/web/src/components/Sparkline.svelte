@@ -64,7 +64,7 @@
     />
 
     <!-- Beacon sinyal di titik terbaru -->
-    <circle cx={width} cy={lastY} r="5" class="beacon-halo" fill={color} opacity="0.25" />
+    <circle cx={width} cy={lastY} r="5" fill={color} opacity="0.25" />
     <circle cx={width} cy={lastY} r="2.5" fill={color} />
   {/if}
 </svg>
@@ -88,28 +88,5 @@
     stroke: var(--line);
     stroke-width: 0.75;
     opacity: 0.6;
-  }
-
-  .beacon-halo {
-    animation: ping 2.5s cubic-bezier(0, 0, 0.2, 1) infinite;
-    transform-origin: center;
-  }
-
-  @keyframes ping {
-    0% {
-      r: 2.5px;
-      opacity: 0.45;
-    }
-    75%,
-    100% {
-      r: 6.5px;
-      opacity: 0;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .beacon-halo {
-      animation: none;
-    }
   }
 </style>

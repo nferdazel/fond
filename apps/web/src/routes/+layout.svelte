@@ -7,6 +7,7 @@
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import Toast from '$components/Toast.svelte';
+  import { createFocusTrap } from '$lib/focus-trap';
 
   let { children } = $props();
 
@@ -16,6 +17,9 @@
     { href: '/invoice', key: 'nav.billing' },
     { href: '/server', key: 'nav.server' }
   ];
+
+  // Sidebar memuat semua halaman; bottom nav 390px cuma empat supaya tidak sesak.
+  const sideNav = [...nav, { href: '/cms', key: 'cms.title' }];
 
   let menuOpen = $state(false);
 
@@ -60,6 +64,12 @@
     return page.url.pathname === href;
   }
 
+  let drawerEl: HTMLDivElement | undefined = $state();
+  const drawerTrap = createFocusTrap(
+    () => drawerEl,
+    () => closeMenu()
+  );
+
   function toggleMenu() {
     menuOpen = !menuOpen;
   }
@@ -67,13 +77,18 @@
   function closeMenu() {
     menuOpen = false;
   }
+
+  // The drawer declares aria-modal, so focus has to move in, stay in and come back.
+  $effect(() => {
+    if (menuOpen) {
+      drawerTrap.activate();
+    } else {
+      drawerTrap.deactivate();
+    }
+  });
 </script>
 
-<svelte:window
-  onkeydown={(e) => {
-    if (e.key === 'Escape' && menuOpen) closeMenu();
-  }}
-/>
+<svelte:window onkeydown={menuOpen ? drawerTrap.onkeydown : undefined} />
 
 <a class="skip-link" href="#konten">{t('nav.skip')}</a>
 
@@ -91,12 +106,11 @@
       <div class="brand-row">
         <a class="wordmark" href="/">
           <span class="brand-title">fond</span>
-          <span class="brand-badge">INSTRUMENT</span>
         </a>
       </div>
 
       <nav class="side-nav" aria-label={t('nav.mainLabel')}>
-        {#each nav as item (item.href)}
+        {#each sideNav as item (item.href)}
           <a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>
             <span class="nav-label">{t(item.key)}</span>
           </a>
@@ -170,7 +184,6 @@
     <header class="mobile-header">
       <a class="wordmark" href="/">
         <span class="brand-title">fond</span>
-        <span class="brand-badge">V3</span>
       </a>
       <button
         type="button"
@@ -226,6 +239,8 @@
         role="dialog"
         aria-modal="true"
         aria-label={t('nav.account')}
+        tabindex="-1"
+        bind:this={drawerEl}
       >
         <div class="drawer-header">
           <div class="drawer-header-meta">
@@ -294,6 +309,11 @@
             </div>
           </div>
 
+          <div class="drawer-section">
+            <span class="eyebrow">{t('nav.pages')}</span>
+            <a class="drawer-link" href="/cms" onclick={closeMenu}>{t('cms.title')}</a>
+          </div>
+
           <div class="drawer-actions">
             <button type="button" class="drawer-logout-btn" onclick={logout}>
               {t('nav.logout')}
@@ -357,20 +377,9 @@
 
   .brand-title {
     font-size: 1.4rem;
-    font-weight: 800;
+    font-weight: 600;
     letter-spacing: -0.04em;
     color: var(--text);
-    line-height: 1;
-  }
-
-  .brand-badge {
-    font-size: var(--fs-micro);
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    color: var(--accent);
-    padding: 1px 4px;
-    border: 1px solid var(--accent-soft);
-    border-radius: var(--radius-sm);
     line-height: 1;
   }
 
@@ -405,7 +414,6 @@
   .side-nav a[aria-current='page'] {
     color: var(--text);
     font-weight: 700;
-    background: var(--surface-2);
     border-left: 2px solid var(--accent);
     padding-left: calc(0.75rem - 2px);
   }
@@ -538,6 +546,9 @@
 
   /* Content area */
   .content {
+    width: 100%;
+    max-width: var(--measure);
+    margin-inline: auto;
     padding: var(--space-5) var(--space-6);
     min-width: 0;
   }
@@ -779,6 +790,19 @@
       min-height: 44px;
       font-size: var(--fs-small);
       padding: 0.5rem;
+    }
+
+    .drawer-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      color: var(--text);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .drawer-link:hover {
+      color: var(--accent);
     }
 
     .drawer-actions {

@@ -25,7 +25,7 @@ detail container — dan hanya read-only.
 
 ## Webhook deploy
 
-Webhook memicu `deploy/deploy-vps.sh` hanya untuk `ref = refs/heads/main`
+Webhook memicu `ops/scripts/deploy-vps.sh` hanya untuk `ref = refs/heads/main`
 (fail-closed; ref lain = skip). Hook `fond` memakai `payload-hmac-sha256` dengan
 header `X-Hub-Signature-256`; secret hanya ada di server. Deploy diakhiri health
 gate (`/q/health/live`) — gagal sehat membuat deploy berhenti, bukan "sukses" palsu.
