@@ -1,11 +1,13 @@
 # Quadlet unit — fond web (nginx, static tree)
-# Salin ke VPS: ~/.config/containers/systemd/fond-web.container
+# Disalin otomatis oleh ops/scripts/deploy-vps.sh ke
+# ~/.config/containers/systemd/fond-web.container.
 # Reload: systemctl --user daemon-reload && systemctl --user enable --now fond-web
 #
-# Belum dipasang: hari ini Caddy masih men-serve direktorinya langsung
-# (/srv/qouver/apps/fond/web). Untuk mengaktifkannya, blok Caddy diganti
-# `reverse_proxy 127.0.0.1:8094`; untuk membatalkan, blok itu dikembalikan ke
-# `root *` dan unit ini di-disable.
+# Caddy di host men-serve dari sini hanya setelah bloknya diganti
+# `reverse_proxy 127.0.0.1:8094`. Sebelum flip itu, Caddy masih `root *` ke
+# /srv/qouver/apps/fond/web dan unit ini hanya cadangan yang ikut di-deploy.
+# Rollback flip: kembalikan blok Caddy ke `root *` (folder statis tetap ditulis
+# oleh script), unit ini boleh tetap hidup di loopback.
 
 [Unit]
 Description=fond web (static tree, nginx)
@@ -16,9 +18,16 @@ Wants=network-online.target
 Image=localhost/fond-web:local
 ContainerName=fond-web
 PublishPort=127.0.0.1:8094:8080
+# Tag :local dirotasi oleh deploy script, jadi jangan pernah pull sendiri.
 Pull=never
 NoNewPrivileges=true
 DropCapability=ALL
+# nginx stock start sebagai root lalu turun ke uid 101; itu butuh tiga capability
+# ini saja. Tanpa mereka unit mati: chown /var/cache/nginx EPERM lalu setgid(101)
+# EPERM (2026-11-15, host qouver1).
+AddCapability=CHOWN
+AddCapability=SETUID
+AddCapability=SETGID
 ReadOnly=true
 # nginx menulis pid, cache, dan body sementara: ketiganya cukup di tmpfs.
 Tmpfs=/tmp
