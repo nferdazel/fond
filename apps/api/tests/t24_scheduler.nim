@@ -160,7 +160,7 @@ proc monitorContoh(nama, url: string, kind = "http"): int64 =
 
 proc toMonitorAktif(id: int64): Monitor =
   let m = db.findById(id)
-  doAssert m.isSome, "monitor tidak ditemukan"
+  doAssert m.isSome, "monitor not found"
   m.get
 
 proc hasilUp(): HasilProbe =
@@ -205,7 +205,7 @@ suite "scheduler monitor (N24)":
     # Belum ada heartbeat sama sekali.
     let pertama = cekPush(db, m, 1)
     check pertama.verdict == vDown
-    check pertama.cause.get == "belum ada heartbeat"
+    check pertama.cause.get == "no heartbeat yet"
 
     # Heartbeat baru -> pulih (insiden ditutup). Token push dibuat seperti
     # service (kind push -> satu token unik).
@@ -254,7 +254,7 @@ suite "scheduler monitor (N24)":
 
     let salah = waitFor probeTcp("tanpa-port")
     check not salah.up
-    check salah.error.get == "format tcp harus host:port"
+    check salah.error.get == "tcp format must be host:port"
 
   test "putaran: probe + catat + transisi insiden bekerja bersama":
     ensureStub()
@@ -525,11 +525,11 @@ suite "probe: port, Host, IPv6 (A-23/A-24/A-25)":
 
     let tcp = waitFor probeTcp("127.0.0.1:" & $palsu)
     check not tcp.up
-    check tcp.error.get.contains("tidak sah")
+    check tcp.error.get.contains("out of range")
 
     let http = waitFor probeHttp("http://127.0.0.1:" & $palsu & "/ok")
     check not http.up
-    check http.error.get.contains("tidak sah")
+    check http.error.get.contains("out of range")
 
     waitFor sleepAsync(100)
     check tersambung == 0        # tidak pernah menghubungi port hasil potongan

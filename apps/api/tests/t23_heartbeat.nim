@@ -82,7 +82,7 @@ suite "heartbeat service":
       check false
     except msvc.ApiError as e:
       check e.status == 404
-      check e.msg == "token tidak dikenal"
+      check e.msg == "unknown token"
     check lastSeen(tok) == ""
 
   test "token sah memperbarui last_seen_at":
@@ -150,4 +150,4 @@ suite "irisan HTTP heartbeat":
     check lastSeen(tok) != ""           # heartbeat tercatat
     check badCode == 404
     check badCt == "application/json"
-    check badBody == """{"error":"token tidak dikenal"}"""
+    check badBody == """{"error":"unknown token"}"""

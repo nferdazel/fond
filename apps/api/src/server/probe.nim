@@ -120,7 +120,7 @@ proc probe*(name, url: string): Future[ServiceHealth] {.async.} =
       # `Port(x)` Nim memotong modulo 65536 (99999 -> 34463), jadi tanpa
       # pemeriksaan ini probe menghubungi port yang salah
       # (AUDIT_API.local.md A-23).
-      raise newException(ValueError, "port tidak sah: " & $port)
+      raise newException(ValueError, "port out of range: " & $port)
     sock = await sambungSemua(host, Port(port), connectTimeoutMs)
     if scheme == "https":
       let ctx = tlsContext()

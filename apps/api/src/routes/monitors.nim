@@ -50,7 +50,7 @@ proc cekInt32(v: int): int =
   ## `int` di Java = 32 bit: nilai di luar itu gagal dideserialisasi (400), bukan
   ## tersimpan sebagai nilai lain atau berakhir 500 di kolom INTEGER.
   if v > int(high(int32)) or v < int(low(int32)):
-    raise apiError(400, "data tidak valid")
+    raise apiError(400, "invalid data")
   v
 
 proc intCoerce(node: JsonNode, key: string): int =
@@ -65,8 +65,8 @@ proc intCoerce(node: JsonNode, key: string): int =
   of JInt: cekInt32(f.getInt)
   of JString:
     try: cekInt32(parseInt(f.getStr.strip()))
-    except ValueError: raise apiError(400, "data tidak valid")
-  else: raise apiError(400, "data tidak valid")
+    except ValueError: raise apiError(400, "invalid data")
+  else: raise apiError(400, "invalid data")
 
 proc boolCoerce(node: JsonNode, key: string): bool =
   ## `boolean` primitif di Java (`ActiveInput`): hilang/null → false. Jackson juga
@@ -81,9 +81,9 @@ proc boolCoerce(node: JsonNode, key: string): bool =
     case f.getStr.strip().toLowerAscii
     of "true": true
     of "false": false
-    else: raise apiError(400, "data tidak valid")
+    else: raise apiError(400, "invalid data")
   of JInt: f.getInt != 0
-  else: raise apiError(400, "data tidak valid")
+  else: raise apiError(400, "invalid data")
 
 proc toInput(node: JsonNode): MonitorInput =
   MonitorInput(
@@ -122,7 +122,7 @@ proc registerRoutes*(db: Db, cfg: Config) =
       return
     let node = parseObject(ctx)
     if node.isNone:
-      await ctx.error(Http400, "data tidak valid")
+      await ctx.error(Http400, "invalid data")
       return
     apiTry(ctx):
       # Di dalam `apiTry`: `toInput` melempar 400 bila tipe nilainya tak bisa
@@ -143,7 +143,7 @@ proc registerRoutes*(db: Db, cfg: Config) =
       return
     let node = parseObject(ctx)
     if node.isNone:
-      await ctx.error(Http400, "data tidak valid")
+      await ctx.error(Http400, "invalid data")
       return
     # `boolean` primitif di Java: field hilang → false (bukan null/ditolak).
     apiTry(ctx):

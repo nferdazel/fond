@@ -135,20 +135,20 @@ suite "monitor service":
       check false
     except msvc.ApiError as e:
       check e.status == 400
-      check e.msg == "nama wajib"
+      check e.msg == "name is required"
     try:
       discard msvc.create(db, msvc.MonitorInput(name: "n", url: " "))
       check false
     except msvc.ApiError as e:
       check e.status == 400
-      check e.msg == "url wajib"
+      check e.msg == "url is required"
     try:
       discard msvc.create(db, msvc.MonitorInput(name: "n", url: "u",
         kind: some("tcp")))
       check false
     except msvc.ApiError as e:
       check e.status == 400
-      check e.msg == "kind harus http|push"
+      check e.msg == "kind must be http or push"
     let m = msvc.create(db, msvc.MonitorInput(name: " n ", url: " u "))
     check m.name == "n"           # di-trim seperti Java
     check m.url == "u"
@@ -162,7 +162,7 @@ suite "monitor service":
       check false
     except msvc.ApiError as e:
       check e.status == 404
-      check e.msg == "monitor tidak ditemukan"
+      check e.msg == "monitor not found"
     try:
       msvc.delete(db, 999999)
       check false
@@ -182,7 +182,7 @@ suite "monitor service":
       check false
     except msvc.ApiError as e:
       check e.status == 404
-      check e.msg == "token tidak dikenal"
+      check e.msg == "unknown token"
 
   test "incidents: limit dijepit ke 1..100":
     resetSchema(db)
@@ -331,7 +331,7 @@ suite "irisan HTTP monitor":
 
     check unauthCode == 401
     check unauthCt == "application/json"
-    check unauthBody == """{"error":"harus login"}"""
+    check unauthBody == """{"error":"login required"}"""
     check statusesCode == 200
     check statusesCt == "application/json;charset=UTF-8"
     # 12 monitor hasil seed migrasi (V12 menambah Qouver API + Skyward API) + 1 di atas
@@ -349,7 +349,7 @@ suite "irisan HTTP monitor":
     check hbBody == """{"ok":true}"""
     check hbBadCode == 404
     check hbBadCt == "application/json"
-    check hbBadBody == """{"error":"token tidak dikenal"}"""
+    check hbBadBody == """{"error":"unknown token"}"""
 
   test "createdAt/checkedAt monitor dipangkas ala Java (A-09)":
     resetSchema(db)
@@ -439,7 +439,7 @@ suite "irisan HTTP monitor":
     check strCode == 201
     check strInterval == 300
     check junkCode == 400
-    check junkBody == """{"error":"data tidak valid"}"""
+    check junkBody == """{"error":"invalid data"}"""
     check bigCode == 400
     check onCode == 204
     check aktif
@@ -519,7 +519,7 @@ suite "irisan HTTP monitor":
       numCode = ord(a.code)
       if a.code == Http201:
         numName = parseJson(a.body)["name"].getStr
-      # `{"kind":true}` → "true" → service menolak "kind harus http|push".
+      # `{"kind":true}` → "true" → service menolak "kind must be http or push".
       let b = await oneRequest(HttpPost, base & "/api/monitors",
         """{"name":"A58 Kind","url":"https://example.test/a58b","kind":true}""",
         jsonHdr)
@@ -535,5 +535,5 @@ suite "irisan HTTP monitor":
     check numCode == 201
     check numName == "123"
     check boolCode == 400
-    check boolBody == """{"error":"kind harus http|push"}"""
+    check boolBody == """{"error":"kind must be http or push"}"""
     check nullCode == 400

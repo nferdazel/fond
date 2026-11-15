@@ -147,7 +147,7 @@ suite "project service":
       check false
     except ApiError as e:
       check e.status == 400
-      check e.msg == "klien tidak ditemukan"
+      check e.msg == "client not found"
 
   test "get hilang -> 404":
     resetSchema(db)
@@ -156,7 +156,7 @@ suite "project service":
       check false
     except ApiError as e:
       check e.status == 404
-      check e.msg == "project tidak ditemukan"
+      check e.msg == "project not found"
 
   test "update hilang -> 404, delete hilang -> 404":
     resetSchema(db)

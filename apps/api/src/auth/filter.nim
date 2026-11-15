@@ -6,7 +6,7 @@
 ## - `api/monitor-heartbeat/*` (dipanggil skrip server, dilindungi token sendiri),
 ## - `OPTIONS` (preflight).
 ##
-## Balasan gagal: 401 `{"error":"harus login"}` dengan content-type
+## Balasan gagal: 401 `{"error":"login required"}` dengan content-type
 ## `application/json` polos (tanpa charset) — persis seperti `abortWith` versi
 ## Java, dan berbeda dari respons resource yang memakai `...;charset=UTF-8`.
 
@@ -42,7 +42,7 @@ proc makeAuthFilter*(db: Db): BeforeHandler =
         return true
     let userOpt = authenticate(db, ctx.cookieValue(cookieName))
     if userOpt.isNone:
-      await ctx.req.respond(Http401, """{"error":"harus login"}""",
+      await ctx.req.respond(Http401, """{"error":"login required"}""",
         newHttpHeaders({"Content-Type": "application/json"}))
       return false
     ctx.req.headers["x-user-role"] = userOpt.get.role

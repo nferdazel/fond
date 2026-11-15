@@ -34,9 +34,9 @@ proc requireRoleImpl(ctx: Ctx, allowed: seq[string]): Future[bool] {.async, gcsa
     for role in allowed:
       if r == role:
         return true
-    await ctx.error(Http403, "akses ditolak")
+    await ctx.error(Http403, "access denied")
     return false
-  await ctx.error(Http401, "harus login")
+  await ctx.error(Http401, "login required")
   return false
 
 proc requireRoleImpl(ctx: Ctx, db: Db, allowed: seq[string]): Future[bool] {.async, gcsafe.} =
@@ -49,9 +49,9 @@ proc requireRoleImpl(ctx: Ctx, db: Db, allowed: seq[string]): Future[bool] {.asy
     for role in allowed:
       if r == role:
         return true
-    await ctx.error(Http403, "akses ditolak")
+    await ctx.error(Http403, "access denied")
     return false
-  await ctx.error(Http401, "harus login")
+  await ctx.error(Http401, "login required")
   return false
 
 proc requireRole*(ctx: Ctx, allowed: varargs[string]): Future[bool] =

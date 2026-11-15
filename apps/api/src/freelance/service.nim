@@ -47,7 +47,7 @@ proc listClients*(db: Db): seq[Client] =
 proc getClient*(db: Db, id: int64): Client =
   let found = repository.findClientById(db, id)
   if found.isSome: found.get
-  else: raise apiError(404, "klien tidak ditemukan")
+  else: raise apiError(404, "client not found")
 
 proc createClient*(db: Db, input: ClientInput): Client =
   let currency = if input.defaultCurrency.isSome: input.defaultCurrency.get
@@ -63,16 +63,16 @@ proc updateClient*(db: Db, id: int64, input: ClientInput): Client =
   withTx(db):
     if not repository.updateClient(db, id, input.name, input.email, input.phone,
         input.address, input.taxId, input.notes, currency):
-      raise apiError(404, "klien tidak ditemukan")
+      raise apiError(404, "client not found")
     result = getClient(db, id)
 
 proc deleteClient*(db: Db, id: int64) =
   try:
     withTx(db):
       if not repository.deleteClient(db, id):
-        raise apiError(404, "klien tidak ditemukan")
+        raise apiError(404, "client not found")
   except DbError as e:
-    let conflict = conflictsFromDb(e, "klien masih dipakai (mis. project)")
+    let conflict = conflictsFromDb(e, "client is still in use (e.g. a project)")
     if conflict == nil:
       raise
     raise conflict
@@ -86,11 +86,11 @@ proc listProjects*(db: Db, clientId: Option[int64]): seq[Project] =
 proc getProject*(db: Db, id: int64): Project =
   let found = repository.findProjectById(db, id)
   if found.isSome: found.get
-  else: raise apiError(404, "project tidak ditemukan")
+  else: raise apiError(404, "project not found")
 
 proc requireClient(db: Db, clientId: int64) =
   if not repository.clientExists(db, clientId):
-    raise apiError(400, "klien tidak ditemukan")
+    raise apiError(400, "client not found")
 
 proc createProject*(db: Db, input: ProjectInput): Project =
   requireClient(db, input.clientId)
@@ -110,17 +110,17 @@ proc updateProject*(db: Db, id: int64, input: ProjectInput): Project =
     if not repository.updateProject(db, id, input.clientId, input.name,
         input.status, input.price, input.hours, currency, input.startedAt,
         input.endedAt):
-      raise apiError(404, "project tidak ditemukan")
+      raise apiError(404, "project not found")
     result = getProject(db, id)
 
 proc deleteProject*(db: Db, id: int64) =
   try:
     withTx(db):
       if not repository.deleteProject(db, id):
-        raise apiError(404, "project tidak ditemukan")
+        raise apiError(404, "project not found")
   except DbError as e:
     let conflict = conflictsFromDb(e,
-      "project tidak bisa dihapus (masih direferensikan)")
+      "project cannot be deleted (still referenced)")
     if conflict == nil:
       raise
     raise conflict

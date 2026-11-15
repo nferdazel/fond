@@ -99,7 +99,7 @@ suite "validasi":
     let inv = makeInvoice("100000")
     var inp = payInput(inv.id, "10", "USD")
     inp.exchangeRate = none(Money)
-    expectApi(Http400, "kurs wajib diisi untuk pembayaran selain IDR"):
+    expectApi(Http400, "exchange rate is required for payments other than IDR"):
       discard paySvc.create(db, inp)
 
   test "amount harus > 0, paidAt wajib":
@@ -159,9 +159,9 @@ suite "validasi":
 
   test "invoice tak ditemukan -> 400, pembayaran tak ditemukan -> 404":
     resetSchema(db)
-    expectApi(Http400, "invoice tidak ditemukan"):
+    expectApi(Http400, "invoice not found"):
       discard paySvc.create(db, payInput(999999, "100"))
-    expectApi(Http404, "pembayaran tidak ditemukan"):
+    expectApi(Http404, "payment not found"):
       paySvc.delete(db, 999999)
 
 suite "serialisasi JSON":
@@ -246,5 +246,5 @@ suite "daftar":
     # Invoice `void` tetap final (settle tidak menghidupkannya).
     discard invSvc.updateStatus(db, inv.id, some("void"))
     ubah.items = @[item("Kerja", "1", "10")]
-    expectApi(Http409, "invoice sudah dibatalkan (void)"):
+    expectApi(Http409, "invoice is already voided"):
       discard invSvc.update(db, inv.id, ubah)

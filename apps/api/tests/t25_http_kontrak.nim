@@ -180,7 +180,7 @@ suite "kontrak HTTP lintas modul":
     check polosBayarCode == 200
     check klienCode == 404
     check klienCt == "application/json"
-    check klienBody == """{"error":"klien tidak ditemukan"}"""
+    check klienBody == """{"error":"client not found"}"""
     check proyekCode == 200
     check proyekBody == "[]"
     check bayarCode == 200
@@ -413,4 +413,4 @@ suite "kontrak HTTP lintas modul":
     check kode[^1] == 429
     check kode.count(401) <= 20
     check ct429 == "application/json"
-    check body429 == """{"error":"terlalu banyak percobaan login"}"""
+    check body429 == """{"error":"too many login attempts"}"""

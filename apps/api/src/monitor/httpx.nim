@@ -118,7 +118,7 @@ proc mintaAsync*(metode, url: string, body = "", connectMs = 5000,
       # `Port(x)` Nim memotong modulo 65536 (99999 -> 34463), jadi tanpa
       # pemeriksaan ini monitor memeriksa port yang salah
       # (AUDIT_API.local.md A-23).
-      raise newException(ValueError, "port tidak sah: " & $port)
+      raise newException(ValueError, "port out of range: " & $port)
     sock = await sambungSemua(host, Port(port), connectMs)
     if scheme == "https":
       let ctx = tlsContext()

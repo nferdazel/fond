@@ -2,11 +2,11 @@
 ##
 ## Bentuk respons mengikuti capture golden (harness N06), termasuk tiga bentuk
 ## 401 yang BERBEDA dan gampang tertukar:
-##   - filter (endpoint terlindungi, tanpa sesi) : `{"error":"harus login"}`,
+##   - filter (endpoint terlindungi, tanpa sesi) : `{"error":"login required"}`,
 ##     content-type `application/json` polos,
 ##   - `/api/auth/me` tanpa sesi                   : badan kosong, tanpa
 ##     content-type sama sekali,
-##   - `/api/auth/login` kredensial salah          : `{"error":"kredensial salah"}`,
+##   - `/api/auth/login` kredensial salah          : `{"error":"invalid credentials"}`,
 ##     content-type `application/json;charset=UTF-8`.
 ##
 ## Cookie juga di-diff literal oleh harness, jadi bentuknya dikunci di
@@ -127,7 +127,7 @@ proc registerRoutes*(db: Db, cfg: Config) =
   post("/api/auth/login", proc (ctx: Ctx) {.async, gcsafe.} =
     let body = parseBody(ctx)
     if body.isNone:
-      await badRequest(ctx, "data tidak valid")
+      await badRequest(ctx, "invalid data")
       return
     let username = jsonString(body.get, "username")
     let password = jsonString(body.get, "password")
@@ -140,11 +140,11 @@ proc registerRoutes*(db: Db, cfg: Config) =
       # 429 dengan bentuk error yang sama seperti 4xx lain (`application/json`
       # polos). Ini penyimpangan SENGAJA dari Java (Java tidak membatasi sama
       # sekali) — lihat komentar `bolehCobaLogin`.
-      await ctx.error(Http429, "terlalu banyak percobaan login")
+      await ctx.error(Http429, "too many login attempts")
       return
     let loggedIn = login(db, username, password)
     if loggedIn.isNone:
-      await ctx.req.respond(Http401, $(%*{"error": "kredensial salah"}),
+      await ctx.req.respond(Http401, $(%*{"error": "invalid credentials"}),
         jsonHeaders())
       return
     var headers = jsonHeaders()
@@ -174,7 +174,7 @@ proc registerRoutes*(db: Db, cfg: Config) =
   post("/api/auth/bootstrap", proc (ctx: Ctx) {.async, gcsafe.} =
     let body = parseBody(ctx)
     if body.isNone:
-      await badRequest(ctx, "data tidak valid")
+      await badRequest(ctx, "invalid data")
       return
     let username = jsonString(body.get, "username")
     let displayName = jsonString(body.get, "displayName")
@@ -189,7 +189,7 @@ proc registerRoutes*(db: Db, cfg: Config) =
     let created = bootstrapOwner(db, username, displayName, email, password)
     if created.isNone:
       await ctx.req.respond(Http409,
-        $(%*{"error": "bootstrap sudah dilakukan"}), jsonHeaders())
+        $(%*{"error": "bootstrap already completed"}), jsonHeaders())
       return
     var node = newJObject()
     node["username"] = %created.get.username

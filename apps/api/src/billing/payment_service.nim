@@ -18,7 +18,7 @@ import settle
 
 proc requireInvoice(db: Db, invoiceId: int) =
   if invoiceRepo.findById(db, invoiceId).isNone:
-    raiseApi(Http400, "invoice tidak ditemukan")
+    raiseApi(Http400, "invoice not found")
 
 proc resolveRate(currency: string, exchangeRate: Option[Money]): Money =
   ## Kurs efektif: IDR tak butuh kurs; mata uang lain wajib kurs > 0 — tanpa itu
@@ -27,7 +27,7 @@ proc resolveRate(currency: string, exchangeRate: Option[Money]): Money =
     return exchangeRate.get
   if currency == "IDR":
     return moneyFromInt(1)
-  raiseApi(Http400, "kurs wajib diisi untuk pembayaran selain IDR")
+  raiseApi(Http400, "exchange rate is required for payments other than IDR")
 
 proc validate(inp: PaymentInput) =
   ## Satu pesan pertama yang menang (Java menggabung semua pelanggaran `@Valid`
@@ -78,7 +78,7 @@ proc create*(db: Db, inp: PaymentInput): Payment =
 proc update*(db: Db, id: int, inp: PaymentInput): Payment =
   let existing = pay.findById(db, id)
   if existing.isNone:
-    raiseApi(Http404, "pembayaran tidak ditemukan")
+    raiseApi(Http404, "payment not found")
   validate(inp)
   if inp.invoiceId.isSome:
     requireInvoice(db, inp.invoiceId.get)
@@ -86,7 +86,7 @@ proc update*(db: Db, id: int, inp: PaymentInput): Payment =
   db.withTx:
     if not pay.update(db, id, inp.invoiceId, inp.paidAt.get, inp.amount.get,
         currency, rate, amountIdr, inp.payMethod, inp.note):
-      raiseApi(Http404, "pembayaran tidak ditemukan")
+      raiseApi(Http404, "payment not found")
     settleIfPaid(db, existing.get.invoiceId)
     if inp.invoiceId.isSome and (existing.get.invoiceId.isNone or
         existing.get.invoiceId.get != inp.invoiceId.get):
@@ -96,7 +96,7 @@ proc update*(db: Db, id: int, inp: PaymentInput): Payment =
 proc delete*(db: Db, id: int) =
   let existing = pay.findById(db, id)
   if existing.isNone:
-    raiseApi(Http404, "pembayaran tidak ditemukan")
+    raiseApi(Http404, "payment not found")
   db.withTx:
     discard pay.delete(db, id)
     settleIfPaid(db, existing.get.invoiceId)

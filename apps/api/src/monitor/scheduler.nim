@@ -81,19 +81,19 @@ proc probeTcp*(target: string): Future[HasilProbe] {.async.} =
   result = HasilProbe(up: false)
   let titikDua = target.rfind(':')
   if titikDua <= 0:
-    result.error = some("format tcp harus host:port")
+    result.error = some("tcp format must be host:port")
     result.latencyMs = some(int((epochTime() - mulai) * 1000))
     return
   let host = target[0 ..< titikDua]
   var port = 0
   if parseInt(target[titikDua + 1 .. ^1], port) != (target.len - titikDua - 1):
-    result.error = some("port tidak valid")
+    result.error = some("invalid port")
     result.latencyMs = some(int((epochTime() - mulai) * 1000))
     return
   if port < 1 or port > 65535:
     # `Port(x)` memotong modulo 65536 (99999 -> 34463); tolak, jangan periksa
     # port yang salah (AUDIT_API.local.md A-23).
-    result.error = some("port tidak sah: " & $port)
+    result.error = some("port out of range: " & $port)
     result.latencyMs = some(int((epochTime() - mulai) * 1000))
     return
   var sock: AsyncSocket = nil
@@ -167,7 +167,7 @@ proc cekPush*(db: Db, m: Monitor, failThreshold: int): Outcome =
   let usia = db.lastHeartbeatSeconds(m.id)
   var r = HasilProbe(up: false)
   if usia.isNone:
-    r.error = some("belum ada heartbeat")
+    r.error = some("no heartbeat yet")
   else:
     r.up = usia.get <= m.intervalSec * 2
     if not r.up:
