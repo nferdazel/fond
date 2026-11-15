@@ -83,7 +83,7 @@ jobs:
       - name: Setup pnpm
         # Versi ditentukan `packageManager` di package.json; menyetel `version` di sini membuat
         # pnpm/action-setup menolak jalan (dua versi bersaing).
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -124,7 +124,7 @@ jobs:
       - name: Setup pnpm
         # Version comes from `packageManager`; pinning `version` here makes
         # pnpm/action-setup refuse to run (two competing versions).
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node
         uses: actions/setup-node@v4
