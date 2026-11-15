@@ -16,7 +16,7 @@ describe('ConfirmDialog', () => {
     render(ConfirmDialog, {
       props: {
         open: true,
-        title: 'Hapus klien',
+        title: 'Delete client',
         message: 'Yakin ingin menghapus?',
         confirmLabel: 'Hapus',
         onConfirm,
@@ -24,7 +24,7 @@ describe('ConfirmDialog', () => {
       }
     });
 
-    expect(screen.getByRole('alertdialog', { name: 'Hapus klien' })).toBeInTheDocument();
+    expect(screen.getByRole('alertdialog', { name: 'Delete client' })).toBeInTheDocument();
     expect(screen.getByText('Yakin ingin menghapus?')).toBeInTheDocument();
 
     await fireEvent.click(screen.getByRole('button', { name: 'Hapus' }));

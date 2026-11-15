@@ -2,7 +2,7 @@
   import '../app.css';
   import { auth } from '$lib/auth.svelte';
   import { theme } from '$lib/theme.svelte';
-  import { i18n, t } from '$lib/i18n.svelte';
+  import { t } from '$lib/i18n.svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { onMount } from 'svelte';
@@ -18,7 +18,7 @@
     { href: '/server', key: 'nav.server' }
   ];
 
-  // Sidebar memuat semua halaman; bottom nav 390px cuma empat supaya tidak sesak.
+  // The sidebar lists every page; the 390px bottom bar keeps four so it stays uncrowded.
   const sideNav = [...nav, { href: '/cms', key: 'cms.title' }];
 
   let menuOpen = $state(false);
@@ -26,7 +26,6 @@
   const isLoginPage = $derived(page.url.pathname === '/login');
 
   onMount(() => {
-    i18n.init();
     theme.init();
     auth.init();
     auth.load();
@@ -131,27 +130,6 @@
         </div>
 
         <div class="side-controls">
-          <div class="segmented-control" role="group" aria-label={t('nav.language')}>
-            <button
-              type="button"
-              class="seg-btn"
-              class:active={i18n.locale === 'en'}
-              onclick={() => i18n.set('en')}
-              aria-pressed={i18n.locale === 'en'}
-            >
-              EN
-            </button>
-            <button
-              type="button"
-              class="seg-btn"
-              class:active={i18n.locale === 'id'}
-              onclick={() => i18n.set('id')}
-              aria-pressed={i18n.locale === 'id'}
-            >
-              ID
-            </button>
-          </div>
-
           <div class="segmented-control" role="group" aria-label={t('nav.theme')}>
             <button
               type="button"
@@ -261,30 +239,6 @@
         </div>
 
         <div class="drawer-body">
-          <div class="drawer-section">
-            <span class="eyebrow">{t('nav.language')}</span>
-            <div class="segmented-control drawer-control" role="group">
-              <button
-                type="button"
-                class="seg-btn"
-                class:active={i18n.locale === 'en'}
-                onclick={() => i18n.set('en')}
-                aria-pressed={i18n.locale === 'en'}
-              >
-                English (EN)
-              </button>
-              <button
-                type="button"
-                class="seg-btn"
-                class:active={i18n.locale === 'id'}
-                onclick={() => i18n.set('id')}
-                aria-pressed={i18n.locale === 'id'}
-              >
-                Indonesia (ID)
-              </button>
-            </div>
-          </div>
-
           <div class="drawer-section">
             <span class="eyebrow">{t('nav.theme')}</span>
             <div class="segmented-control drawer-control" role="group">

@@ -10,13 +10,13 @@ describe('DataTable', () => {
   it('exposes the caption as the table accessible name', () => {
     render(DataTable, {
       props: {
-        caption: 'Daftar klien',
+        caption: 'Client list',
         head: row('<tr><th>Nama</th></tr>'),
         body: row('<tr><td>Acme</td></tr>')
       }
     });
 
-    const table = screen.getByRole('table', { name: 'Daftar klien' });
+    const table = screen.getByRole('table', { name: 'Client list' });
     expect(table).toBeInTheDocument();
   });
 
@@ -37,13 +37,13 @@ describe('DataTable', () => {
     render(DataTable, {
       props: {
         empty: true,
-        emptyText: 'Belum ada klien',
+        emptyText: 'No clients yet',
         head: row(''),
         body: row('')
       }
     });
 
-    expect(screen.getByText('Belum ada klien')).toBeInTheDocument();
+    expect(screen.getByText('No clients yet')).toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
   });
 });

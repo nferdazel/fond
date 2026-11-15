@@ -1,13 +1,6 @@
-import { browser } from '$app/environment';
-
-export type Locale = 'en' | 'id';
-
-const KEY = 'fond.locale';
-export const SUPPORTED: Locale[] = ['en', 'id'];
-
 type Dict = Record<string, string>;
 
-/** Katalog English (default). Sumber kebenaran kunci. */
+/** The single catalog: every key the app can render. */
 export const en: Dict = {
   'app.loading': 'Loading…',
   'nav.overview': 'Overview',
@@ -25,7 +18,6 @@ export const en: Dict = {
   'nav.logout': 'Log out',
   'nav.account': 'Account',
   'nav.menu': 'Menu',
-  'nav.language': 'Language',
   'nav.openMenu': 'Open menu',
   'nav.closeMenu': 'Close menu',
 
@@ -287,323 +279,14 @@ export const en: Dict = {
   'nav.pages': 'Pages'
 };
 
-/** Katalog Indonesia. */
-export const id: Dict = {
-  'app.loading': 'Memuat…',
-  'nav.overview': 'Ringkasan',
-  'nav.clients': 'Klien',
-  'nav.projects': 'Project',
-  'nav.invoices': 'Invoice',
-  'nav.work': 'Kerja',
-  'nav.billing': 'Tagihan',
-  'nav.server': 'Server',
-  'nav.skip': 'Lompat ke konten',
-  'nav.mainLabel': 'Navigasi utama',
-  'nav.themeLight': 'Ganti ke tema terang',
-  'nav.themeDark': 'Ganti ke tema gelap',
-  'nav.theme': 'Tema',
-  'nav.logout': 'Keluar',
-  'nav.account': 'Akun',
-  'nav.menu': 'Menu',
-  'nav.language': 'Bahasa',
-  'nav.openMenu': 'Buka menu',
-  'nav.closeMenu': 'Tutup menu',
-
-  'auth.login': 'Masuk',
-  'auth.setup': 'Setup awal',
-  'auth.username': 'Username',
-  'auth.password': 'Password',
-  'auth.displayName': 'Nama tampilan',
-  'auth.emailOptional': 'Email (opsional)',
-  'auth.signIn': 'Masuk',
-  'auth.createOwner': 'Buat owner',
-  'auth.processing': 'Memproses…',
-  'auth.setupHint': 'Belum ada pengguna. Buat owner pertama.',
-  'auth.expired': 'Sesi berakhir. Silakan masuk lagi.',
-  'auth.subtitle': 'Ruang kerja presisi untuk manajemen freelance dan telemetri server.',
-  'auth.error': 'Terjadi kesalahan',
-  'auth.onlyDoor': 'Satu pintu. Tanpa akun, tanpa daftar.',
-
-  'common.save': 'Simpan',
-  'common.saving': 'Menyimpan…',
-  'common.cancel': 'Batal',
-  'common.delete': 'Hapus',
-  'common.edit': 'Ubah',
-  'common.close': 'Tutup',
-  'common.reload': 'Muat ulang',
-  'common.open': 'Buka',
-  'common.optional': 'opsional',
-  'common.scrollHint': 'Geser ke samping untuk sisa barisnya',
-  'common.empty': 'Belum ada data.',
-  'common.confirm': 'Konfirmasi',
-  'common.yes': 'Ya',
-  'common.none': 'tidak ada',
-  'common.created': 'Tersimpan',
-  'common.deleted': 'Terhapus',
-  'common.error': 'Terjadi kesalahan',
-
-  'clients.title': 'Klien',
-  'clients.eyebrow': 'Kerja',
-  'clients.add': 'Tambah klien',
-  'clients.new': 'Klien baru',
-  'clients.edit': 'Ubah klien',
-  'clients.name': 'Nama',
-  'clients.email': 'Email',
-  'clients.phone': 'Telepon',
-  'clients.taxId': 'NPWP',
-  'clients.currency': 'Mata uang',
-  'clients.address': 'Alamat',
-  'clients.notes': 'Catatan',
-  'clients.empty': 'Belum ada klien.',
-  'clients.deleteTitle': 'Hapus klien',
-  'clients.deleteMessage': 'Hapus klien "{name}"?',
-
-  'projects.title': 'Project',
-  'projects.eyebrow': 'Kerja',
-  'projects.add': 'Tambah project',
-  'projects.new': 'Project baru',
-  'projects.edit': 'Ubah project',
-  'projects.client': 'Klien',
-  'projects.name': 'Nama project',
-  'projects.status': 'Status',
-  'projects.rate': 'Tarif per jam',
-  'projects.price': 'Harga project',
-  'projects.hours': 'Perkiraan jam',
-  'projects.dates': 'Tanggal',
-  'projects.rateDerived': 'dihitung dari harga / jam',
-  'projects.hourShort': 'jam',
-  'projects.currency': 'Mata uang',
-  'projects.started': 'Mulai',
-  'projects.ended': 'Selesai',
-  'projects.selectClient': 'Pilih klien…',
-  'projects.selectStatus': 'Pilih status…',
-  'projects.empty': 'Belum ada project.',
-  'projects.needClient': 'Buat klien dulu di halaman Klien.',
-  'projects.deleteTitle': 'Hapus project',
-  'projects.deleteMessage': 'Hapus project "{name}"?',
-  'status.active': 'Aktif',
-  'status.paused': 'Jeda',
-  'status.done': 'Selesai',
-
-  'invoices.title': 'Invoice',
-  'invoices.overdue': 'Jatuh tempo',
-  'invoices.eyebrow': 'Tagihan',
-  'invoices.tabInvoices': 'Invoice',
-  'invoices.add': 'Buat invoice',
-  'invoices.billFromTime': 'Tagih dari waktu',
-  'invoices.number': 'Nomor',
-  'invoices.client': 'Klien',
-  'invoices.project': 'Project',
-  'invoices.noProject': 'Tanpa project',
-  'invoices.status': 'Status',
-  'invoices.total': 'Total',
-  'invoices.currency': 'Mata uang',
-  'invoices.rate': 'Kurs ke IDR',
-  'invoices.issued': 'Tanggal terbit',
-  'invoices.dueDays': 'Jatuh tempo',
-  'invoices.terms': 'hari',
-  'invoices.items': 'Item',
-  'invoices.itemDesc': 'Deskripsi',
-  'invoices.qty': 'Jumlah',
-  'invoices.unitPrice': 'Harga satuan',
-  'invoices.tax': 'Pajak',
-  'invoices.taxHint': '0 untuk non-PKP, mis. 0.11 untuk 11%',
-  'invoices.notes': 'Catatan',
-  'invoices.subtotal': 'Subtotal',
-  'invoices.grand': 'Total',
-  'invoices.addItem': 'Tambah item',
-  'invoices.removeItem': 'Hapus item',
-  'invoices.description': 'Deskripsi',
-  'invoices.empty': 'Belum ada invoice.',
-  'invoices.needClient': 'Buat klien dulu di halaman Klien.',
-  'invoices.deleteTitle': 'Hapus invoice',
-  'invoices.deleteMessage': 'Hapus invoice {number}?',
-  'invoices.send': 'Kirim',
-  'invoices.pay': 'Bayar',
-  'invoices.pdf': 'PDF',
-  'invstatus.draft': 'Draf',
-  'invstatus.sent': 'Terkirim',
-  'invstatus.paid': 'Dibayar',
-  'invstatus.void': 'Batal',
-  'billing.new': 'Invoice baru',
-  'billing.edit': 'Ubah',
-  'billing.paymentTitle': 'Pembayaran {number}',
-  'billing.paidAt': 'Tanggal bayar',
-  'billing.amount': 'Jumlah',
-  'billing.method': 'Metode',
-  'billing.note': 'Catatan',
-  'billing.savePayment': 'Simpan pembayaran',
-  'billing.methodPlaceholder': 'Transfer, tunai, ...',
-  'billing.billTitle': 'Tagih dari waktu',
-  'billing.selectClient': 'Pilih klien…',
-  'billing.noBillable': 'Tidak ada catatan waktu siap tagih untuk klien ini.',
-  'billing.charge': 'Tagih',
-  'billing.income': 'Pemasukan (IDR)',
-
-  'overview.title': 'Ringkasan',
-  'overview.eyebrow': 'Ruang kerja',
-  'work.title': 'Kerja',
-  'work.all': 'Semua',
-  'work.eyebrow': 'Pengerjaan',
-  'work.confirmDelete': 'Hapus "{name}"?',
-
-  'billing.title': 'Tagihan',
-  'billing.eyebrow': 'Tagihan',
-
-  'overview.clients': 'Klien',
-  'overview.projects': 'Project',
-  'overview.income': 'Pemasukan',
-  'overview.openInvoices': 'Invoice terbuka',
-  'overview.activeProjects': 'Project aktif',
-  'overview.invoicesPaid': 'Invoice Lunas',
-  'overview.unavailable': 'Ringkasan tidak tersedia.',
-  'overview.retry': 'Coba lagi',
-  'overview.pipeline': 'Alur Operasional & Kas',
-  'overview.outstanding': 'Piutang Beredar',
-  'overview.incomeVelocity': 'Laju Pemasukan',
-  'overview.stageClients': 'Klien',
-  'overview.stageProjects': 'Proyek',
-  'overview.stageInvoices': 'Tertagih',
-  'overview.stageSettled': 'Lunas',
-  'overview.recentLedger': 'Jurnal Piutang Terbuka',
-  'overview.totalLedger': 'Ringkasan Buku Besar',
-  'overview.noActiveProjects': 'Tidak ada proyek aktif yang sedang berjalan.',
-  'overview.noOpenInvoices': 'Tidak ada invoice terbuka yang menunggu pembayaran.',
-  'overview.rateEffective': 'tarif ef.',
-  'overview.viewAll': 'Lihat semua',
-  'work.clientSwitcher': 'Pemilih klien',
-  'work.clientProjects': '{count} proyek',
-  'work.clientProjectOne': '1 proyek',
-  'work.effectiveRate': 'Tarif',
-  'work.timeline': 'Linimasa',
-  'invoices.stampDraft': 'DRAFT',
-  'invoices.stampSent': 'TERKIRIM',
-  'invoices.stampPaid': 'LUNAS',
-  'invoices.stampVoid': 'BATAL',
-  'invoices.lineItems': 'Daftar item tagihan',
-  'invoices.lineTotal': 'Subtotal item',
-  'invoices.formTitle': 'Rincian invoice',
-  'invoices.summaryTitle': 'Kalkulasi total',
-
-  'server.eyebrow': 'Infrastruktur',
-  'server.title': 'Server',
-  'server.servicesUp': '{up} dari {total} layanan hidup',
-  'server.monitorsTitle': 'Monitor',
-  'server.filterAll': 'Semua',
-  'server.filterApi': 'API',
-  'server.filterWeb': 'Web',
-  'server.filterInfra': 'Infrastruktur',
-  'server.secApi': 'Backend (API)',
-  'server.secWeb': 'Frontend (Web)',
-  'server.secInfra': 'Infrastruktur',
-  'server.pending': 'Menunggu',
-  'server.uptime24hTitle': 'Uptime 24 jam terakhir',
-  'server.incidentsTitle': 'Insiden terakhir',
-  'server.ongoing': 'berlangsung',
-  'server.copyToken': 'Salin token push',
-
-  'server.mapTitle': 'Peta operasi',
-  'server.legendActivity': 'Berkedip = aktivitas',
-  'server.mapHint':
-    'Tiap bola adalah satu layanan, langsung dari data server. Paket bergerak saat health check; inti berdenyut mengikuti beban.',
-  'server.host': 'Host',
-  'server.load': 'Beban 1 menit',
-  'server.memory': 'Memori tersedia',
-  'server.disk': 'Disk terpakai',
-  'server.of': 'dari',
-  'server.free': 'bebas',
-  'server.flowTitle': 'Alur kerja',
-  'server.layersTitle': 'Layanan',
-  'server.name': 'Nama',
-  'server.status': 'Status',
-  'server.http': 'HTTP',
-  'server.time': 'Waktu',
-  'server.up': 'Hidup',
-  'server.down': 'Mati',
-  'server.live': 'Langsung',
-  'server.disconnected': 'Terputus',
-  'server.updated': 'diperbarui',
-  'server.logsTitle': 'Log deploy',
-  'server.logTitle': 'Log deploy: {project}',
-  'server.logError': 'Gagal memuat log',
-  'server.logEmpty': '(kosong)',
-  'server.emptyServices': 'Tidak ada target layanan.',
-  'server.noData': 'Tanpa data',
-  'server.category': 'Kategori',
-
-  'cms.title': 'Blog',
-  'cms.lead': 'Segera hadir.',
-  'cms.body': 'Artikel untuk qouver.com akan ditulis dan diterbitkan dari sini.',
-  'cms.eyebrow': 'Konten',
-  'cms.sheet': 'CMS',
-  'cms.colTitle': 'Judul',
-  'cms.colLanguage': 'Bahasa',
-  'cms.colUpdated': 'Diperbarui',
-  'cms.nothing': 'Belum ada yang terbit. Tulisan dalam Markdown akan mendarat di sini.',
-  'cms.notScheduled': 'Tidak dijadwalkan, tidak setengah jadi: belum ada backend untuk ini.',
-
-  'error.docTitle': 'Kesalahan · fond',
-  'error.title': 'Terjadi kesalahan',
-  'error.body': 'Halaman tidak bisa ditampilkan.',
-  'error.backHome': 'Kembali ke ringkasan',
-  'scene.error': '3D gagal dimuat',
-  'scene.map': 'Peta operasi server',
-  'scene.zoomControls': 'Kontrol zoom peta',
-  'scene.zoomIn': 'Perbesar',
-  'scene.zoomOut': 'Perkecil',
-  'scene.resetView': 'Atur ulang tampilan',
-  'scene.nodeTelemetry': 'Telemetri node',
-
-  'overview.kpiLabel': 'Indikator kinerja utama',
-  'server.telemetryRegion': 'Status telemetri operasional',
-  'server.monitorRack': 'CH-02 // Rak monitor',
-  'invoices.ledgerTotal': 'Total buku besar',
-  'invoices.loadFailed': 'Invoice gagal dimuat.',
-  'invoices.paymentsFailed': 'Riwayat pembayaran gagal dimuat.',
-  'work.clientsFailed': 'Klien gagal dimuat.',
-  'work.projectsFailed': 'Proyek gagal dimuat.',
-  'error.notFoundTitle': 'Halaman tidak ditemukan',
-  'error.notFoundBody': 'Alamat itu tidak ada di aplikasi ini.',
-  'nav.pages': 'Halaman'
-};
-
-const catalogs: Record<Locale, Dict> = { en, id };
-
 /**
- * i18n ringan berbasis runes. English = default.
- * `t(key, params)` mengganti {placeholder}.
+ * Lightweight i18n. English only: the app ships a single catalog.
+ * `t(key, params)` replaces {placeholders}.
  */
 class I18nStore {
-  locale = $state<Locale>('en');
-
-  init() {
-    if (!browser) return;
-    const saved = localStorage.getItem(KEY) as Locale | null;
-    if (saved && SUPPORTED.includes(saved)) {
-      this.locale = saved;
-    } else {
-      const nav = navigator.language?.toLowerCase() ?? 'en';
-      this.locale = nav.startsWith('id') ? 'id' : 'en';
-    }
-    document.documentElement.lang = this.locale;
-  }
-
-  set(locale: Locale) {
-    this.locale = locale;
-    if (browser) {
-      localStorage.setItem(KEY, locale);
-      document.documentElement.lang = locale;
-    }
-  }
-
-  toggle() {
-    this.set(this.locale === 'en' ? 'id' : 'en');
-  }
-
-  /** Terjemahkan kunci; fallback ke English, lalu ke kunci itu sendiri. */
+  /** Translate a key; fall back to the key itself when it is unknown. */
   t(key: string, params?: Record<string, string | number>): string {
-    const table = catalogs[this.locale] ?? en;
-    let text = table[key] ?? en[key] ?? key;
+    let text = en[key] ?? key;
     if (params) {
       for (const [k, v] of Object.entries(params)) {
         text = text.replaceAll(`{${k}}`, String(v));
@@ -612,15 +295,15 @@ class I18nStore {
     return text;
   }
 
-  /** Locale tag untuk Intl (angka/tanggal). */
+  /** Locale tag for Intl (numbers and dates). */
   intlLocale(): string {
-    return this.locale === 'id' ? 'id-ID' : 'en-US';
+    return 'en-US';
   }
 }
 
 export const i18n = new I18nStore();
 
-/** Pintasan: `t('key')` di komponen. */
+/** Shortcut: `t('key')` inside components. */
 export function t(key: string, params?: Record<string, string | number>): string {
   return i18n.t(key, params);
 }
