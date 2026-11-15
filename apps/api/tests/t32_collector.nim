@@ -137,3 +137,46 @@ suite "journald collector (AC-2.10)":
     check jumlahEvent() == sebelum
     check runCollectCommand(cfg) == 0
     check jumlahEvent() == sebelum
+
+  test "heartbeat: a quiet run touches the cursor file even with zero rows":
+    # The collector watchdog reads the file's mtime. A healthy host that emitted
+    # no line for its configured units must still prove it ran, otherwise the
+    # watchdog opens a false collector.miss after FOND_COLLECTOR_STALE_SECONDS.
+    let quietFixture = getTempDir() / "fond_collector_t32_quiet.jsonl"
+    writeFile(quietFixture, """{"__CURSOR":"s=other1;i=1",""" &
+      """"__REALTIME_TIMESTAMP":"1763125600000000","PRIORITY":"6",""" &
+      """"_SYSTEMD_UNIT":"unrelated.service","MESSAGE":"not mine"}\n""")
+    if fileExists(cursorPath):
+      removeFile(cursorPath)
+
+    var cfg = buatCfg()
+    cfg.collectorFixture = quietFixture
+    let sebelum = jumlahEvent()
+    let stats = collectOnce(cfg, db, false)
+    check stats.lines == 0        # the only line belongs to no configured unit
+    check stats.rows == 0
+    check jumlahEvent() == sebelum
+
+    check fileExists(cursorPath)  # the heartbeat, not a cursor advance
+    let umur = int(epochTime()) - int(getLastModificationTime(cursorPath).toUnix)
+    check umur >= 0
+    check umur < 10
+    check parseJson(readFile(cursorPath))["cursor"].getStr == ""
+
+    # A second quiet run keeps the heartbeat fresh and still writes nothing.
+    setLastModificationTime(cursorPath, getTime() - initDuration(hours = 1))
+    discard collectOnce(cfg, db, false)
+    let umur2 = int(epochTime()) - int(getLastModificationTime(cursorPath).toUnix)
+    check umur2 < 10
+
+    # The stored cursor survives a quiet run instead of being wiped.
+    writeFile(cursorPath, """{"cursor":"s=kept;i=9","ts":"kept"}""")
+    discard collectOnce(cfg, db, false)
+    check parseJson(readFile(cursorPath))["cursor"].getStr == "s=kept;i=9"
+
+    # Dry run writes no heartbeat: it must not fake a successful run.
+    removeFile(cursorPath)
+    discard collectOnce(cfg, nil, true)
+    check not fileExists(cursorPath)
+
+    removeFile(quietFixture)

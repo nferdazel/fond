@@ -131,7 +131,9 @@ proc readCursor(path: string): string =
 proc writeCursor(path, cursor: string) =
   ## tmp + rename, only after the inserts succeeded: a crash mid-write would
   ## otherwise leave a half JSON file that the next run cannot read.
-  if path.len == 0 or cursor.len == 0:
+  ## An empty cursor is a valid value: the file's mtime is the heartbeat the
+  ## collector watchdog reads, so a quiet run must still write it.
+  if path.len == 0:
     return
   let dir = parentDir(path)
   if dir.len > 0 and not dirExists(dir):
@@ -257,8 +259,13 @@ proc collectOnce*(cfg: Config, db: Db, dryRun: bool): CollectStats =
         else:
           inc result.duplicates
 
-  if not dryRun and newestCursor.len > 0:
-    writeCursor(cfg.collectorCursor, newestCursor)
+  if not dryRun:
+    # Heartbeat: a run that saw no line for a configured unit still touches the
+    # file, keeping the cursor already stored (empty is valid on a first run).
+    let stored =
+      if newestCursor.len > 0: newestCursor
+      else: readCursor(cfg.collectorCursor)
+    writeCursor(cfg.collectorCursor, stored)
 
 proc runCollectCommand*(cfg: Config): int =
   ## `fond ops-collect`: 0 on a clean run. Never starts the writer or the

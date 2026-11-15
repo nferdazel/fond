@@ -225,7 +225,7 @@ proc collectorWatch(db: Db, cfg: Config) {.async, gcsafe.} =
         dedupeKey: "collector.miss:" & $(int64(nowSec) div int64(stale))))
       if db.openIncident("collector", "collector.miss", eventTsNow()):
         log.warn("monitor: collector tampak mati (cursor " & $umur & " dtk)")
-        await notifier.kirim(cfg, "â ï¸ fond collector: tidak ada run sukses " &
+        await notifier.kirim(cfg, "fond collector: tidak ada run sukses " &
           $umur & " dtk (ambang " & $stale & " dtk).")
     elif db.resolveIncidents("collector", "collector.miss", eventTsNow()) > 0:
       log.info("monitor: collector pulih, insiden collector.miss ditutup")
