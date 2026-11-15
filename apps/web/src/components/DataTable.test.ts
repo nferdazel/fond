@@ -11,7 +11,7 @@ describe('DataTable', () => {
     render(DataTable, {
       props: {
         caption: 'Client list',
-        head: row('<tr><th>Nama</th></tr>'),
+        head: row('<tr><th>Name</th></tr>'),
         body: row('<tr><td>Acme</td></tr>')
       }
     });
@@ -23,7 +23,7 @@ describe('DataTable', () => {
   it('adds scope="col" to every header cell', () => {
     const { container } = render(DataTable, {
       props: {
-        head: row('<tr><th>Nama</th><th>Status</th></tr>'),
+        head: row('<tr><th>Name</th><th>Status</th></tr>'),
         body: row('<tr><td>Acme</td><td>Aktif</td></tr>')
       }
     });

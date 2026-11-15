@@ -16,7 +16,7 @@ describe('i18n', () => {
   });
 
   it('renders an unknown key as itself', () => {
-    expect(i18n.t('tidak.ada.kunci')).toBe('tidak.ada.kunci');
+    expect(i18n.t('no.such.key')).toBe('no.such.key');
   });
 
   it('ships no Indonesian catalog', () => {

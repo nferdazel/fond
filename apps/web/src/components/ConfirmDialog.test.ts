@@ -17,24 +17,24 @@ describe('ConfirmDialog', () => {
       props: {
         open: true,
         title: 'Delete client',
-        message: 'Yakin ingin menghapus?',
-        confirmLabel: 'Hapus',
+        message: 'Delete this client?',
+        confirmLabel: 'Delete',
         onConfirm,
         onCancel: vi.fn()
       }
     });
 
     expect(screen.getByRole('alertdialog', { name: 'Delete client' })).toBeInTheDocument();
-    expect(screen.getByText('Yakin ingin menghapus?')).toBeInTheDocument();
+    expect(screen.getByText('Delete this client?')).toBeInTheDocument();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Hapus' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(onConfirm).toHaveBeenCalledOnce();
   });
 
   it('calls onCancel when the cancel button is clicked', async () => {
     const onCancel = vi.fn();
     render(ConfirmDialog, {
-      props: { open: true, message: 'Yakin?', onConfirm: vi.fn(), onCancel }
+      props: { open: true, message: 'Are you sure?', onConfirm: vi.fn(), onCancel }
     });
 
     await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -44,7 +44,7 @@ describe('ConfirmDialog', () => {
   it('calls onCancel when Escape is pressed', async () => {
     const onCancel = vi.fn();
     render(ConfirmDialog, {
-      props: { open: true, message: 'Yakin?', onConfirm: vi.fn(), onCancel }
+      props: { open: true, message: 'Are you sure?', onConfirm: vi.fn(), onCancel }
     });
 
     await fireEvent.keyDown(window, { key: 'Escape' });

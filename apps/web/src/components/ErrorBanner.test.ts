@@ -4,8 +4,8 @@ import ErrorBanner from './ErrorBanner.svelte';
 
 describe('ErrorBanner', () => {
   it('renders the message as an alert', () => {
-    render(ErrorBanner, { props: { message: 'nama wajib' } });
-    expect(screen.getByRole('alert')).toHaveTextContent('nama wajib');
+    render(ErrorBanner, { props: { message: 'name is required' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('name is required');
   });
 
   it('renders nothing when the message is empty', () => {
