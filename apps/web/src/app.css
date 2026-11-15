@@ -1,4 +1,4 @@
-/* fond: design tokens & foundations (v3: Editorial-Industrial Instrument). Lihat DESIGN.md. */
+/* fond: design tokens & foundations (v4: Ledger Presisi). Lihat DESIGN.md. */
 
 /* Archivo (variable) dari brand Qouver. Self-hosted, tanpa CDN. */
 @font-face {
@@ -42,6 +42,11 @@
   --space-6: 2rem;
   --space-7: 3rem;
 
+  /* Tata letak & garis: halaman bergaris, bukan kotak (DESIGN.md §5 §6) */
+  --measure: 78rem;
+  --rule-ink: 2px solid var(--text);
+  --rule-hair: 1px solid var(--line);
+
   /* Tipografi Instrumen: Archivo + Monospace Teknis */
   --font-sans: 'Archivo', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
@@ -60,6 +65,8 @@
 
   /* Gerak Cepat & Bermakna (120-160ms) */
   --motion: 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  /* Satu gerak per layar (240ms, composite only) */
+  --motion-slow: 240ms cubic-bezier(0.16, 1, 0.3, 1);
 
   color-scheme: light;
 }
@@ -119,7 +126,7 @@ h3,
 h4 {
   margin: 0;
   line-height: 1.15;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.025em;
   color: var(--text);
 }
@@ -248,13 +255,16 @@ button:active {
 }
 
 button.primary {
-  background: var(--accent);
-  color: var(--accent-contrast);
-  border-color: var(--accent);
+  background: var(--text);
+  color: var(--canvas);
+  border-color: var(--text);
 }
 
 button.primary:hover {
-  filter: brightness(1.08);
+  /* Terangkat dari --text ke arah kanvas: kelihatan di tema terang maupun gelap. */
+  background: color-mix(in srgb, var(--text) 86%, var(--canvas));
+  border-color: color-mix(in srgb, var(--text) 86%, var(--canvas));
+  color: var(--canvas);
 }
 
 button.danger {
@@ -321,11 +331,10 @@ a.btn-link:hover {
   }
 }
 
+/* Panel bukan kotak: blok yang dibuka garis tinta (DESIGN.md §5) */
 .panel {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: var(--space-5);
+  border-top: var(--rule-ink);
+  padding: var(--space-5) 0 0;
 }
 
 .panel h2 {
@@ -360,36 +369,6 @@ a.btn-link:hover {
 
 tr.editing td {
   background: var(--accent-soft);
-}
-
-/* Pita metrik instrumen (stat grid) */
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  gap: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  background: var(--surface);
-}
-
-.stat-grid > div {
-  padding: var(--space-4) var(--space-5);
-  border-right: 1px solid var(--line);
-}
-
-.stat-grid > div:last-child {
-  border-right: none;
-}
-
-@media (max-width: 720px) {
-  .stat-grid > div {
-    border-right: none;
-    border-bottom: 1px solid var(--line);
-  }
-  .stat-grid > div:last-child {
-    border-bottom: none;
-  }
 }
 
 /* Status teks seragam */

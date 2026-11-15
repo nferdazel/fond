@@ -18,6 +18,9 @@
     { href: '/server', key: 'nav.server' }
   ];
 
+  // Sidebar memuat semua halaman; bottom nav 390px cuma empat supaya tidak sesak.
+  const sideNav = [...nav, { href: '/cms', key: 'cms.title' }];
+
   let menuOpen = $state(false);
 
   const isLoginPage = $derived(page.url.pathname === '/login');
@@ -103,12 +106,11 @@
       <div class="brand-row">
         <a class="wordmark" href="/">
           <span class="brand-title">fond</span>
-          <span class="brand-badge">INSTRUMENT</span>
         </a>
       </div>
 
       <nav class="side-nav" aria-label={t('nav.mainLabel')}>
-        {#each nav as item (item.href)}
+        {#each sideNav as item (item.href)}
           <a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>
             <span class="nav-label">{t(item.key)}</span>
           </a>
@@ -375,20 +377,9 @@
 
   .brand-title {
     font-size: 1.4rem;
-    font-weight: 800;
+    font-weight: 600;
     letter-spacing: -0.04em;
     color: var(--text);
-    line-height: 1;
-  }
-
-  .brand-badge {
-    font-size: var(--fs-micro);
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    color: var(--accent);
-    padding: 1px 4px;
-    border: 1px solid var(--accent-soft);
-    border-radius: var(--radius-sm);
     line-height: 1;
   }
 
@@ -423,7 +414,6 @@
   .side-nav a[aria-current='page'] {
     color: var(--text);
     font-weight: 700;
-    background: var(--surface-2);
     border-left: 2px solid var(--accent);
     padding-left: calc(0.75rem - 2px);
   }
@@ -556,6 +546,9 @@
 
   /* Content area */
   .content {
+    width: 100%;
+    max-width: var(--measure);
+    margin-inline: auto;
     padding: var(--space-5) var(--space-6);
     min-width: 0;
   }
