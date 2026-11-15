@@ -852,12 +852,15 @@
     white-space: nowrap;
   }
 
+  /* §5: the payments-down line is the only explanation, and it is a line, not
+     a box: box budget on this screen is zero. */
   .section-warn {
     margin: 0 0 var(--space-2);
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--line));
-    border-radius: var(--radius-sm);
-    background: var(--danger-soft);
+    padding: 0 0 var(--space-2);
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--danger) 30%, var(--line));
+    border-radius: 0;
+    background: none;
     color: var(--danger);
     font-size: var(--fs-label);
   }
@@ -941,10 +944,25 @@
     color: var(--text);
   }
 
-  .pay-btn {
+  /* Rule 3: the only colours on this screen are the overdue mark and a paid
+     status (§2.4). The global button.danger and a green .pay-btn put eight red
+     and seven green controls in tbody, so the action column read as a button
+     wall and the accent budget of two was blown. Intent stays on hover. */
+  .pay-btn,
+  .action-btn.danger {
+    border-color: var(--line);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .pay-btn:hover {
     border-color: var(--ok);
     color: var(--ok);
-    font-weight: 600;
+  }
+
+  .action-btn.danger:hover {
+    border-color: var(--danger);
+    color: var(--danger);
   }
 
   /* Desktop Form Panel: no box, the form head rule is the only separation. */

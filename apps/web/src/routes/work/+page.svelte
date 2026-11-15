@@ -643,6 +643,19 @@
     font-size: var(--fs-small);
   }
 
+  /* Rule 3: the screen's one accent mark is the active index rule. The global
+     button.danger painted 15 Delete controls red, so they read as a warning
+     wall. Ink at rest, red on intent. */
+  .action-btn.danger {
+    color: var(--text);
+    border-color: var(--line);
+  }
+
+  .action-btn.danger:hover {
+    color: var(--danger);
+    border-color: var(--danger);
+  }
+
   @media (pointer: coarse) {
     .row-hit {
       min-height: 44px;
