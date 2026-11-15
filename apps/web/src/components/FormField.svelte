@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  /** Satu field form: label + kontrol (children) + petunjuk opsional. */
+  /** One field: label above the control, an optional hint beside the label. */
   let {
     label,
     hint = '',
@@ -21,17 +21,22 @@
   .field {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
-    font-size: 0.85rem;
+    gap: 5px;
+    font-size: 0.845rem;
     color: var(--text);
+    min-width: 0;
   }
+
   .label {
     display: flex;
     gap: 0.35rem;
     align-items: baseline;
+    font-size: 12px;
+    color: var(--text-muted);
   }
+
   .hint {
     color: var(--text-muted);
-    font-size: var(--fs-label);
+    font-size: 11.5px;
   }
 </style>

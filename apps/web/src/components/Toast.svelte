@@ -3,7 +3,7 @@
   import { t } from '$lib/i18n.svelte';
 </script>
 
-<!-- aria-live: pembaca layar mengumumkan notifikasi tanpa memindahkan fokus. -->
+<!-- aria-live: screen readers announce the notice without moving focus. -->
 <div class="toast-region" aria-live="polite" aria-atomic="true">
   {#if toast.message}
     <div class="toast-card" class:err={toast.kind === 'error'}>
@@ -31,16 +31,16 @@
     right: var(--space-6);
     bottom: var(--space-5);
     z-index: 70;
-    width: min(92vw, 26rem);
+    width: min(92vw, 24rem);
     pointer-events: none;
   }
 
   @media (max-width: 860px) {
     .toast-region {
-      right: 50%;
-      transform: translateX(50%);
-      bottom: calc(64px + env(safe-area-inset-bottom) + var(--space-3));
-      width: min(94vw, 24rem);
+      right: var(--space-4);
+      left: var(--space-4);
+      bottom: var(--space-4);
+      width: auto;
     }
   }
 
@@ -52,10 +52,10 @@
     gap: var(--space-3);
     background: var(--surface);
     color: var(--text);
-    border: 1px solid var(--line);
-    border-left: 3px solid var(--accent);
+    border: 1px solid var(--line-strong);
+    border-left: 2px solid var(--accent);
     border-radius: var(--radius-sm);
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-2) var(--space-3);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
     animation: toastPop 120ms cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -68,7 +68,6 @@
 
   .toast-card.err {
     border-left-color: var(--danger);
-    background: var(--surface);
   }
 
   .toast-content {
@@ -79,25 +78,23 @@
   }
 
   .toast-badge {
-    font-size: var(--fs-micro);
-    font-weight: 700;
+    font-size: 10px;
+    font-weight: 500;
     padding: 1px 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
     background: var(--accent-soft);
     color: var(--accent);
-    border: 1px solid var(--accent);
-    letter-spacing: 0.05em;
+    letter-spacing: 0.06em;
     flex-shrink: 0;
   }
 
   .toast-card.err .toast-badge {
     background: var(--danger-soft);
     color: var(--danger);
-    border-color: var(--danger);
   }
 
   .toast-text {
-    font-size: 0.88rem;
+    font-size: 0.845rem;
     font-weight: 500;
     line-height: 1.4;
     color: var(--text);
@@ -109,19 +106,12 @@
     background: transparent;
     border: 1px solid transparent;
     color: var(--text-muted);
-    font-size: 0.82rem;
-    min-height: 32px;
-    min-width: 32px;
+    font-size: 0.75rem;
+    min-height: 28px;
+    min-width: 28px;
     padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 2px;
-    cursor: pointer;
+    border-radius: var(--radius-sm);
     flex-shrink: 0;
-    transition:
-      color var(--motion),
-      background-color var(--motion);
   }
 
   .toast-close:hover {

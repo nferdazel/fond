@@ -1,8 +1,7 @@
 <script lang="ts">
   /**
-   * Sparkline SVG telemetri industrial dari deret angka (realtime).
-   * Menampilkan gridline kalibrasi, area gradien vertikal, dan beacon endpoint.
-   * `max` opsional (skala tetap); bila tak diberi, pakai nilai tertinggi.
+   * Sparkline from a series of numbers: a hairline curve with a soft fill and a
+   * dot on the newest sample. `max` pins the scale; otherwise the peak does.
    */
   let {
     values = [],
@@ -43,29 +42,24 @@
   {#if areaPath}
     <defs>
       <linearGradient {id} x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color={color} stop-opacity="0.28" />
-        <stop offset="100%" stop-color={color} stop-opacity="0.02" />
+        <stop offset="0%" stop-color={color} stop-opacity="0.18" />
+        <stop offset="100%" stop-color={color} stop-opacity="0.01" />
       </linearGradient>
     </defs>
 
-    <!-- Garis pandu kalibrasi industrial -->
-    <line x1="0" y1={height * 0.5} x2={width} y2={height * 0.5} class="gridline" />
     <line x1="0" y1={height - 1} x2={width} y2={height - 1} class="baseline" />
 
-    <!-- Area gradien & garis kurva -->
-    <path d={areaPath} fill="url(#{id})" opacity="0.9" />
+    <path d={areaPath} fill="url(#{id})" />
     <path
       d={path}
       fill="none"
       stroke={color}
-      stroke-width="1.5"
+      stroke-width="1.25"
       stroke-linecap="round"
       stroke-linejoin="round"
     />
 
-    <!-- Beacon sinyal di titik terbaru -->
-    <circle cx={width} cy={lastY} r="5" fill={color} opacity="0.25" />
-    <circle cx={width} cy={lastY} r="2.5" fill={color} />
+    <circle cx={width} cy={lastY} r="2" fill={color} />
   {/if}
 </svg>
 
@@ -75,13 +69,6 @@
     width: 100%;
     height: auto;
     overflow: visible;
-  }
-
-  .gridline {
-    stroke: var(--line);
-    stroke-width: 0.75;
-    stroke-dasharray: 2 4;
-    opacity: 0.5;
   }
 
   .baseline {

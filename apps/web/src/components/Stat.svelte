@@ -2,8 +2,8 @@
   import type { Snippet } from 'svelte';
 
   /**
-   * Kartu metrik instrumen presisi: label kecil + angka hero tabular besar + subteks + slot tambahan.
-   * Dipakai di Overview (KPI) dan Server (telemetri). Bila `href` diisi, jadi <a>.
+   * One figure: a mono label, a tabular value, an optional sub-line. It is a
+   * band cell, not a card, so it sits inside whatever grid the page draws.
    */
   let {
     label,
@@ -29,19 +29,14 @@
 <svelte:element
   this={href ? 'a' : 'div'}
   {href}
-  class="stat-instrument"
+  class="stat"
   class:accent
   class:danger
   class:alert
   class:interactive={Boolean(href)}
 >
-  <div class="stat-top">
-    <span class="eyebrow stat-label">{label}</span>
-    {#if accent}
-      <span class="stat-pip" aria-hidden="true"></span>
-    {/if}
-  </div>
-  <strong class="stat-value tabular mono">{value}</strong>
+  <span class="stat-label">{label}</span>
+  <strong class="stat-value">{value}</strong>
   {#if sub}
     <span class="stat-sub">{sub}</span>
   {/if}
@@ -53,92 +48,58 @@
 </svelte:element>
 
 <style>
-  .stat-instrument {
-    /* The hero number is sized against the card, not the viewport: a fixed
-       --fs-hero clipped "IDR 13,320,000" at 1280. */
-    container-type: inline-size;
+  .stat {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-5);
+    gap: 2px;
+    min-width: 0;
+    padding: var(--space-3) 0 2px;
     text-decoration: none;
     color: inherit;
-    position: relative;
-    overflow: hidden;
-    transition:
-      border-color var(--motion),
-      background-color var(--motion),
-      transform 60ms ease;
   }
 
-  .interactive {
-    cursor: pointer;
-  }
-
-  .interactive:hover {
-    border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
-    background: var(--surface-2);
-  }
-
-  .interactive:active {
-    transform: translateY(1px);
-  }
-
-  .stat-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-  }
-
-  .stat-label {
-    font-size: var(--fs-label);
-    color: var(--text-muted);
-    font-weight: 700;
-  }
-
-  .stat-pip {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--accent);
-  }
-
-  .stat-value {
-    font-size: clamp(1.05rem, 10.5cqw, var(--fs-hero));
-    white-space: nowrap;
-    font-weight: 800;
-    letter-spacing: -0.035em;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.05;
-    color: var(--text);
-  }
-
-  .stat-sub {
-    font-size: var(--fs-micro);
-    color: var(--text-muted);
-    font-weight: 500;
-    line-height: 1.3;
-  }
-
-  .stat-instrument.accent .stat-value {
+  .interactive:hover .stat-value {
     color: var(--accent);
   }
 
-  .stat-instrument.accent {
-    border-top: 2px solid var(--accent);
+  .stat-label {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    line-height: 1.2;
   }
 
-  .stat-instrument.danger .stat-value {
+  .stat-value {
+    font-size: clamp(1.05rem, 1rem + 0.4vw, 1.5rem);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .stat-sub {
+    font-size: var(--fs-small);
+    color: var(--text-muted);
+    line-height: 1.3;
+  }
+
+  .stat.accent .stat-value {
+    color: var(--accent);
+  }
+
+  .stat.danger .stat-value {
     color: var(--danger);
   }
 
-  .stat-instrument.alert {
-    border-color: var(--accent);
-    background: var(--accent-soft);
+  .stat.alert {
+    border-left: 2px solid var(--accent);
+    padding-left: var(--space-3);
   }
 
   .stat-extra {

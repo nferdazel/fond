@@ -3,9 +3,9 @@
   import { t } from '$lib/i18n.svelte';
 
   /**
-   * Pembungkus tabel seragam: styling, empty state, dan slot header/body.
-   * Menambahkan scope="col" ke setiap <th> secara otomatis (a11y), dan
-   * <caption> tersembunyi bila `caption` diisi.
+   * Uniform table shell: dense rows, hairline separators, a hover fill and an
+   * empty state that is a line of text. Adds scope="col" to every <th> and a
+   * hidden <caption> when one is given.
    */
   let {
     empty = false,
@@ -23,7 +23,6 @@
 
   let tableEl: HTMLTableElement | undefined = $state();
 
-  // Set scope="col" pada semua th agar pembaca layar mengaitkan header ke sel.
   $effect(() => {
     if (!tableEl) return;
     tableEl.querySelectorAll('th').forEach((th) => {
@@ -53,38 +52,50 @@
 <style>
   .wrap {
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
-  /* Not a box (Rule 1): no border, no fill, no radius. The header is opened by
-     a 2px ink rule instead. */
+
   table {
     width: 100%;
     border-collapse: collapse;
   }
+
   :global(table th),
   :global(table td) {
     text-align: left;
-    padding: 0.55rem 0.7rem;
-    font-size: 0.9rem;
+    padding: 0 0.75rem;
+    font-size: 0.845rem;
+    height: 40px;
     border-bottom: 1px solid var(--line);
+    vertical-align: middle;
   }
+
+  /* Header: mono micro label over a stronger hairline. No fill. */
   :global(table th) {
-    border-top: 2px solid var(--text);
-    background: var(--surface-2);
-    font-weight: 600;
+    height: 32px;
+    font-family: var(--font-mono);
+    font-weight: 500;
     font-size: var(--fs-label);
-    color: var(--text-muted);
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--line-strong);
+    white-space: nowrap;
   }
+
+  :global(table tbody tr:hover) {
+    background: var(--surface);
+  }
+
   :global(table tr:last-child td) {
     border-bottom: none;
   }
-  /* Rule 1: an empty state is a line of text, not a box. A hairline opens it
-     where the header rule would be. */
+
   .empty {
     color: var(--text-muted);
-    border-top: var(--rule-hair);
+    border-top: 1px solid var(--line-strong);
     padding: var(--space-4) 0;
     margin: 0;
+    font-size: 0.845rem;
   }
 </style>

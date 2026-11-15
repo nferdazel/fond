@@ -3,7 +3,7 @@
   import { t } from '$lib/i18n.svelte';
   import { createFocusTrap } from '$lib/focus-trap';
 
-  /** Modal generik: overlay + panel, Escape, focus trap, kembalikan fokus. */
+  /** Generic modal: overlay + panel, Escape, focus trap, focus returned on close. */
   let {
     open = false,
     title = '',
@@ -43,7 +43,6 @@
       aria-label={title}
       tabindex="-1"
     >
-      <div class="sheet-notch" aria-hidden="true"></div>
       <div class="modal-header">
         {#if title}
           <h2>{title}</h2>
@@ -61,60 +60,59 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    background: color-mix(in srgb, #000 45%, transparent);
+    background: color-mix(in srgb, #0b0e12 48%, transparent);
     display: flex;
     align-items: center;
     justify-content: center;
     padding: var(--space-4);
     z-index: 50;
   }
+
   .modal {
     background: var(--surface);
     color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg);
     padding: var(--space-5);
-    max-width: 28rem;
+    max-width: 30rem;
     width: 100%;
     max-height: 90dvh;
     overflow-y: auto;
-    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.24);
   }
-  .sheet-notch {
-    display: none;
-  }
+
   .modal-header {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
     gap: var(--space-3);
     margin: 0 0 var(--space-4);
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--line);
   }
+
   .modal-header h2 {
-    font-size: var(--fs-h2);
+    font-size: 15px;
+    font-weight: 600;
     margin: 0;
+    letter-spacing: -0.01em;
   }
+
   .modal-close {
     background: none;
     border: 1px solid transparent;
     color: var(--text-muted);
-    font-size: 1.4rem;
+    font-size: 1.15rem;
     line-height: 1;
-    min-width: 44px;
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    border-radius: var(--radius-sm);
+    min-width: 32px;
+    min-height: 32px;
     padding: 0;
-    transition:
-      background var(--motion),
-      color var(--motion);
+    border-radius: var(--radius-sm);
   }
+
   .modal-close:hover {
     color: var(--text);
-    background: var(--surface-2);
+    border-color: var(--line-strong);
   }
 
   @media (max-width: 640px) {
@@ -122,23 +120,16 @@
       align-items: flex-end;
       padding: 0;
     }
+
     .modal {
       max-width: 100%;
-      border-radius: var(--radius-md) var(--radius-md) 0 0;
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
       border-left: none;
       border-right: none;
       border-bottom: none;
-      padding: var(--space-3) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
-      max-height: 85dvh;
+      padding: var(--space-4) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
+      max-height: 88dvh;
       animation: sheetSlideUp 200ms cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    .sheet-notch {
-      display: block;
-      width: 36px;
-      height: 4px;
-      border-radius: 2px;
-      background: var(--line);
-      margin: 0 auto var(--space-3);
     }
   }
 

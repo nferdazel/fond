@@ -2,9 +2,8 @@
   import { t } from '$lib/i18n.svelte';
 
   /**
-   * Dialog konfirmasi sederhana. Kontrol lewat prop `open`.
-   * Escape/tombol Batal menutup; fokus terjebak di dalam dialog dan dikembalikan
-   * ke elemen sebelumnya saat ditutup.
+   * Simple confirm dialog, driven by `open`. Escape or Cancel closes; focus is
+   * trapped inside and returned to the previous element on close.
    */
   let {
     open = false,
@@ -76,7 +75,6 @@
       aria-label={title}
       tabindex="-1"
     >
-      <div class="sheet-notch" aria-hidden="true"></div>
       <h2>{title}</h2>
       <p>{message}</p>
       <div class="actions">
@@ -91,78 +89,81 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    background: color-mix(in srgb, #000 40%, transparent);
+    background: color-mix(in srgb, #0b0e12 44%, transparent);
     display: flex;
     align-items: center;
     justify-content: center;
     padding: var(--space-4);
     z-index: 50;
   }
+
   .dialog {
     background: var(--surface);
     color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg);
     padding: var(--space-5);
-    max-width: 24rem;
+    max-width: 25rem;
     width: 100%;
-    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.24);
   }
-  .sheet-notch {
-    display: none;
-  }
+
   h2 {
-    font-size: var(--fs-h2);
+    font-size: 15px;
+    font-weight: 600;
     margin: 0 0 var(--space-2);
   }
+
   p {
     margin: 0 0 var(--space-4);
     color: var(--text-muted);
+    font-size: 0.845rem;
+    line-height: 1.5;
   }
+
   .actions {
     display: flex;
     justify-content: flex-end;
     gap: var(--space-2);
   }
+
   .ghost {
     background: none;
   }
+
   @media (max-width: 640px) {
     .backdrop {
       align-items: flex-end;
       padding: 0;
     }
+
     .dialog {
       max-width: 100%;
-      border-radius: var(--radius-md) var(--radius-md) 0 0;
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
       border-left: none;
       border-right: none;
       border-bottom: none;
-      padding: var(--space-3) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
+      padding: var(--space-4) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
       animation: sheetSlideUp 200ms cubic-bezier(0.16, 1, 0.3, 1);
     }
-    .sheet-notch {
-      display: block;
-      width: 36px;
-      height: 4px;
-      border-radius: 2px;
-      background: var(--line);
-      margin: 0 auto var(--space-3);
-    }
+
     .actions {
       flex-direction: column-reverse;
       gap: var(--space-2);
     }
+
     .actions button {
       min-height: 44px;
       width: 100%;
     }
   }
+
   @media (prefers-reduced-motion: reduce) {
     .dialog {
       animation: none;
     }
   }
+
   @keyframes sheetSlideUp {
     from {
       transform: translateY(100%);
