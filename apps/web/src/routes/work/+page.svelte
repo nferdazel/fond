@@ -615,22 +615,20 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    padding: 0.1rem 0.45rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
     white-space: nowrap;
+    color: var(--text);
   }
 
-  .stamp-active {
-    border-color: color-mix(in srgb, var(--ok) 40%, var(--line));
-    background: var(--ok-soft);
+  .stamp-active,
+  .stamp-done {
     color: var(--ok);
   }
 
-  .stamp-paused,
-  .stamp-done {
-    border-color: var(--line);
-    background: var(--surface-2);
+  .stamp-paused {
     color: var(--text-muted);
   }
 

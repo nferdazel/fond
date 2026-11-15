@@ -731,12 +731,10 @@
   }
 
   .ledger-count {
-    font-size: 0.75rem;
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: 0.05rem 0.4rem;
+    font-family: var(--font-mono);
+    font-size: var(--fs-small);
     color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
   }
 
   /* The cells set the table's min-content, and at 1440 that floor was 737px
@@ -949,12 +947,9 @@
     font-weight: 600;
   }
 
-  /* Desktop Form Panel */
+  /* Desktop Form Panel: no box, the form head rule is the only separation. */
   .desktop-form-panel {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-4);
+    padding: 0;
     position: sticky;
     top: var(--space-4);
   }
@@ -984,11 +979,12 @@
 
   /* Tactile Line Items */
   .line-items-fieldset {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: var(--space-3);
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    padding: var(--space-3) 0 0;
     margin: var(--space-2) 0;
-    background: var(--surface-2);
+    background: none;
   }
 
   .items-header {
@@ -1016,10 +1012,11 @@
   }
 
   .item-row {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: var(--space-2);
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    padding: var(--space-2) 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -1096,10 +1093,11 @@
 
   /* Totals Ledger Breakdown */
   .totals-ledger {
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: var(--space-3);
+    background: none;
+    border: 0;
+    border-top: 2px solid var(--text);
+    border-radius: 0;
+    padding: var(--space-3) 0 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -1204,6 +1202,19 @@
   }
 
   /* Responsive & Touch Screen (<860px, <640px, <400px) */
+  /* Below 1420 the ledger needs 705 + 24 gap + 384 form = 1113px of track, so a
+     two-column CRUD at 1280 clips the ledger (S7: .wrap 568 against a 705 floor,
+     action column cut, total rule 137px short). One column keeps the ledger
+     whole and the modal form still creates and edits. */
+  @media (min-width: 861px) and (max-width: 1420px) {
+    .crud-layout {
+      grid-template-columns: 1fr;
+    }
+    .desktop-form-panel {
+      display: none;
+    }
+  }
+
   @media (max-width: 860px) {
     .crud-layout {
       grid-template-columns: 1fr;

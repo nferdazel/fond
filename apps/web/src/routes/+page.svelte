@@ -614,12 +614,10 @@
   }
 
   .count-badge {
-    font-size: 0.75rem;
-    background: var(--surface-2);
+    font-family: var(--font-mono);
+    font-size: var(--fs-small);
     color: var(--text-muted);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: 0.05rem 0.4rem;
+    font-variant-numeric: tabular-nums;
   }
 
   .ledger-link {
@@ -701,7 +699,7 @@
     white-space: nowrap;
   }
 
-  /* Status stamps: ink on surface-2. Colour marks state, not decoration. */
+  /* Status is a word: mono micro uppercase in ink, no box. Colour marks state. */
   .status-stamp {
     display: inline-block;
     font-family: var(--font-mono);
@@ -709,41 +707,27 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    padding: 0.1rem 0.45rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
     white-space: nowrap;
-  }
-
-  .stamp-active {
-    border-color: color-mix(in srgb, var(--ok) 40%, var(--line));
-    background: var(--ok-soft);
-    color: var(--ok);
-  }
-
-  .stamp-paused {
-    border-color: var(--line);
-    background: var(--surface-2);
-    color: var(--text-muted);
-  }
-
-  .stamp-done,
-  .stamp-paid {
-    border-color: color-mix(in srgb, var(--ok) 50%, var(--line));
-    background: var(--ok-soft);
-    color: var(--ok);
-  }
-
-  .stamp-draft,
-  .stamp-sent {
-    border-color: var(--line);
-    background: var(--surface-2);
     color: var(--text);
   }
 
+  .stamp-active,
+  .stamp-done,
+  .stamp-paid {
+    color: var(--ok);
+  }
+
+  .stamp-paused,
+  .stamp-draft,
+  .stamp-sent {
+    color: var(--text-muted);
+  }
+
   .stamp-void {
-    border-color: color-mix(in srgb, var(--danger) 50%, var(--line));
-    background: var(--danger-soft);
     color: var(--danger);
     text-decoration: line-through;
   }
