@@ -13,6 +13,23 @@
 
   const HISTORY = 40; // buffer data points for sparkline oscilloscope
 
+  // The API exposes host metrics but not the host's own name, so the machine
+  // line names the box this panel is deployed to.
+  const HOST_LABEL = 'qouver1';
+  // The stream emits every ~3s; silence past two intervals means it is gone.
+  const STALE_AFTER_MS = 6000;
+
+  const tzLabel = (() => {
+    try {
+      const parts = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(
+        new Date()
+      );
+      return parts.find((p) => p.type === 'timeZoneName')?.value ?? '';
+    } catch {
+      return '';
+    }
+  })();
+
   const cachedStatus = serverApi.getCached();
   const cachedMonitors = monitorApi.getCached();
   const cachedIncidents = monitorApi.getCachedIncidents();
@@ -27,6 +44,13 @@
   let lastRefresh = $state<string>('');
   let clientRtt = $state<number | null>(null);
   let copiedTokenId = $state<number | null>(null);
+  let lastSampleAt = $state<number | null>(null);
+  let nowTick = $state(Date.now());
+
+  const staleAge = $derived(
+    lastSampleAt === null ? 0 : Math.max(0, Math.round((nowTick - lastSampleAt) / 1000))
+  );
+  const isStale = $derived(lastSampleAt !== null && nowTick - lastSampleAt > STALE_AFTER_MS);
 
   async function measureClientRtt() {
     const t0 = performance.now();
@@ -68,6 +92,7 @@
 
   function applyMetrics(h: HostMetrics) {
     host = h;
+    lastSampleAt = Date.now();
     loads = push(loads, h.load1);
     memPct = push(
       memPct,
@@ -80,7 +105,8 @@
     lastRefresh = new Date().toLocaleTimeString([], {
       hour: '2-digit',
       minute: '2-digit',
-      second: '2-digit'
+      second: '2-digit',
+      hour12: false
     });
   }
 
@@ -112,6 +138,8 @@
     load(cachedStatus !== undefined || cachedMonitors !== undefined);
     measureClientRtt();
     const rttTimer = setInterval(measureClientRtt, 12000);
+    // Keeps the stale age honest without any animation running.
+    const clockTimer = setInterval(() => (nowTick = Date.now()), 1000);
 
     closeStream = serverApi.openStream(
       (m) => {
@@ -123,6 +151,7 @@
     );
     return () => {
       clearInterval(rttTimer);
+      clearInterval(clockTimer);
       closeStream?.();
     };
   });
@@ -209,7 +238,8 @@
   // A metric that was never sampled must read as unknown, not as zero-and-healthy.
   // memTotalKb is the reliable "the host was actually sampled" signal.
   const hasHost = $derived(!!host && host.memTotalKb > 0);
-  const hasMem = hasHost;
+  // Must stay reactive: a plain copy freezes the first (empty) value.
+  const hasMem = $derived(hasHost);
   const hasDisk = $derived(!!host && host.diskTotalBytes > 0);
   const memUsedPct = $derived(
     host && host.memTotalKb ? (host.memTotalKb - host.memAvailableKb) / host.memTotalKb : 0
@@ -236,67 +266,27 @@
   <p class="muted">{t('app.loading')}</p>
 {:else if host}
   <div class="page">
-    <!-- Telemetry Header Banner -->
-    <div class="telemetry-bar" role="region" aria-label={t('server.telemetryRegion')}>
-      <div class="telemetry-left">
-        <!-- Live SSE Pulsing Beacon -->
-        <div class="telemetry-badge" class:live class:dead={!live}>
-          <span class="beacon" aria-hidden="true">
-            <span class="beacon-core"></span>
-            <span class="beacon-ring"></span>
-          </span>
-          <span class="beacon-label">
-            {live ? 'STREAM: LIVE SSE' : 'STREAM: OFFLINE'}
-          </span>
-        </div>
-
-        <!-- Client RTT Latency Instrument -->
-        <div class="telemetry-item">
-          <span class="item-label">RTT LATENCY</span>
-          {#if clientRtt !== null}
-            <span
-              class="rtt-pill"
-              class:fast={clientRtt < 120}
-              class:medium={clientRtt >= 120 && clientRtt <= 350}
-              class:slow={clientRtt > 350}
-              title="Actual Round Trip Time from browser to Fond Server"
-            >
-              <span class="rtt-dot"></span>
-              <strong>{clientRtt}</strong><span class="unit">ms</span>
-            </span>
-          {:else}
-            <span class="item-muted">—</span>
-          {/if}
-        </div>
-
-        <!-- Precision Clock Timestamp -->
-        <div class="telemetry-item clock-item">
-          <span class="item-label">SYNC TIME</span>
-          <span class="item-val">{lastRefresh || '—'}</span>
-        </div>
-      </div>
-
-      <div class="telemetry-right">
-        <div
-          class="telemetry-summary"
-          class:all-up={checkedMonitors.length > 0 && faultCount === 0}
-          class:has-down={faultCount > 0}
+    <!-- The machine line: one sentence, read left to right -->
+    <div class="machine-line" class:stale={isStale} role="status" aria-live="polite">
+      <span class="machine-host">{HOST_LABEL}</span>
+      <span class="machine-sep" aria-hidden="true">·</span>
+      {#if checkedMonitors.length === 0}
+        <span class="machine-group muted">awaiting first check</span>
+      {:else}
+        <span class="machine-group" class:fault={faultCount > 0}
+          >{upCount}/{appMonitors.length} up</span
         >
-          <span class="summary-icon">{faultCount > 0 ? '▲' : '●'}</span>
-          <span class="summary-text">
-            {checkedMonitors.length === 0
-              ? `${appMonitors.length} monitors · awaiting first check`
-              : t('server.servicesUp', { up: upCount, total: appMonitors.length })}
-          </span>
-          <span class="summary-pill">
-            {checkedMonitors.length === 0
-              ? 'NO DATA'
-              : faultCount === 0
-                ? 'NOMINAL'
-                : `${faultCount} FAULT`}
-          </span>
-        </div>
-      </div>
+      {/if}
+      <span class="machine-divider" aria-hidden="true">|</span>
+      <span class="machine-group">load {hasHost ? host.load1.toFixed(2) : 'n/a'}</span>
+      <span class="machine-divider" aria-hidden="true">|</span>
+      <span class="machine-group">mem {hasMem ? `${Math.round(memUsedPct * 100)}%` : 'n/a'}</span>
+      <span class="machine-divider" aria-hidden="true">|</span>
+      {#if isStale}
+        <span class="machine-stale">STALE {staleAge}s</span>
+      {:else}
+        <span class="machine-group clock">{lastRefresh || '—'}{tzLabel ? ` ${tzLabel}` : ''}</span>
+      {/if}
     </div>
 
     <!-- Main Grid: Left Topology Canvas & Instruments, Right Monitor Rack -->
@@ -347,6 +337,7 @@
               {#each Array(10) as _, i}
                 <span
                   class="led-seg"
+                  style="--i:{i}"
                   class:active={loadPct >= (i + 1) * 10}
                   class:warn={i >= 6}
                   class:crit={i >= 8}
@@ -415,6 +406,7 @@
               {#each Array(10) as _, i}
                 <span
                   class="led-seg ok-mode"
+                  style="--i:{i}"
                   class:active={memUsedPct * 100 >= (i + 1) * 10}
                   class:warn={i >= 7}
                   class:crit={i >= 9}
@@ -485,6 +477,7 @@
               {#each Array(10) as _, i}
                 <span
                   class="led-seg"
+                  style="--i:{i}"
                   class:active={diskUsedPct * 100 >= (i + 1) * 10}
                   class:warn={i >= 7}
                   class:crit={i >= 8}
@@ -729,208 +722,65 @@
   }
 
   /* =========================================================================
-     1. Telemetry Console Header Bar
+     1. The machine line: one sentence, read left to right
      ========================================================================= */
-  .telemetry-bar {
+  .machine-line {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--space-3);
-    padding: 0.55rem 0.85rem;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    align-items: baseline;
     flex-wrap: wrap;
+    gap: 0 var(--space-2);
+    font-family: var(--font-mono);
+    font-size: var(--fs-small);
+    line-height: 1.6;
+    padding-bottom: var(--space-2);
+    border-bottom: var(--rule-hair);
     flex: none;
+    min-width: 0;
   }
 
-  .telemetry-left {
-    display: flex;
-    align-items: center;
-    gap: var(--space-4);
-    flex-wrap: wrap;
-  }
-
-  .telemetry-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 3px 8px;
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    font-size: 0.72rem;
-    font-family: var(--font-mono);
-    font-weight: 700;
-    letter-spacing: 0.04em;
-  }
-
-  .telemetry-badge.live {
-    border-color: var(--ok);
-    color: var(--ok);
-    background: var(--ok-soft, rgba(31, 122, 77, 0.12));
-  }
-
-  .telemetry-badge.dead {
-    border-color: var(--danger);
-    color: var(--danger);
-    background: var(--danger-soft, rgba(165, 39, 31, 0.12));
-  }
-
-  /* Pulsing LED Beacon */
-  .beacon {
-    position: relative;
-    width: 8px;
-    height: 8px;
-    display: inline-block;
-  }
-
-  .beacon-core {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    background: currentColor;
-  }
-
-  .beacon-ring {
-    position: absolute;
-    inset: -3px;
-    border-radius: 50%;
-    border: 1.5px solid currentColor;
-    opacity: 0;
-  }
-
-  .telemetry-badge.live .beacon-ring {
-    animation: beaconPulse 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
-  }
-
-  @keyframes beaconPulse {
-    0% {
-      transform: scale(0.6);
-      opacity: 0.9;
-    }
-    60% {
-      transform: scale(1.8);
-      opacity: 0;
-    }
-    100% {
-      transform: scale(1.8);
-      opacity: 0;
-    }
-  }
-
-  .telemetry-item {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-  }
-
-  .item-label {
-    font-size: 0.66rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    color: var(--text-muted);
-  }
-
-  .item-val {
-    font-weight: 700;
+  .machine-host {
+    font-size: var(--fs-h2);
+    font-weight: 600;
+    letter-spacing: -0.01em;
     color: var(--text);
   }
 
-  .rtt-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 1px 7px;
-    border-radius: 2px;
-    border: 1px solid var(--line);
-    background: var(--surface-2);
-    font-size: 0.73rem;
+  .machine-sep,
+  .machine-divider {
+    color: var(--text-muted);
+    opacity: 0.55;
+    font-size: var(--fs-small);
   }
 
-  .rtt-dot {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: currentColor;
+  .machine-group {
+    color: var(--text);
+    white-space: nowrap;
   }
 
-  .rtt-pill.fast {
-    color: var(--ok);
-    border-color: var(--ok);
-  }
-
-  .rtt-pill.medium {
-    color: var(--accent);
-    border-color: var(--accent);
-  }
-
-  .rtt-pill.slow {
-    color: var(--danger);
-    border-color: var(--danger);
-  }
-
-  .rtt-pill strong {
-    font-weight: 700;
-  }
-
-  .rtt-pill .unit {
-    font-size: 0.65rem;
-    opacity: 0.8;
-  }
-
-  .item-muted {
+  .machine-group.muted {
     color: var(--text-muted);
   }
 
-  .telemetry-right {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-
-  .telemetry-summary {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 3px 8px;
-    border-radius: var(--radius-sm);
-    font-size: 0.74rem;
-    font-family: var(--font-mono);
-    border: 1px solid var(--line);
-    background: var(--surface-2);
-  }
-
-  .telemetry-summary.all-up {
-    color: var(--ok);
-    border-color: var(--ok);
-    background: var(--ok-soft, rgba(31, 122, 77, 0.12));
-  }
-
-  .telemetry-summary.has-down {
+  .machine-group.fault {
     color: var(--danger);
-    border-color: var(--danger);
-    background: var(--danger-soft, rgba(165, 39, 31, 0.12));
   }
 
-  .summary-icon {
-    font-size: 0.6rem;
+  .machine-group.clock {
+    font-variant-numeric: tabular-nums;
   }
 
-  .summary-text {
-    font-weight: 600;
+  /* The stream is gone: absence of the live figure is the signal, nothing pulses. */
+  .machine-line.stale .machine-host,
+  .machine-line.stale .machine-sep,
+  .machine-line.stale .machine-divider,
+  .machine-line.stale .machine-group {
+    color: var(--text-muted);
   }
 
-  .summary-pill {
-    font-size: 0.66rem;
-    font-weight: 800;
-    letter-spacing: 0.06em;
-    padding: 1px 4px;
-    border-radius: 2px;
-    background: var(--surface);
-    border: 1px solid currentColor;
+  .machine-stale {
+    color: var(--danger);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   /* =========================================================================
@@ -1130,7 +980,14 @@
     flex: 1;
     background: rgba(0, 0, 0, 0.08);
     border-radius: 1px;
-    transition: background 0.15s ease;
+    opacity: 0.4;
+    transform: scaleY(0.55);
+    transform-origin: center;
+    /* Lights once per state change, never per sample: 12ms stagger, 240ms end to end. */
+    transition:
+      opacity 132ms ease-out calc(var(--i, 0) * 12ms),
+      transform 132ms ease-out calc(var(--i, 0) * 12ms);
+    will-change: opacity, transform;
   }
 
   :global([data-theme='dark']) .led-seg {
@@ -1139,6 +996,8 @@
 
   .led-seg.active {
     background: var(--accent);
+    opacity: 1;
+    transform: scaleY(1);
   }
 
   .led-seg.ok-mode.active {
@@ -1413,7 +1272,6 @@
   .led-beacon.down .led-core {
     background: var(--danger);
     box-shadow: 0 0 6px var(--danger);
-    animation: ledBlink 1.4s ease-in-out infinite;
   }
 
   .led-beacon.down .led-halo {
@@ -1422,16 +1280,6 @@
 
   .led-beacon.unk .led-core {
     background: var(--text-muted);
-  }
-
-  @keyframes ledBlink {
-    0%,
-    100% {
-      opacity: 1;
-    }
-    50% {
-      opacity: 0.3;
-    }
   }
 
   .svc-info {
@@ -1704,31 +1552,15 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .telemetry-badge.live .beacon-ring {
-      animation: none;
-      display: none;
-    }
-    .led-beacon.down .led-core {
-      animation: none;
+    .led-seg {
+      transition: none;
     }
   }
 
   /* Mobile responsiveness */
   @media (max-width: 640px) {
-    .telemetry-bar {
-      flex-direction: column;
-      align-items: stretch;
-      gap: var(--space-2);
-    }
-    .telemetry-left {
-      justify-content: space-between;
-      gap: var(--space-2);
-    }
-    .telemetry-right {
-      justify-content: flex-start;
-    }
-    .clock-item {
-      display: none;
+    .machine-line {
+      gap: 0 var(--space-1);
     }
     .services li {
       flex-wrap: wrap;
