@@ -1,6 +1,9 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { t } from '$lib/i18n.svelte';
+
+  // A missing page is not a system failure: 404 gets its own words.
+  const notFound = $derived(page.status === 404);
 </script>
 
 <svelte:head>
@@ -8,10 +11,10 @@
 </svelte:head>
 
 <div class="box">
-  <h1>{t('error.title')}</h1>
+  <h1>{notFound ? t('error.notFoundTitle') : t('error.title')}</h1>
   <p class="muted">
-    {t('error.body')}
-    {#if page.error?.message}
+    {notFound ? t('error.notFoundBody') : t('error.body')}
+    {#if !notFound && page.error?.message}
       <br /><span class="detail">{page.error.message}</span>
     {/if}
   </p>

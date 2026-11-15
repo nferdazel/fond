@@ -2,6 +2,7 @@
 ##
 ## Semua `/api/*` butuh sesi sah, kecuali:
 ## - rute publik (`api/auth/login|logout|me|bootstrap`, `api/ping`),
+## - `api/ops/events` (ingest dari app lain, pakai bearer token sendiri),
 ## - `api/monitor-heartbeat/*` (dipanggil skrip server, dilindungi token sendiri),
 ## - `OPTIONS` (preflight).
 ##
@@ -21,7 +22,8 @@ const publicPaths = [
   "api/auth/logout",
   "api/auth/me",
   "api/auth/bootstrap",
-  "api/ping"
+  "api/ping",
+  "api/ops/events"
 ]
 
 proc makeAuthFilter*(db: Db): BeforeHandler =

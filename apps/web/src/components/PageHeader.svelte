@@ -32,18 +32,6 @@
     margin: 0 0 var(--space-6);
     padding-bottom: var(--space-3);
     border-bottom: 2px solid var(--text);
-    position: relative;
-  }
-
-  /* Indikator aksen terakota tipis pada sudut pemisah */
-  .page-header::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    bottom: -2px;
-    width: 3rem;
-    height: 2px;
-    background: var(--accent);
   }
 
   .titles {
@@ -61,7 +49,7 @@
 
   .header-title {
     font-size: var(--fs-title);
-    font-weight: 800;
+    font-weight: 600;
     letter-spacing: -0.03em;
     line-height: 1.1;
     color: var(--text);

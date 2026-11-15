@@ -21,6 +21,7 @@ import std/[asyncdispatch, asyncnet, httpcore, json, monotimes, net, options,
   strutils, tables, times, uri]
 
 import log
+import ops/[repository, writer]
 
 export httpcore
 
@@ -54,6 +55,14 @@ type
       ## hanya menulis kepala (RFC 7231 §4.3.2).
     remoteAddress*: string
       ## Alamat IP remote socket peer yang terhubung langsung
+    reqId*: string
+      ## ID satu permintaan: dipakai access log dan dikembalikan sebagai
+      ## `X-Request-Id`, supaya satu keluhan bisa dilacak ke satu baris log.
+    rute*: string
+      ## Template rute yang cocok (`/api/clients/{id}`), bukan path mentah —
+      ## heartbeat membawa token di URL, jadi path mentah tidak boleh masuk log.
+    mulai*: MonoTime
+      ## Saat permintaan mulai diproses; dipakai untuk `ms` di access log.
 
   Ctx* = object
     req*: Request
@@ -68,6 +77,8 @@ type
   Route = object
     meth: HttpMethod
     parts: seq[string]
+    tpl: string
+      ## Path pendaftaran apa adanya, dipakai access log (`{id}` tetap `{id}`).
     handler: Handler
 
 proc remoteAddress*(req: Request): string =
@@ -162,7 +173,7 @@ proc matchRoute*(routeParts, pathParts: seq[string],
   result = true
 
 proc addRoute(meth: HttpMethod, path: string, handler: Handler) =
-  routes.add Route(meth: meth, parts: splitPath(path), handler: handler)
+  routes.add Route(meth: meth, parts: splitPath(path), tpl: path, handler: handler)
 
 proc get*(path: string, handler: Handler) = addRoute(HttpGet, path, handler)
 
@@ -216,6 +227,30 @@ proc body*(ctx: Ctx): string =
   ctx.req.body
 
 # ---------------------------------------------------------------------------
+# Identitas permintaan
+# ---------------------------------------------------------------------------
+
+var nomorPermintaan: uint64 = 0
+
+proc idPermintaanSah*(nilai: string): bool =
+  ## ID dari klien/proxy dipakai hanya kalau bentuknya aman masuk log dan
+  ## header: alfanumerik serta `-`, `_`, `.`, 1..64 karakter. Isinya tetap bisa
+  ## dipalsukan klien, jadi yang tidak lolos dibuang lalu dibuat sendiri.
+  if nilai.len == 0 or nilai.len > 64:
+    return false
+  for c in nilai:
+    if c notin {'a' .. 'z', 'A' .. 'Z', '0' .. '9', '-', '_', '.'}:
+      return false
+  true
+
+proc idPermintaanBaru*(): string {.gcsafe.} =
+  ## Ticks monotonic + nomor urut: unik per proses tanpa RNG, termasuk saat dua
+  ## permintaan tiba pada waktu yang sama.
+  {.cast(gcsafe).}:
+    inc nomorPermintaan
+    result = toHex(getMonoTime().ticks, 16) & "-" & toHex(nomorPermintaan, 4)
+
+# ---------------------------------------------------------------------------
 # Menulis respons
 # ---------------------------------------------------------------------------
 
@@ -244,6 +279,26 @@ proc respond*(req: Request, code: HttpCode, content: string,
   ## Tulis respons utuh (tanpa chunked), lalu koneksi ditutup oleh pemanggil
   ## (`layaniKoneksi`), jadi tidak ada keep-alive — sederhana dan cukup: klien
   ## fond (browser & harness) tidak pernah bergantung pada reuse koneksi.
+  ##
+  ## Di sinilah SATU baris access log ditulis (satu `respond` = satu
+  ## permintaan). Dicatat sebelum menulis soket: durasinya waktu pemrosesan
+  ## handler, bukan waktu flush ke klien. SSE tidak pernah lewat sini, jadi
+  ## stream panjang tidak menghasilkan baris.
+  if req.reqId.len > 0:
+    let tpl = if req.rute.len > 0: req.rute else: "-"
+    # Tiga desimal: hampir semua respons selesai di bawah 1 ms, dan `ms=0`
+    # membuat request cepat tidak bisa dibedakan dari yang lambat.
+    let ms = formatFloat((getMonoTime() - req.mulai).inMicroseconds.float /
+      1000.0, ffDecimal, 3)
+    log.info("req=" & req.reqId & " method=" & $req.reqMethod & " route=" &
+      tpl & " status=" & $int(code) & " ms=" & ms)
+    # AC-2.1: the same request id, route template, status and duration go to
+    # the ops platform. `submit` only appends to an in-memory queue, so the
+    # response is never slowed or failed by telemetry (AC-2.2).
+    discard submit(OpsEventRow(kind: "http.request",
+      severity: (if int(code) >= 500: "error" else: "info"),
+      ts: eventTsNow(), requestId: req.reqId, route: tpl, status: int(code),
+      hasStatus: true, durationMs: ms))
   if req.client.isNil or req.client.isClosed:
     return
   var kepala = "HTTP/1.1 " & $int(code) & " " & alasan(code) & "\r\n"
@@ -251,6 +306,7 @@ proc respond*(req: Request, code: HttpCode, content: string,
   var adaNosniff = false
   var adaFrame = false
   var adaReferrer = false
+  var adaReqId = false
   if headers != nil:
     for kunci, nilaiList in headers.table:
       for nilai in nilaiList:
@@ -265,6 +321,8 @@ proc respond*(req: Request, code: HttpCode, content: string,
           adaFrame = true
         if kLower == "referrer-policy":
           adaReferrer = true
+        if kLower == "x-request-id":
+          adaReqId = true
         kepala.add kunci & ": " & nilai & "\r\n"
   if not adaNosniff:
     kepala.add "X-Content-Type-Options: nosniff\r\n"
@@ -272,6 +330,8 @@ proc respond*(req: Request, code: HttpCode, content: string,
     kepala.add "X-Frame-Options: DENY\r\n"
   if not adaReferrer:
     kepala.add "Referrer-Policy: strict-origin-when-cross-origin\r\n"
+  if not adaReqId and req.reqId.len > 0:
+    kepala.add "X-Request-Id: " & req.reqId & "\r\n"
   # RFC 7230 §3.3.2: respons tanpa badan (204/304/1xx) tidak boleh membawa
   # `Content-Length`. Klien ketat dan sebagian proxy menolaknya.
   let tanpaBadan = int(code) == 204 or int(code) == 304 or int(code) < 200
@@ -338,7 +398,9 @@ proc dispatch(req: Request) {.async, gcsafe.} =
     var params = initTable[string, string]()
     if matchRoute(route.parts, pathParts, params):
       if route.meth == req.reqMethod:
-        await route.handler(Ctx(req: req, params: params))
+        var salinan = req
+        salinan.rute = route.tpl
+        await route.handler(Ctx(req: salinan, params: params))
         return
       allowed.add $route.meth
       if route.meth == HttpGet:
@@ -355,6 +417,7 @@ proc dispatch(req: Request) {.async, gcsafe.} =
     # yang ikut ke `Ctx` (handler membalas lewat `ctx.req`).
     var salinan = req
     salinan.headOnly = true
+    salinan.rute = ruteGet.get.tpl
     await ruteGet.get.handler(Ctx(req: salinan, params: params))
     return
 
@@ -379,12 +442,20 @@ proc handleRequest*(req: Request) {.async, gcsafe.} =
   ## mematikan proses. Versi Java menjawab 500 untuk exception tak terduga dan
   ## tetap hidup; sebelum ini satu KeyError di handler mematikan seluruh proses
   ## (terbukti pada uji irisan auth).
+  ##
+  ## Di sini juga identitas dan jam mulai permintaan dipasang: `dispatch`
+  ## menyalin `req` (termasuk ke `Ctx`), jadi semua jalur respons — handler,
+  ## filter, 404/405/OPTIONS, 500 — membawa ID dan waktu yang sama.
+  var salinan = req
+  salinan.mulai = getMonoTime()
+  if salinan.reqId.len == 0:
+    salinan.reqId = idPermintaanBaru()
   try:
-    await dispatch(req)
+    await dispatch(salinan)
   except CatchableError as e:
     try:
       log.error("permintaan gagal: " & $e.name & ": " & e.msg)
-      await req.respond(Http500, "", newHttpHeaders())
+      await salinan.respond(Http500, "", newHttpHeaders())
     except CatchableError:
       discard
 
@@ -405,6 +476,9 @@ proc keMetode(token: string): Option[HttpMethod] =
 
 proc kirimKode(client: AsyncSocket, code: HttpCode) {.async.} =
   ## Balasan minimal untuk permintaan yang tidak bisa diproses sama sekali.
+  ## Jalur ini tidak lewat `respond`, jadi tidak menghasilkan access log;
+  ## penolakannya dicatat di sini supaya 400/408/411/413 tidak hilang.
+  log.warn("permintaan ditolak sebelum dispatch: " & $int(code))
   await client.send("HTTP/1.1 " & $int(code) & " " & alasan(code) & "\r\n" &
     "Content-Length: 0\r\nConnection: close\r\n\r\n")
 
@@ -495,6 +569,13 @@ proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
       tbl.del("x-user-role")
     if tbl.hasKey("x-user-name"):
       tbl.del("x-user-name")
+    # ID permintaan dari proxy/klien dipakai bila bentuknya aman; kalau tidak,
+    # `handleRequest` membuat sendiri. Nilai ini masuk log, jadi tidak boleh
+    # dibiarkan apa adanya.
+    if tbl.hasKey("x-request-id") and tbl["x-request-id"].len > 0:
+      let kandidatId = tbl["x-request-id"][0]
+      if idPermintaanSah(kandidatId):
+        req.reqId = kandidatId
     if tbl.hasKey("transfer-encoding"):
       # Klien fond (browser, curl, harness) memakai Content-Length. Java menerima
       # chunked; di sini belum didukung dan itu DILAPORKAN (411), bukan dianggap

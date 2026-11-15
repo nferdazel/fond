@@ -35,21 +35,22 @@
   });
 
   let pendingDelete = $state<{ kind: 'client' | 'project'; id: number; name: string } | null>(null);
+  let clientsFailed = $state(false);
+  let projectsFailed = $state(false);
 
   async function load(quiet = false) {
     if (!quiet && clients.length === 0 && projects.length === 0) {
       loading = true;
     }
     error = '';
-    try {
-      const [c, p] = await Promise.all([clientApi.list(), projectApi.list()]);
-      clients = c;
-      projects = p;
-    } catch (e) {
-      error = e instanceof ApiError ? e.message : t('auth.error');
-    } finally {
-      loading = false;
-    }
+    // Each fetch fails on its own line: a dead clients endpoint must not blank
+    // the project table, and vice versa (TOTAL_ART_DIRECTION §5 /work).
+    const [c, p] = await Promise.allSettled([clientApi.list(), projectApi.list()]);
+    if (c.status === 'fulfilled') clients = c.value;
+    if (p.status === 'fulfilled') projects = p.value;
+    clientsFailed = c.status === 'rejected';
+    projectsFailed = p.status === 'rejected';
+    loading = false;
   }
 
   onMount(() => {
@@ -63,6 +64,10 @@
   const selectedClient = $derived(
     filterClientId === null ? null : (clients.find((c) => c.id === filterClientId) ?? null)
   );
+
+  // A failed projects fetch without a cache leaves the count unknown, not zero.
+  // Printing "0 projects" there would state a fact the page does not have.
+  const projectsKnown = $derived(!(projectsFailed && cachedProjects === undefined));
 
   function startCreateProject() {
     projectDialog = {
@@ -88,6 +93,12 @@
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
     }
+  }
+
+  // "1 project" / "3 projects": the plural key already existed, only the
+  // singular label was missing, so it is the one key this slice adds.
+  function clientProjects(count: number): string {
+    return count === 1 ? t('work.clientProjectOne') : t('work.clientProjects', { count });
   }
 
   const statusLabels = $derived<Record<string, string>>({
@@ -130,214 +141,171 @@
     <p class="muted">{t('app.loading')}</p>
   </div>
 {:else}
-  <!-- CLIENT SWITCHER BAR: Industrial segmented strip with terracotta active indicator -->
-  <section class="switcher-container" aria-label={t('work.clientSwitcher')}>
-    <div class="switcher-meta">
-      <span class="eyebrow">{t('work.clientSwitcher')}</span>
-      {#if selectedClient}
-        <div class="selected-client-actions">
-          <span class="selected-label">{selectedClient.name}</span>
-          <button
-            type="button"
-            class="mini-btn"
-            onclick={() => (clientDialog = { open: true, editing: selectedClient })}
-          >
-            {t('common.edit')}
-          </button>
-        </div>
-      {/if}
-    </div>
-
-    <div class="clients-scroll-wrap">
-      <div class="clients-bar" role="tablist">
-        <button
-          role="tab"
-          aria-selected={filterClientId === null}
-          class="switcher-tab"
-          class:active={filterClientId === null}
-          onclick={() => (filterClientId = null)}
-        >
-          <span class="tab-label">{t('work.all')}</span>
-          <span class="tab-count mono">{projects.length}</span>
-        </button>
-
-        {#each clients as c (c.id)}
-          {@const pCount = projects.filter((p) => p.clientId === c.id).length}
-          <button
-            role="tab"
-            aria-selected={filterClientId === c.id}
-            class="switcher-tab"
-            class:active={filterClientId === c.id}
-            onclick={() => (filterClientId = c.id)}
-            ondblclick={() => (clientDialog = { open: true, editing: c })}
-            title={`${c.name} (${c.defaultCurrency})`}
-          >
-            <span class="tab-label">{c.name}</span>
-            <span class="tab-curr">{c.defaultCurrency}</span>
-            <span class="tab-count mono">{pCount}</span>
-          </button>
-        {/each}
-      </div>
-    </div>
-  </section>
-
-  <!-- PROJECTS DENSE TABLE -->
-  <section class="projects-section">
+  <!-- CLIENTS AS AN INDEX: one ruled row per client, the row is the filter -->
+  <section class="clients-index" aria-labelledby="clients-heading">
     <div class="section-header">
       <div class="section-title">
-        <h2>{t('projects.title')}</h2>
-        <span class="section-count mono">{shown.length}</span>
+        <h2 id="clients-heading">{t('clients.title')}</h2>
+        <span class="section-count mono">{clients.length}</span>
       </div>
-      {#if clients.length > 0}
-        <button class="add-project-btn" onclick={startCreateProject}>
-          + {t('projects.add')}
-        </button>
-      {/if}
     </div>
 
-    <DataTable
-      empty={shown.length === 0}
-      emptyText={t('projects.empty')}
-      caption={t('projects.title')}
-    >
-      {#snippet head()}
-        <tr>
-          <th>{t('projects.name')}</th>
-          <th>{t('projects.client')}</th>
-          <th>{t('projects.status')}</th>
-          <th class="th-right">{t('projects.price')}</th>
-          <th class="th-right">{t('work.effectiveRate')}</th>
-          <th>{t('work.timeline')}</th>
-          <th class="th-right"></th>
-        </tr>
-      {/snippet}
-      {#snippet body()}
-        {#each shown as p (p.id)}
-          <tr>
-            <td class="r-main">
-              <span class="project-title">{p.name}</span>
-            </td>
-            <td class="r-sub">{p.clientName}</td>
-            <td>
-              <span class="status-stamp stamp-{p.status}">
-                {statusLabels[p.status] ?? p.status}
+    {#if clientsFailed}
+      <p class="fetch-error">
+        {t('work.clientsFailed')}
+        <button type="button" class="inline-retry" onclick={() => load(true)}>
+          {t('common.reload')}
+        </button>
+      </p>
+    {:else if clients.length === 0}
+      <p class="index-empty">{t('clients.empty')}</p>
+    {:else}
+      <ul class="index">
+        <li class="index-row" class:active={filterClientId === null}>
+          <button
+            type="button"
+            class="row-hit"
+            aria-pressed={filterClientId === null}
+            onclick={() => (filterClientId = null)}
+          >
+            <span class="row-name-wrap">
+              <span class="row-name">{t('work.all')}</span>
+              <span class="row-name-rule" aria-hidden="true"></span>
+            </span>
+            <span class="row-meta">
+              {projectsKnown ? clientProjects(projects.length) : '—'}
+            </span>
+          </button>
+        </li>
+        {#each clients as c (c.id)}
+          {@const pCount = projects.filter((p) => p.clientId === c.id).length}
+          <li class="index-row" class:active={filterClientId === c.id}>
+            <button
+              type="button"
+              class="row-hit"
+              aria-pressed={filterClientId === c.id}
+              onclick={() => (filterClientId = c.id)}
+            >
+              <span class="row-name-wrap">
+                <span class="row-name">{c.name}</span>
+                <span class="row-name-rule" aria-hidden="true"></span>
               </span>
-            </td>
-            <td class="r-num td-right mono">
-              {#if p.price !== null}
-                <span class="curr-prefix">{p.currency}</span>
-                {p.price.toLocaleString(i18n.intlLocale())}
-              {:else}
-                <span class="muted">—</span>
+              <span class="row-meta">
+                {#if projectsKnown}
+                  {clientProjects(pCount)} · {c.defaultCurrency}
+                {:else}
+                  {c.defaultCurrency}
+                {/if}
+              </span>
+              {#if c.email}
+                <span class="row-contact">{c.email}</span>
               {/if}
-            </td>
-            <td class="r-num td-right mono rate-val">{derivedRate(p)}</td>
-            <td class="r-sub mono dates-cell">{dateRange(p)}</td>
-            <td class="table-actions">
+            </button>
+            <div class="row-actions">
               <button
+                type="button"
                 class="action-btn"
-                onclick={() => (projectDialog = { open: true, editing: p })}
-                aria-label="{t('common.edit')} {p.name}"
+                onclick={() => (clientDialog = { open: true, editing: c })}
+                aria-label="{t('common.edit')} {c.name}"
               >
                 {t('common.edit')}
               </button>
               <button
+                type="button"
                 class="action-btn danger"
-                onclick={() => (pendingDelete = { kind: 'project', id: p.id, name: p.name })}
-                aria-label="{t('common.delete')} {p.name}"
+                onclick={() => (pendingDelete = { kind: 'client', id: c.id, name: c.name })}
+                aria-label="{t('common.delete')} {c.name}"
               >
                 {t('common.delete')}
               </button>
-            </td>
-          </tr>
+            </div>
+          </li>
         {/each}
-      {/snippet}
-    </DataTable>
+      </ul>
+    {/if}
   </section>
 
-  <!-- CLIENTS DIRECTORY LEDGER -->
-  <section class="clients-directory">
+  <!-- PROJECTS TABLE: DataTable keeps the work, the section loses its box -->
+  <section class="projects-section">
     <div class="section-header">
       <div class="section-title">
-        <h2>{t('clients.title')}</h2>
-        <span class="section-count mono">{clients.length}</span>
+        <h2>{t('projects.title')}</h2>
+        <span class="section-count mono">{projectsKnown ? shown.length : '—'}</span>
       </div>
-      <button onclick={() => (clientDialog = { open: true, editing: null })}>
-        + {t('clients.add')}
-      </button>
     </div>
 
-    {#if clients.length === 0}
-      <div class="empty-clients-box">
-        <p class="muted">{t('clients.empty')}</p>
-        <button class="primary" onclick={() => (clientDialog = { open: true, editing: null })}>
-          {t('clients.add')}
+    {#if projectsFailed}
+      <p class="fetch-error">
+        {t('work.projectsFailed')}
+        <button type="button" class="inline-retry" onclick={() => load(true)}>
+          {t('common.reload')}
         </button>
-      </div>
+      </p>
+    {/if}
+
+    {#if projectsFailed && shown.length === 0}
+      <!-- The error line above is the only message; the empty box would repeat it. -->
     {:else}
-      <div class="client-grid">
-        {#each clients as c (c.id)}
-          {@const cProjects = projects.filter((p) => p.clientId === c.id)}
-          <div class="client-card" class:active-client={filterClientId === c.id}>
-            <div class="client-card-top">
-              <div class="client-name-group">
-                <span class="c-name">{c.name}</span>
-                <span class="c-curr-pill">{c.defaultCurrency}</span>
-              </div>
-              <span class="c-count mono"
-                >{cProjects.length} {t('projects.title').toLowerCase()}</span
-              >
-            </div>
-
-            <div class="client-meta-list">
-              {#if c.email}
-                <div class="meta-item">
-                  <span class="eyebrow meta-k">{t('clients.email')}</span>
-                  <span class="meta-v">{c.email}</span>
-                </div>
-              {/if}
-              {#if c.phone}
-                <div class="meta-item">
-                  <span class="eyebrow meta-k">{t('clients.phone')}</span>
-                  <span class="meta-v mono">{c.phone}</span>
-                </div>
-              {/if}
-              {#if c.taxId}
-                <div class="meta-item">
-                  <span class="eyebrow meta-k">{t('clients.taxId')}</span>
-                  <span class="meta-v mono">{c.taxId}</span>
-                </div>
-              {/if}
-            </div>
-
-            <div class="client-card-foot">
-              <button
-                type="button"
-                class="filter-toggle-btn"
-                onclick={() => (filterClientId = filterClientId === c.id ? null : c.id)}
-              >
-                {filterClientId === c.id ? t('work.all') : t('common.open')}
-              </button>
-              <div class="card-btn-group">
+      <DataTable
+        empty={shown.length === 0}
+        emptyText={t('projects.empty')}
+        caption={t('projects.title')}
+      >
+        {#snippet head()}
+          <tr>
+            <th>{t('projects.name')}</th>
+            <th>{t('projects.client')}</th>
+            <th>{t('projects.status')}</th>
+            <th class="th-right">{t('projects.price')}</th>
+            <th class="th-right">{t('work.effectiveRate')}</th>
+            <th>{t('work.timeline')}</th>
+            <th class="th-right"></th>
+          </tr>
+        {/snippet}
+        {#snippet body()}
+          {#each shown as p (p.id)}
+            <tr>
+              <td class="r-main">
+                <span class="project-title">{p.name}</span>
+              </td>
+              <td class="r-sub">{p.clientName}</td>
+              <td>
+                <span class="status-stamp stamp-{p.status}">
+                  {statusLabels[p.status] ?? p.status}
+                </span>
+              </td>
+              <td class="r-num td-right mono">
+                {#if p.price !== null}
+                  <span class="curr-prefix">{p.currency}</span>
+                  {p.price.toLocaleString(i18n.intlLocale())}
+                {:else}
+                  <span class="muted">—</span>
+                {/if}
+              </td>
+              <td class="r-num td-right mono rate-val">{derivedRate(p)}</td>
+              <td class="r-sub mono dates-cell">{dateRange(p)}</td>
+              <td class="table-actions">
                 <button
+                  type="button"
                   class="action-btn"
-                  onclick={() => (clientDialog = { open: true, editing: c })}
-                  aria-label="{t('common.edit')} {c.name}"
+                  onclick={() => (projectDialog = { open: true, editing: p })}
+                  aria-label="{t('common.edit')} {p.name}"
                 >
                   {t('common.edit')}
                 </button>
                 <button
+                  type="button"
                   class="action-btn danger"
-                  onclick={() => (pendingDelete = { kind: 'client', id: c.id, name: c.name })}
-                  aria-label="{t('common.delete')} {c.name}"
+                  onclick={() => (pendingDelete = { kind: 'project', id: p.id, name: p.name })}
+                  aria-label="{t('common.delete')} {p.name}"
                 >
                   {t('common.delete')}
                 </button>
-              </div>
-            </div>
-          </div>
-        {/each}
-      </div>
+              </td>
+            </tr>
+          {/each}
+        {/snippet}
+      </DataTable>
     {/if}
   </section>
 {/if}
@@ -400,165 +368,204 @@
     padding: var(--space-5) 0;
   }
 
+  /* Pending mark: draws once from the left, composite only, no loop. The
+     loading line carries the fact; a repeating bar would be the screen's
+     second animation on top of the index rule. */
   .pulse-bar {
     height: 3px;
     width: 6rem;
     background: var(--accent);
     margin-bottom: var(--space-2);
-    animation: barPulse 1s ease-in-out infinite alternate;
+    transform-origin: left;
+    animation: barDraw var(--motion-slow) both;
   }
 
-  @keyframes barPulse {
+  @keyframes barDraw {
     from {
-      opacity: 0.3;
-      transform: scaleX(0.7);
+      transform: scaleX(0);
     }
     to {
-      opacity: 1;
       transform: scaleX(1);
     }
   }
 
-  /* Client Switcher Bar */
-  .switcher-container {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-3) var(--space-4);
-    margin-bottom: var(--space-5);
+  @media (prefers-reduced-motion: reduce) {
+    .pulse-bar {
+      animation: none;
+    }
+    .row-name-rule {
+      transition: none;
+    }
   }
 
-  .switcher-meta {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: var(--space-2);
-  }
-
-  .selected-client-actions {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .selected-label {
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: var(--accent);
-  }
-
-  .mini-btn {
-    min-height: 26px;
-    padding: 0.1rem 0.45rem;
-    font-size: 0.72rem;
-    background: var(--surface-2);
-  }
-
-  .clients-scroll-wrap {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
-    padding-bottom: 2px;
-  }
-
-  .clients-bar {
-    display: flex;
-    gap: var(--space-2);
-    align-items: center;
-    min-width: max-content;
-  }
-
-  .switcher-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    min-height: 36px;
-    padding: 0.3rem 0.75rem;
-    font-size: 0.85rem;
-    font-weight: 500;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: var(--surface-2);
-    color: var(--text);
-    cursor: pointer;
-    transition:
-      border-color var(--motion),
-      background-color var(--motion),
-      color var(--motion);
-  }
-
-  .switcher-tab:hover {
-    border-color: var(--accent);
-    background: var(--surface);
-  }
-
-  .switcher-tab.active {
-    background: var(--surface);
-    border-color: var(--accent);
-    color: var(--accent);
-    font-weight: 700;
-    box-shadow: 0 0 0 1px var(--accent);
-  }
-
-  .tab-curr {
-    font-size: 0.68rem;
-    font-family: var(--font-mono);
-    color: var(--text-muted);
-    border: 1px solid var(--line);
-    border-radius: 2px;
-    padding: 0 0.25rem;
-    line-height: 1.2;
-  }
-
-  .tab-count {
-    font-size: 0.75rem;
-    background: color-mix(in srgb, var(--line) 40%, transparent);
-    padding: 0.05rem 0.35rem;
-    border-radius: var(--radius-sm);
-    line-height: 1.2;
-  }
-
-  .switcher-tab.active .tab-count {
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
-
-  /* Section Header */
+  /* Section header: page rhythm only, no box */
   .section-header {
     display: flex;
     justify-content: space-between;
-    align-items: center;
+    align-items: baseline;
+    gap: var(--space-3);
     margin: var(--space-5) 0 var(--space-3);
   }
 
   .section-title {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: var(--space-2);
   }
 
   .section-title h2 {
     font-size: var(--fs-h2);
     margin: 0;
-    font-weight: 700;
+    font-weight: 600;
   }
 
   .section-count {
-    font-size: 0.75rem;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: 0.05rem 0.4rem;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-micro);
     color: var(--text-muted);
   }
 
-  .add-project-btn {
-    min-height: 32px;
-    padding: 0.2rem 0.6rem;
-    font-size: 0.8rem;
+  .clients-index {
+    margin-bottom: var(--space-6);
   }
 
-  /* Projects Table Detail */
+  /* A fetch that failed says so on its own line, next to the thing it broke. */
+  .fetch-error,
+  .index-empty {
+    color: var(--text-muted);
+    font-size: var(--fs-small);
+    margin: 0 0 var(--space-3);
+  }
+
+  .inline-retry {
+    min-height: 0;
+    padding: 0 0 1px;
+    margin-left: var(--space-2);
+    background: none;
+    border: 0;
+    border-bottom: 1px solid currentColor;
+    border-radius: 0;
+    font-size: inherit;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .inline-retry:hover {
+    background: none;
+    border-color: var(--text);
+  }
+
+  /* The index: clients are ruled rows, not cards (Rule 1, Rule 3b) */
+  .index {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: var(--rule-ink);
+  }
+
+  .index-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    border-bottom: var(--rule-hair);
+  }
+
+  .index-row:hover {
+    border-bottom-color: var(--text);
+  }
+
+  .row-hit {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 0 var(--space-3);
+    padding: var(--space-3) 0;
+    text-align: left;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    font-weight: 400;
+    color: var(--text);
+  }
+
+  .row-hit:hover {
+    background: none;
+    border-color: transparent;
+  }
+
+  .row-hit:active {
+    transform: none;
+  }
+
+  /* Grid placement lives on the wrapper: the rule must not sit inside the
+     element that clips the ellipsis. */
+  .row-name-wrap {
+    grid-column: 1;
+    justify-self: start;
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    /* room for the rule that hangs below: it must not strike the line under it */
+    margin-bottom: var(--space-2);
+  }
+
+  .row-name {
+    display: block;
+    font-family: var(--font-sans);
+    font-size: var(--fs-h2);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The one motion on this screen: the row's own rule fades in, no mover. */
+  .row-name-rule {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -4px;
+    height: 2px;
+    background: var(--accent);
+    opacity: 0;
+    transition: opacity var(--motion-slow);
+  }
+
+  .index-row.active .row-name-rule {
+    opacity: 1;
+  }
+
+  .row-meta {
+    grid-column: 2;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-micro);
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .row-contact {
+    grid-column: 1 / -1;
+    font-family: var(--font-mono);
+    font-size: var(--fs-micro);
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .row-actions {
+    flex: 0 0 auto;
+    display: flex;
+    gap: var(--space-1);
+  }
+
   .projects-section {
     margin-bottom: var(--space-6);
   }
@@ -574,11 +581,11 @@
 
   .r-sub {
     color: var(--text-muted);
-    font-size: 0.85rem;
+    font-size: var(--fs-small);
   }
 
   .curr-prefix {
-    font-size: 0.72rem;
+    font-size: var(--fs-micro);
     color: var(--text-muted);
     margin-right: 0.2rem;
   }
@@ -592,7 +599,7 @@
   }
 
   .dates-cell {
-    font-size: 0.8rem;
+    font-size: var(--fs-small);
     white-space: nowrap;
   }
 
@@ -601,35 +608,27 @@
     text-align: right;
   }
 
-  /* Status Tags */
   .status-stamp {
     display: inline-block;
     font-family: var(--font-mono);
-    font-size: 0.68rem;
-    font-weight: 700;
+    font-size: var(--fs-micro);
+    font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    padding: 0.1rem 0.45rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
     white-space: nowrap;
+    color: var(--text);
   }
 
-  .stamp-active {
-    border-color: color-mix(in srgb, var(--ok) 40%, var(--line));
-    background: var(--ok-soft);
+  .stamp-active,
+  .stamp-done {
     color: var(--ok);
   }
 
   .stamp-paused {
-    border-color: var(--line);
-    background: var(--surface-2);
-    color: var(--text-muted);
-  }
-
-  .stamp-done {
-    border-color: var(--line);
-    background: var(--surface-2);
     color: var(--text-muted);
   }
 
@@ -641,160 +640,41 @@
   .action-btn {
     min-height: 28px;
     padding: 0.15rem 0.5rem;
-    font-size: 0.78rem;
+    font-size: var(--fs-small);
   }
 
-  /* Client Directory Grid */
-  .client-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-    gap: var(--space-4);
-  }
-
-  .client-card {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-4);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    transition:
-      border-color var(--motion),
-      box-shadow var(--motion);
-  }
-
-  .client-card:hover {
-    border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
-  }
-
-  .client-card.active-client {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent);
-  }
-
-  .client-card-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: var(--space-2);
-    padding-bottom: var(--space-2);
-    border-bottom: 1px solid var(--line);
-  }
-
-  .client-name-group {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-  }
-
-  .c-name {
-    font-weight: 700;
-    font-size: 1rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .c-curr-pill {
-    font-size: 0.68rem;
-    font-family: var(--font-mono);
-    border: 1px solid var(--line);
-    border-radius: 2px;
-    padding: 0.05rem 0.3rem;
-    color: var(--text-muted);
-  }
-
-  .c-count {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    white-space: nowrap;
-  }
-
-  .client-meta-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    font-size: 0.85rem;
-  }
-
-  .meta-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: var(--space-2);
-  }
-
-  .meta-k {
-    font-size: 0.68rem;
-    color: var(--text-muted);
-  }
-
-  .meta-v {
+  /* Rule 3: the screen's one accent mark is the active index rule. The global
+     button.danger painted 15 Delete controls red, so they read as a warning
+     wall. Ink at rest, red on intent. */
+  .action-btn.danger {
     color: var(--text);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    border-color: var(--line);
   }
 
-  .client-card-foot {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding-top: var(--space-2);
-    border-top: 1px solid var(--line);
-    margin-top: auto;
+  .action-btn.danger:hover {
+    color: var(--danger);
+    border-color: var(--danger);
   }
 
-  .filter-toggle-btn {
-    min-height: 28px;
-    padding: 0.15rem 0.5rem;
-    font-size: 0.78rem;
-    background: var(--surface-2);
-  }
-
-  .card-btn-group {
-    display: flex;
-    gap: var(--space-1);
-  }
-
-  .empty-clients-box {
-    background: var(--surface);
-    border: 1px dashed var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-5);
-    text-align: center;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-3);
-  }
-
-  /* Responsive & Touch Screen (<640px and <400px) */
   @media (pointer: coarse) {
-    .switcher-tab {
+    .row-hit {
       min-height: 44px;
-      padding: 0.4rem 0.9rem;
     }
     .action-btn,
-    .mini-btn,
-    .filter-toggle-btn {
+    .inline-retry {
       min-height: 44px;
       min-width: 44px;
-      padding: 0.4rem 0.75rem;
-    }
-    .add-project-btn {
-      min-height: 44px;
+      padding: 0.4rem 0.7rem;
     }
   }
 
-  @media (max-width: 640px) {
-    .switcher-container {
-      padding: var(--space-3);
+  @media (max-width: 480px) {
+    /* Narrow: the meta drops under the name so the name keeps its width. */
+    .row-hit {
+      grid-template-columns: minmax(0, 1fr);
     }
-    .client-grid {
-      grid-template-columns: 1fr;
+    .row-meta {
+      grid-column: 1;
     }
   }
 
@@ -803,9 +683,6 @@
       flex-direction: column;
       align-items: flex-start;
       gap: var(--space-2);
-    }
-    .client-card {
-      padding: var(--space-3);
     }
   }
 </style>

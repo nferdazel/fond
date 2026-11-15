@@ -60,6 +60,12 @@
     animation: toastPop 120ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .toast-card {
+      animation: none;
+    }
+  }
+
   .toast-card.err {
     border-left-color: var(--danger);
     background: var(--surface);

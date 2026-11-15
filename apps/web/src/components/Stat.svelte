@@ -54,6 +54,9 @@
 
 <style>
   .stat-instrument {
+    /* The hero number is sized against the card, not the viewport: a fixed
+       --fs-hero clipped "IDR 13,320,000" at 1280. */
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -105,7 +108,8 @@
   }
 
   .stat-value {
-    font-size: var(--fs-hero);
+    font-size: clamp(1.05rem, 10.5cqw, var(--fs-hero));
+    white-space: nowrap;
     font-weight: 800;
     letter-spacing: -0.035em;
     font-variant-numeric: tabular-nums;

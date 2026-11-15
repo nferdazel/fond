@@ -6,7 +6,7 @@ import ../src/config
 
 const envKeys = ["FOND_PROFILE", "QUARKUS_PROFILE", "PORT", "DB_HOST", "DB_PORT",
   "DB_NAME", "DB_USER", "DB_PASSWORD", "FOND_AUTH_COOKIE_SECURE",
-  "FOND_SCHEDULER_ENABLED", "QUARKUS_SCHEDULER_ENABLED"]
+  "FOND_SCHEDULER_ENABLED", "QUARKUS_SCHEDULER_ENABLED", "FOND_OPS_APP"]
 
 proc clearEnv() =
   for k in envKeys:
@@ -124,3 +124,13 @@ suite "config":
     putEnv("QUARKUS_SCHEDULER_ENABLED", "kadang")
     putEnv("FOND_SCHEDULER_ENABLED", "false")
     check loadConfig().schedulerEnabled == false
+
+  test "FOND_OPS_APP kosong berarti fond, sama seperti tidak diisi":
+    # Berkas env contoh (ops/env/fond-api.env.example) mengirim baris
+    # `FOND_OPS_APP=`; tanpa fallback ini event fond tercatat di app "".
+    putEnv("DB_PASSWORD", "p")
+    check loadConfig().opsAppName == "fond" # tidak diisi
+    putEnv("FOND_OPS_APP", "")
+    check loadConfig().opsAppName == "fond" # diisi tapi kosong
+    putEnv("FOND_OPS_APP", "lainnya")
+    check loadConfig().opsAppName == "lainnya"

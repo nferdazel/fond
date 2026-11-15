@@ -36,12 +36,12 @@ proc testCfg(): Config =
 let db = openDb(testCfg())
 
 suite "monitor repository":
-  test "migrasi menyemai 11 monitor, findAll urut nama":
+  test "migrasi menyemai 12 monitor, findAll urut nama":
     resetSchema(db)
     let all = mrepo.findAll(db)
-    check all.len == 11
-    check all[0].name == "CBS API Health" # urut Alfabet
-    check all[^1].name == "Skyward Web"
+    check all.len == 12
+    check all[0].name == "Fond API" # urut Alfabet
+    check all[^1].name == "SDS Web"
     var kinds: seq[string]
     for m in all:
       kinds.add m.kind
@@ -83,7 +83,7 @@ suite "monitor repository":
   test "latestStatuses: hasil cek kosong -> semua null":
     resetSchema(db)
     let latest = mrepo.latestStatuses(db)
-    check latest.len == 11
+    check latest.len == 12
     check latest[0].up.isNone
     check latest[0].statusCode.isNone
     check latest[0].latencyMs.isNone
@@ -113,7 +113,7 @@ suite "monitor service":
     let pushId = msvc.create(db, msvc.MonitorInput(name: "Push", url: "push-label",
       kind: some("push"), intervalSec: 300)).id
     let all = msvc.statuses(db)
-    check all.len == 12
+    check all.len == 13
     for s in all:
       check s.uptime24h == -1.0
       if s.kind == "push":
@@ -334,7 +334,8 @@ suite "irisan HTTP monitor":
     check unauthBody == """{"error":"harus login"}"""
     check statusesCode == 200
     check statusesCt == "application/json;charset=UTF-8"
-    check statusesLen == 12
+    # 12 monitor hasil seed migrasi (V12 menambah Qouver API + Skyward API) + 1 di atas
+    check statusesLen == 13
     check hbToken.len == 32
     check createCode == 201
     check createCt == "application/json;charset=UTF-8"

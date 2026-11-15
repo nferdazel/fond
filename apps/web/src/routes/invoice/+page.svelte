@@ -26,6 +26,7 @@
   let editingId = $state<number | null>(null);
   let saving = $state(false);
   let pendingDelete = $state<Invoice | null>(null);
+  let paymentsWarning = $state('');
 
   // Bottom-sheet modal untuk mobile
   let mobileFormOpen = $state(false);
@@ -59,15 +60,22 @@
       loading = true;
     }
     error = '';
-    try {
-      const [invs, cls] = await Promise.all([invoiceApi.list(), clientApi.list()]);
-      invoices = invs;
-      clients = cls;
-    } catch (e) {
-      error = e instanceof ApiError ? e.message : t('auth.error');
-    } finally {
-      loading = false;
-    }
+    // Each list keeps what it got; a failure names the section instead of
+    // blanking the page (audit H6).
+    const [invs, cls, pays] = await Promise.allSettled([
+      invoiceApi.list(),
+      clientApi.list(),
+      paymentApi.list()
+    ]);
+    if (invs.status === 'fulfilled') invoices = invs.value;
+    if (cls.status === 'fulfilled') clients = cls.value;
+    const failed = [
+      invs.status === 'rejected' ? t('invoices.loadFailed') : null,
+      cls.status === 'rejected' ? t('work.clientsFailed') : null
+    ].filter(Boolean);
+    error = failed.join(' · ');
+    paymentsWarning = pays.status === 'rejected' ? t('invoices.paymentsFailed') : '';
+    loading = false;
   }
 
   onMount(() => {
@@ -293,87 +301,94 @@
             >{invoices.length} {t('invoices.title').toLowerCase()}</span
           >
         </div>
-        {#if invoices.length > 0}
-          <div class="ledger-aggregate mono">
-            <span class="muted">Vol:</span>
-            <strong>{money(totalLedgerSum, 'IDR')}</strong>
-          </div>
-        {/if}
       </div>
 
-      <DataTable
-        empty={invoices.length === 0}
-        emptyText={t('invoices.empty')}
-        caption={t('invoices.title')}
-      >
-        {#snippet head()}
-          <tr>
-            <th>{t('invoices.number')}</th>
-            <th>{t('invoices.client')}</th>
-            <th>{t('invoices.status')}</th>
-            <th class="th-right">{t('invoices.total')}</th>
-            <th class="th-right"></th>
-          </tr>
-        {/snippet}
-        {#snippet body()}
-          {#each invoices as inv (inv.id)}
-            <tr class:editing={editingId === inv.id}>
-              <td class="r-main">
-                <span class="inv-number mono">{inv.number}</span>
-                {#if inv.projectName}
-                  <span class="inv-project-sub">{inv.projectName}</span>
-                {/if}
-              </td>
-              <td class="r-client">
-                <span class="client-name">{inv.clientName}</span>
-                <span class="date-sub mono">{inv.issuedAt}</span>
-              </td>
-              <td>
-                <div class="stamp-wrap">
-                  <span class="invoice-stamp stamp-{inv.status}">
+      {#if paymentsWarning}
+        <p class="section-warn" role="status">{paymentsWarning}</p>
+      {/if}
+
+      <div class="ledger-scroll">
+        <DataTable
+          empty={invoices.length === 0}
+          emptyText={t('invoices.empty')}
+          caption={t('invoices.title')}
+        >
+          {#snippet head()}
+            <tr>
+              <th>{t('invoices.number')}</th>
+              <th>{t('invoices.client')}</th>
+              <th>{t('invoices.status')}</th>
+              <th class="th-right">{t('invoices.total')}</th>
+              <th class="th-right"></th>
+            </tr>
+          {/snippet}
+          {#snippet body()}
+            {#each invoices as inv (inv.id)}
+              <tr class:editing={editingId === inv.id}>
+                <td class="r-main">
+                  <span class="inv-number mono">{inv.number}</span>
+                  {#if inv.projectName}
+                    <span class="inv-project-sub" title={inv.projectName}>{inv.projectName}</span>
+                  {/if}
+                </td>
+                <td class="r-client">
+                  <span class="client-name" title={inv.clientName}>{inv.clientName}</span>
+                  <span class="date-sub mono">{t('invoices.issued')} {inv.issuedAt}</span>
+                </td>
+                <td class="st-cell">
+                  <span class="status-word status-{inv.status}">
                     {statusLabels[inv.status] ?? inv.status}
                   </span>
                   {#if inv.overdue}
-                    <span class="overdue-stamp">{t('invoices.overdue')}</span>
+                    <span class="overdue-mark">{t('invoices.overdue')}</span>
                   {/if}
-                </div>
-              </td>
-              <td class="td-right r-amt mono">
-                <span class="curr-tag">{inv.currency}</span>
-                <span class="amt-figure">{inv.total.toLocaleString(i18n.intlLocale())}</span>
-              </td>
-              <td class="table-actions">
-                <a
-                  class="action-btn pdf-btn"
-                  href={invoiceApi.pdfUrl(inv.id)}
-                  target="_blank"
-                  rel="noopener"
-                  title="PDF"
-                >
-                  {t('invoices.pdf')}
-                </a>
+                </td>
+                <td class="td-right r-amt mono">
+                  <span class="curr-tag">{inv.currency}</span>
+                  <span class="amt-figure">{inv.total.toLocaleString(i18n.intlLocale())}</span>
+                </td>
+                <td class="table-actions">
+                  <a
+                    class="action-btn pdf-btn"
+                    href={invoiceApi.pdfUrl(inv.id)}
+                    target="_blank"
+                    rel="noopener"
+                    title="PDF"
+                  >
+                    {t('invoices.pdf')}
+                  </a>
 
-                {#if inv.status === 'draft'}
-                  <button class="action-btn send-btn" onclick={() => setStatus(inv, 'sent')}>
-                    {t('invoices.send')}
-                  </button>
-                {:else if inv.status === 'sent' || inv.status === 'paid'}
-                  <button class="action-btn pay-btn" onclick={() => openPay(inv)}>
-                    {t('invoices.pay')}
-                  </button>
-                {/if}
+                  {#if inv.status === 'draft'}
+                    <button class="action-btn send-btn" onclick={() => setStatus(inv, 'sent')}>
+                      {t('invoices.send')}
+                    </button>
+                  {:else if inv.status === 'sent' || inv.status === 'paid'}
+                    <button class="action-btn pay-btn" onclick={() => openPay(inv)}>
+                      {t('invoices.pay')}
+                    </button>
+                  {/if}
 
-                <button class="action-btn" onclick={() => startEdit(inv)}>
-                  {t('common.edit')}
-                </button>
-                <button class="action-btn danger" onclick={() => (pendingDelete = inv)}>
-                  {t('common.delete')}
-                </button>
-              </td>
-            </tr>
-          {/each}
-        {/snippet}
-      </DataTable>
+                  <button class="action-btn" onclick={() => startEdit(inv)}>
+                    {t('common.edit')}
+                  </button>
+                  <button class="action-btn danger" onclick={() => (pendingDelete = inv)}>
+                    {t('common.delete')}
+                  </button>
+                </td>
+              </tr>
+            {/each}
+          {/snippet}
+        </DataTable>
+      </div>
+      {#if invoices.length > 0}
+        <!-- The total closes the ledger: the receipt's last line, on the rule. -->
+        <div class="ledger-total">
+          <span class="visually-hidden">{t('invoices.ledgerTotal')}</span>
+          <span class="total-currency mono">IDR</span>
+          <span class="total-figure mono">{totalLedgerSum.toLocaleString(i18n.intlLocale())}</span>
+        </div>
+        <p class="scroll-hint">{t('common.scrollHint')}</p>
+      {/if}
     {/if}
   </section>
 
@@ -666,11 +681,14 @@
     padding: var(--space-5) 0;
   }
 
+  /* Pending request only: composite-only pulse (scaleX + opacity), never width.
+     Sits where the ledger renders so the page does not jump. */
   .pulse-bar {
     height: 3px;
     width: 6rem;
     background: var(--accent);
     margin-bottom: var(--space-2);
+    transform-origin: left;
     animation: barPulse 1s ease-in-out infinite alternate;
   }
 
@@ -713,18 +731,78 @@
   }
 
   .ledger-count {
-    font-size: 0.75rem;
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: 0.05rem 0.4rem;
+    font-family: var(--font-mono);
+    font-size: var(--fs-small);
     color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
   }
 
-  .ledger-aggregate {
-    font-size: 0.85rem;
+  /* The cells set the table's min-content, and at 1440 that floor was 737px
+     inside a 728px track (S6 audit F3), so 9px of the table sat outside the
+     wrapper and the closing rule stopped short of the table edge. Trimming the
+     inline padding to 0.5rem lowers the floor to ~705px, so the table fills
+     the track exactly. Below 720px the table still needs the wrapper. */
+  .ledger-scroll :global(table th),
+  .ledger-scroll :global(table td) {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+
+  /* The ledger's closing line. The 2px ink rule is a pseudo-element, not a
+     border, because a border cannot be scaled and this rule has to draw once
+     from the left. Rule width == table width at desktop. */
+  .ledger-total {
+    position: relative;
+    margin-top: var(--space-4);
+    padding-top: var(--space-3);
     display: flex;
-    gap: 0.35rem;
+    justify-content: flex-end;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+
+  .ledger-total::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--text);
+    transform-origin: left;
+    animation: totalDraw var(--motion-slow) both;
+  }
+
+  @keyframes totalDraw {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  /* Must sit after both animated rules: same specificity, so a block placed
+     earlier loses the cascade and never cancels anything. */
+  @media (prefers-reduced-motion: reduce) {
+    .pulse-bar,
+    .ledger-total::before {
+      animation: none;
+    }
+  }
+
+  .total-currency {
+    font-size: var(--fs-label);
+    color: var(--text-muted);
+    letter-spacing: 0.04em;
+  }
+
+  .total-figure {
+    font-size: var(--fs-h2);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
   }
 
   /* Invoice Table Cells */
@@ -738,86 +816,93 @@
     color: var(--text);
     display: block;
     letter-spacing: -0.02em;
+    /* One line: a wrapped invoice number wastes the sticky column on a phone. */
+    white-space: nowrap;
   }
 
   .inv-project-sub {
     font-size: 0.75rem;
     color: var(--text-muted);
     display: block;
+    max-width: 11rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
+  /* One line per row: a five-line client name made every invoice 200px tall. */
   .r-client {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
   }
 
   .client-name {
     font-weight: 500;
+    display: block;
+    max-width: 15rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .date-sub {
     font-size: 0.72rem;
     color: var(--text-muted);
-  }
-
-  .stamp-wrap {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    flex-wrap: wrap;
-  }
-
-  /* Status Stamps */
-  .invoice-stamp {
-    display: inline-block;
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    padding: 0.12rem 0.5rem;
-    border: 1.5px solid currentColor;
-    border-radius: var(--radius-sm);
     white-space: nowrap;
-    line-height: 1.2;
   }
 
-  .stamp-draft {
-    border-color: var(--line);
-    color: var(--text-muted);
-    background: var(--surface-2);
-  }
-
-  .stamp-sent {
-    border-color: var(--accent);
-    color: var(--accent);
-    background: var(--accent-soft);
-  }
-
-  .stamp-paid {
-    border-color: var(--ok);
-    color: var(--ok);
-    background: var(--ok-soft);
-  }
-
-  .stamp-void {
-    border-color: var(--danger);
+  /* §5: the payments-down line is the only explanation, and it is a line, not
+     a box: box budget on this screen is zero. */
+  .section-warn {
+    margin: 0 0 var(--space-2);
+    padding: 0 0 var(--space-2);
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--danger) 30%, var(--line));
+    border-radius: 0;
+    background: none;
     color: var(--danger);
-    background: var(--danger-soft);
+    font-size: var(--fs-label);
+  }
+
+  /* Status is a word, not a stamp. Only overdue carries terracotta, and it is
+     the only terracotta object in tbody. */
+  .st-cell {
+    white-space: nowrap;
+  }
+
+  .status-word {
+    font-size: var(--fs-small);
+    color: var(--text);
+  }
+
+  .status-draft,
+  .status-sent,
+  .status-void {
+    color: var(--text-muted);
+  }
+
+  .status-void {
     text-decoration: line-through;
   }
 
-  .overdue-stamp {
-    font-size: 0.68rem;
+  .status-paid {
+    color: var(--ok);
+    font-weight: 600;
+  }
+
+  .overdue-mark {
+    display: block;
+    width: fit-content;
+    margin-top: var(--space-1);
+    padding-top: 3px;
+    border-top: 2px solid var(--accent);
     font-family: var(--font-mono);
-    font-weight: 700;
+    font-size: var(--fs-micro);
+    font-weight: 600;
     text-transform: uppercase;
-    color: var(--danger);
-    background: var(--danger-soft);
-    border: 1px solid var(--danger);
-    border-radius: var(--radius-sm);
-    padding: 0.08rem 0.35rem;
+    letter-spacing: 0.06em;
+    color: var(--accent);
   }
 
   .r-amt {
@@ -830,6 +915,10 @@
     font-size: 0.72rem;
     color: var(--text-muted);
     margin-right: 0.2rem;
+  }
+
+  .amt-figure {
+    font-variant-numeric: tabular-nums;
   }
 
   .th-right,
@@ -851,25 +940,34 @@
   .pdf-btn {
     font-family: var(--font-mono);
     font-weight: 600;
+    /* Rule 3: terracotta is meaning, not paint. Row actions are ink. */
+    color: var(--text);
   }
 
-  .send-btn {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-
-  .pay-btn {
-    border-color: var(--ok);
-    color: var(--ok);
+  /* Rule 3: the only colours on this screen are the overdue mark and a paid
+     status (§2.4). The global button.danger and a green .pay-btn put eight red
+     and seven green controls in tbody, so the action column read as a button
+     wall and the accent budget of two was blown. Intent stays on hover. */
+  .pay-btn,
+  .action-btn.danger {
+    border-color: var(--line);
+    color: var(--text);
     font-weight: 600;
   }
 
-  /* Desktop Form Panel */
+  .pay-btn:hover {
+    border-color: var(--ok);
+    color: var(--ok);
+  }
+
+  .action-btn.danger:hover {
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+
+  /* Desktop Form Panel: no box, the form head rule is the only separation. */
   .desktop-form-panel {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-4);
+    padding: 0;
     position: sticky;
     top: var(--space-4);
   }
@@ -899,11 +997,12 @@
 
   /* Tactile Line Items */
   .line-items-fieldset {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: var(--space-3);
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    padding: var(--space-3) 0 0;
     margin: var(--space-2) 0;
-    background: var(--surface-2);
+    background: none;
   }
 
   .items-header {
@@ -931,10 +1030,11 @@
   }
 
   .item-row {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: var(--space-2);
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    padding: var(--space-2) 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -1011,10 +1111,11 @@
 
   /* Totals Ledger Breakdown */
   .totals-ledger {
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: var(--space-3);
+    background: none;
+    border: 0;
+    border-top: 2px solid var(--text);
+    border-radius: 0;
+    padding: var(--space-3) 0 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -1119,6 +1220,19 @@
   }
 
   /* Responsive & Touch Screen (<860px, <640px, <400px) */
+  /* Below 1420 the ledger needs 705 + 24 gap + 384 form = 1113px of track, so a
+     two-column CRUD at 1280 clips the ledger (S7: .wrap 568 against a 705 floor,
+     action column cut, total rule 137px short). One column keeps the ledger
+     whole and the modal form still creates and edits. */
+  @media (min-width: 861px) and (max-width: 1420px) {
+    .crud-layout {
+      grid-template-columns: 1fr;
+    }
+    .desktop-form-panel {
+      display: none;
+    }
+  }
+
   @media (max-width: 860px) {
     .crud-layout {
       grid-template-columns: 1fr;
@@ -1187,6 +1301,30 @@
     }
     .pay-amount-due {
       text-align: left;
+    }
+  }
+  /* On a phone the ledger scrolls sideways. Keep the invoice number pinned so
+     the row still has an identity, and say out loud that it scrolls. */
+  .scroll-hint {
+    display: none;
+    margin: var(--space-2) 0 0;
+    font-size: var(--fs-label);
+    color: var(--text-muted);
+  }
+
+  @media (max-width: 720px) {
+    .ledger-scroll :global(.wrap) {
+      scrollbar-width: thin;
+    }
+    .ledger-scroll :global(th:first-child),
+    .ledger-scroll :global(td:first-child) {
+      position: sticky;
+      left: 0;
+      background: var(--surface);
+      z-index: 1;
+    }
+    .scroll-hint {
+      display: block;
     }
   }
 </style>
