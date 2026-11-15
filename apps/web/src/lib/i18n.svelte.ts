@@ -1,6 +1,13 @@
+import { browser } from '$app/environment';
+
+export type Locale = 'en';
+
+/** The old locale key; cleared on boot so a saved preference cannot come back. */
+const KEY = 'fond.locale';
+
 type Dict = Record<string, string>;
 
-/** The single catalog: every key the app can render. */
+/** English catalog. The app ships exactly one. */
 export const en: Dict = {
   'app.loading': 'Loading…',
   'nav.overview': 'Overview',
@@ -18,6 +25,7 @@ export const en: Dict = {
   'nav.logout': 'Log out',
   'nav.account': 'Account',
   'nav.menu': 'Menu',
+  'nav.language': 'Language',
   'nav.openMenu': 'Open menu',
   'nav.closeMenu': 'Close menu',
 
@@ -96,6 +104,9 @@ export const en: Dict = {
   'status.active': 'Active',
   'status.paused': 'Paused',
   'status.done': 'Done',
+  'status.inProgress': 'In progress',
+  'status.completed': 'Completed',
+  'status.planned': 'Planned',
 
   'invoices.title': 'Invoices',
   'invoices.overdue': 'Overdue',
@@ -278,13 +289,20 @@ export const en: Dict = {
   'error.notFoundBody': 'That address does not exist in this app.',
   'nav.pages': 'Pages'
 };
-
 /**
- * Lightweight i18n. English only: the app ships a single catalog.
- * `t(key, params)` replaces {placeholders}.
+ * Lightweight runes-based i18n. One catalog, English.
+ * `t(key, params)` substitutes {placeholders}.
  */
 class I18nStore {
-  /** Translate a key; fall back to the key itself when it is unknown. */
+  locale = $state<Locale>('en');
+
+  init() {
+    if (!browser) return;
+    localStorage.removeItem(KEY);
+    document.documentElement.lang = 'en';
+  }
+
+  /** Translate a key; an unknown key renders as itself. */
   t(key: string, params?: Record<string, string | number>): string {
     let text = en[key] ?? key;
     if (params) {
@@ -303,7 +321,7 @@ class I18nStore {
 
 export const i18n = new I18nStore();
 
-/** Shortcut: `t('key')` inside components. */
+/** Shorthand: `t('key')` inside components. */
 export function t(key: string, params?: Record<string, string | number>): string {
   return i18n.t(key, params);
 }
