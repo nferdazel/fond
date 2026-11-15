@@ -55,6 +55,8 @@
   --fs-h2: 1.15rem;
   --fs-title: clamp(1.6rem, 1.2rem + 2vw, 2.4rem);
   --fs-hero: clamp(2.2rem, 1.6rem + 2.4vw, 3rem);
+  /* The one figure that owns a screen (Overview hero). */
+  --fs-figure: clamp(3rem, 2rem + 7vw, 7.5rem);
 
   /* Gerak Cepat & Bermakna (120-160ms) */
   --motion: 140ms cubic-bezier(0.16, 1, 0.3, 1);

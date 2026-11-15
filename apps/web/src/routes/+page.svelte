@@ -5,7 +5,6 @@
   import { i18n, t } from '$lib/i18n.svelte';
   import type { Summary } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
-  import Stat from '$components/Stat.svelte';
   import ErrorBanner from '$components/ErrorBanner.svelte';
 
   const cached = summaryApi.getCached();
@@ -70,21 +69,98 @@
       .reduce((sum, inv) => sum + (Number(inv.total) || 0), 0)
   );
 
-  const outstandingDisplay = $derived.by(() => {
-    if (outstandingIdr > 0 && outstandingUsd > 0) {
-      return money(outstandingIdr, 'IDR');
-    }
-    if (outstandingUsd > 0) {
-      return money(outstandingUsd, 'USD');
-    }
-    return money(outstandingIdr, 'IDR');
+  // Hero speaks one currency. The other one is a small second line, never a
+  // second figure on the same baseline. The currency mark is set small next to
+  // the digits so the digits themselves can be as large as the column allows.
+  const heroCurrency = $derived(
+    (outstandingIdr > 0 && outstandingUsd > 0) || outstandingUsd === 0 ? 'IDR' : 'USD'
+  );
+
+  const heroParts = $derived.by(() => {
+    const amount = heroCurrency === 'IDR' ? outstandingIdr : outstandingUsd;
+    const parts = new Intl.NumberFormat(i18n.intlLocale(), {
+      style: 'currency',
+      currency: heroCurrency,
+      maximumFractionDigits: 0
+    }).formatToParts(amount || 0);
+    return {
+      cur: parts
+        .filter((p) => p.type === 'currency')
+        .map((p) => p.value)
+        .join(''),
+      digits: parts
+        .filter((p) => p.type !== 'currency' && p.type !== 'literal')
+        .map((p) => p.value)
+        .join('')
+    };
   });
 
-  const outstandingSub = $derived.by(() => {
+  const heroAlt = $derived.by(() => {
     if (outstandingIdr > 0 && outstandingUsd > 0) {
-      return `+ ${money(outstandingUsd, 'USD')} (${openCount} ${t('overview.openInvoices').toLowerCase()})`;
+      return `+ ${money(outstandingUsd, 'USD')}`;
     }
-    return `${openCount} ${t('overview.openInvoices').toLowerCase()}`;
+    return '';
+  });
+
+  const heroBreakdown = $derived.by(() => {
+    const s = summary;
+    if (!s) return '';
+    return [
+      `${openCount} ${t('overview.openInvoices').toLowerCase()}`,
+      `${s.invoicesSent} ${t('invstatus.sent').toLowerCase()}`,
+      `${s.invoicesDraft} ${t('invstatus.draft').toLowerCase()}`
+    ].join(' · ');
+  });
+
+  const settledShare = $derived(
+    totalInvoices > 0 ? Math.round(((summary?.invoicesPaid ?? 0) / totalInvoices) * 100) : 0
+  );
+
+  // The rail's dot carries real volume: the busiest stage gets the biggest dot.
+  const railNodes = $derived.by(() => {
+    const s = summary;
+    if (!s) return [];
+    const values = [s.clients, s.activeProjects.length, openCount, s.invoicesPaid];
+    const max = Math.max(...values, 1);
+    return [
+      {
+        key: 'clients',
+        label: t('overview.stageClients'),
+        value: s.clients,
+        href: '/work',
+        note: '',
+        attention: false
+      },
+      {
+        key: 'projects',
+        label: t('overview.stageProjects'),
+        value: s.activeProjects.length,
+        href: '/work',
+        note: '',
+        attention: false
+      },
+      {
+        key: 'invoices',
+        label: t('overview.stageInvoices'),
+        value: openCount,
+        href: '/invoice',
+        note: `${s.invoicesSent} ${t('invstatus.sent').toLowerCase()} · ${s.invoicesDraft} ${t(
+          'invstatus.draft'
+        ).toLowerCase()}`,
+        attention: openCount > 0
+      },
+      {
+        key: 'settled',
+        label: t('overview.stageSettled'),
+        value: s.invoicesPaid,
+        href: '/invoice',
+        note: '',
+        attention: false
+      }
+    ].map((node) => ({
+      ...node,
+      dot: 6 + Math.round((node.value / max) * 10)
+    }));
   });
 </script>
 
@@ -100,134 +176,101 @@
 <ErrorBanner message={error} />
 
 {#if loading}
-  <div class="loading-state">
-    <div class="pulse-bar" aria-hidden="true"></div>
-    <p class="muted">{t('app.loading')}</p>
-  </div>
+  <section class="hero" aria-busy="true">
+    <div class="hero-main">
+      <span class="eyebrow">{t('overview.outstanding')}</span>
+      <div class="hero-skeleton" aria-hidden="true"></div>
+      <p class="hero-note muted">{t('app.loading')}</p>
+    </div>
+  </section>
+{:else if error}
+  <section class="hero" aria-label={t('overview.outstanding')}>
+    <div class="hero-main">
+      <span class="eyebrow">{t('overview.outstanding')}</span>
+      <p class="hero-figure hero-dash mono tabular">—</p>
+      <div class="hero-retry">
+        <span class="muted">{t('overview.unavailable')}</span>
+        <button type="button" class="retry-btn" onclick={load}>{t('overview.retry')}</button>
+      </div>
+    </div>
+  </section>
 {:else if summary}
-  <!-- PITA METRIK HERO: Tabular kontras tinggi, 4 instrumen finansial & operasional -->
-  <section class="stat-grid-row" aria-label={t('overview.kpiLabel')}>
-    <Stat
-      label={t('overview.income')}
-      value={idr(Number(summary.incomeIdr) || 0)}
-      sub={summary.invoicesPaid > 0
-        ? `${summary.invoicesPaid} ${t('overview.invoicesPaid').toLowerCase()}`
-        : undefined}
-      href="/invoice"
-      accent
-    />
-    <Stat
-      label={t('overview.outstanding')}
-      value={outstandingDisplay}
-      sub={outstandingSub}
-      href="/invoice"
-      alert={openCount > 0}
-    />
-    <Stat
-      label={t('overview.activeProjects')}
-      value={String(summary.activeProjects.length)}
-      sub={`${summary.projects} ${t('projects.title').toLowerCase()} · ${summary.clients} ${t('clients.title').toLowerCase()}`}
-      href="/work"
-    />
-    <Stat
-      label={t('overview.invoicesPaid')}
-      value={String(summary.invoicesPaid)}
-      sub={totalInvoices > 0
-        ? `${Math.round((summary.invoicesPaid / totalInvoices) * 100)}% ${t('overview.stageSettled').toLowerCase()}`
-        : undefined}
-      href="/invoice"
-    />
+  <!-- HERO: one number owns the fold, the other KPIs are a scale around it -->
+  <section class="hero" aria-label={t('overview.outstanding')}>
+    <div class="hero-main">
+      <span class="eyebrow">{t('overview.outstanding')}</span>
+      <p
+        class="hero-figure mono tabular"
+        class:hero-live={openCount > 0}
+        style="--digits: {heroParts.digits.length}"
+      >
+        <span class="hero-cur">{heroParts.cur}</span>
+        {heroParts.digits}
+      </p>
+      {#if heroAlt}
+        <p class="hero-alt mono tabular">{heroAlt}</p>
+      {/if}
+      <p class="hero-note">{heroBreakdown}</p>
+      {#if totalInvoices === 0}
+        <p class="hero-note">
+          <a href="/invoice">{t('invoices.add')}</a>
+        </p>
+      {/if}
+    </div>
+
+    <dl class="ledger">
+      <div class="ledger-cell">
+        <dt class="eyebrow">{t('overview.income')}</dt>
+        <dd class="ledger-val mono tabular">{idr(Number(summary.incomeIdr) || 0)}</dd>
+      </div>
+      <div class="ledger-cell">
+        <dt class="eyebrow">{t('overview.invoicesPaid')}</dt>
+        <dd class="ledger-val mono tabular">
+          {summary.invoicesPaid}
+          {#if totalInvoices > 0}
+            <span class="ledger-sub"
+              >{settledShare}% {t('overview.stageSettled').toLowerCase()}</span
+            >
+          {/if}
+        </dd>
+      </div>
+      <div class="ledger-cell">
+        <dt class="eyebrow">{t('overview.activeProjects')}</dt>
+        <dd class="ledger-val mono tabular">{summary.activeProjects.length}</dd>
+      </div>
+      <div class="ledger-cell">
+        <dt class="eyebrow">{t('overview.projects')}</dt>
+        <dd class="ledger-val mono tabular">
+          {summary.projects}
+          <span class="ledger-sub">{summary.clients} {t('clients.title').toLowerCase()}</span>
+        </dd>
+      </div>
+    </dl>
   </section>
 
-  <!-- LIFECYCLE FLOW INSTRUMENT: Klien -> Project -> Invoice -> Selesai -->
-  <section class="pipeline-section" aria-label={t('overview.pipeline')}>
-    <div class="pipeline-header">
+  <!-- RAIL: one typographic line, node size carries volume, drawn once -->
+  <section class="pipeline" aria-label={t('overview.pipeline')}>
+    <div class="pipeline-head">
       <span class="eyebrow">{t('overview.pipeline')}</span>
-      <span class="pipeline-legend">
-        <span class="pulse-dot" aria-hidden="true"></span>
-        <span class="mono-meta"
-          >{summary.clients} CL · {summary.activeProjects.length} PRJ · {openCount} INV</span
-        >
-      </span>
     </div>
-
-    <div class="pipeline-track">
-      <!-- 01 CLIENTS -->
-      <a class="pipe-node" href="/work">
-        <div class="node-head">
-          <span class="node-idx mono">01</span>
-          <span class="node-tag eyebrow">{t('overview.stageClients')}</span>
-        </div>
-        <div class="node-body">
-          <div class="node-num mono">{summary.clients}</div>
-          <div class="node-desc">{t('clients.title')}</div>
-        </div>
-      </a>
-
-      <div class="pipe-connector" aria-hidden="true">
-        <div class="flow-line">
-          <span class="flow-dot"></span>
-        </div>
-      </div>
-
-      <!-- 02 PROJECTS -->
-      <a class="pipe-node" href="/work">
-        <div class="node-head">
-          <span class="node-idx mono">02</span>
-          <span class="node-tag eyebrow">{t('overview.stageProjects')}</span>
-        </div>
-        <div class="node-body">
-          <div class="node-num mono">{summary.activeProjects.length}</div>
-          <div class="node-desc">{t('status.active')}</div>
-        </div>
-      </a>
-
-      <div class="pipe-connector" aria-hidden="true">
-        <div class="flow-line">
-          <span class="flow-dot"></span>
-        </div>
-      </div>
-
-      <!-- 03 INVOICES -->
-      <a class="pipe-node" class:attention={openCount > 0} href="/invoice">
-        <div class="node-head">
-          <span class="node-idx mono">03</span>
-          <span class="node-tag eyebrow">{t('overview.stageInvoices')}</span>
-        </div>
-        <div class="node-body">
-          <div class="node-num mono">{openCount}</div>
-          <div class="node-desc">
-            {summary.invoicesSent}
-            {t('invstatus.sent').toLowerCase()} · {summary.invoicesDraft}
-            {t('invstatus.draft').toLowerCase()}
-          </div>
-        </div>
-      </a>
-
-      <div class="pipe-connector" aria-hidden="true">
-        <div class="flow-line">
-          <span class="flow-dot"></span>
-        </div>
-      </div>
-
-      <!-- 04 SETTLED -->
-      <a class="pipe-node settled" href="/invoice">
-        <div class="node-head">
-          <span class="node-idx mono">04</span>
-          <span class="node-tag eyebrow">{t('overview.stageSettled')}</span>
-        </div>
-        <div class="node-body">
-          <div class="node-num mono">{summary.invoicesPaid}</div>
-          <div class="node-desc">{idr(Number(summary.incomeIdr) || 0)}</div>
-        </div>
-      </a>
+    <div class="rail">
+      <div class="rail-line" aria-hidden="true"></div>
+      {#each railNodes as node (node.key)}
+        <a class="rail-stop" class:attention={node.attention} href={node.href}>
+          <span class="rail-dot" style="--dot: {node.dot}px" aria-hidden="true"></span>
+          <span class="eyebrow stop-label">{node.label}</span>
+          <span class="stop-num mono tabular">{node.value}</span>
+          {#if node.note}
+            <span class="stop-note">{node.note}</span>
+          {/if}
+        </a>
+      {/each}
     </div>
   </section>
 
-  <!-- DUAL LEDGER PANELS: Proyek Aktif & Jurnal Piutang -->
+  <!-- LEDGERS: no boxes, a heavy top rule and whitespace do the separating -->
   <div class="panels">
-    <!-- Active Projects Pipeline -->
-    <section class="panel ledger-panel">
+    <section class="ledger-panel">
       <div class="panel-head">
         <div class="head-title">
           <h2>{t('overview.activeProjects')}</h2>
@@ -270,8 +313,7 @@
       {/if}
     </section>
 
-    <!-- Open Invoices Ledger -->
-    <section class="panel ledger-panel">
+    <section class="ledger-panel">
       <div class="panel-head">
         <div class="head-title">
           <h2>{t('overview.recentLedger')}</h2>
@@ -321,14 +363,6 @@
 {/if}
 
 <style>
-  /* Strip Metrik Hero */
-  .stat-grid-row {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-    gap: var(--space-3);
-    margin-bottom: var(--space-5);
-  }
-
   .muted {
     color: var(--text-muted);
   }
@@ -338,205 +372,230 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .loading-state {
-    padding: var(--space-5) 0;
+  /* Hero: the figure is measured against its own column, so it can never be
+     wider than the space it owns (the viewport clamp overflows at 1280). */
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
+    gap: var(--space-6);
+    align-items: start;
+    margin-bottom: var(--space-6);
   }
 
-  .pulse-bar {
-    height: 3px;
-    width: 6rem;
+  .hero-main {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .hero-figure {
+    margin: 0;
+    /* Fit the digits to the column they own: 10 digits at 1280 resolve to
+       ~5.4rem, and a longer amount simply gets a smaller figure. */
+    font-size: clamp(3rem, calc(148cqw / var(--digits, 10)), var(--fs-figure));
+    font-weight: 800;
+    letter-spacing: -0.045em;
+    line-height: 0.92;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  .hero-cur {
+    font-size: 0.28em;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    vertical-align: 0.72em;
+  }
+
+  /* No figure to show: a dash, not a full-width rule. */
+  .hero-dash {
+    font-size: var(--fs-hero);
+    letter-spacing: 0;
+    color: var(--text-muted);
+  }
+
+  /* One of the three accent marks on this screen. */
+  .hero-live {
+    color: var(--accent);
+  }
+
+  .hero-alt {
+    margin: 0;
+    font-size: var(--fs-small);
+    color: var(--text-muted);
+    letter-spacing: 0.02em;
+  }
+
+  .hero-note {
+    margin: 0;
+    font-size: var(--fs-small);
+    color: var(--text-muted);
+    max-width: 30rem;
+  }
+
+  .hero-retry {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+    font-size: var(--fs-small);
+  }
+
+  .retry-btn {
+    min-height: 38px;
+  }
+
+  /* A placeholder at hero height: the layout does not jump when data lands. */
+  .hero-skeleton {
+    height: clamp(3rem, 16cqw, var(--fs-figure));
+    max-width: 26rem;
+    background: var(--surface-2);
+    border-radius: 2px;
+  }
+
+  .ledger {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-4) var(--space-5);
+    margin: 0;
+    padding-left: var(--space-5);
+    border-left: 1px solid var(--line);
+  }
+
+  .ledger-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .ledger-cell dt {
+    margin: 0;
+  }
+
+  .ledger-val {
+    margin: 0;
+    font-size: var(--fs-h2);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+
+  .ledger-sub {
+    display: block;
+    font-size: var(--fs-micro);
+    font-weight: 500;
+    color: var(--text-muted);
+    letter-spacing: 0;
+  }
+
+  /* Pipeline: no cards, one rail, dot size = real volume. */
+  .pipeline {
+    margin-bottom: var(--space-6);
+  }
+
+  .pipeline-head {
+    padding-bottom: var(--space-3);
+  }
+
+  .rail {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-5);
+    padding-top: var(--space-5);
+  }
+
+  .rail-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 7px;
+    height: 2px;
+    background: var(--line);
+    transform-origin: left center;
+    animation: rail-draw 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .rail-stop {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 44px;
+    text-decoration: none;
+    color: inherit;
+    position: relative;
+    transition: color var(--motion);
+  }
+
+  .rail-stop:hover .stop-num {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .rail-dot {
+    position: absolute;
+    left: 0;
+    top: calc(8px - var(--space-5));
+    width: var(--dot, 8px);
+    height: var(--dot, 8px);
+    margin-top: calc(var(--dot, 8px) / -2);
+    border-radius: 50%;
+    background: var(--text);
+  }
+
+  /* The one node that needs attention, and the only accent dot on the rail. */
+  .rail-stop.attention .rail-dot {
     background: var(--accent);
-    margin-bottom: var(--space-2);
-    animation: barPulse 1s ease-in-out infinite alternate;
   }
 
-  @keyframes barPulse {
+  .stop-label {
+    color: var(--text-muted);
+  }
+
+  .stop-num {
+    font-size: clamp(1.6rem, 3.4vw, 2.4rem);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stop-note {
+    font-size: var(--fs-micro);
+    color: var(--text-muted);
+  }
+
+  @keyframes rail-draw {
     from {
-      opacity: 0.3;
-      transform: scaleX(0.7);
+      transform: scaleX(0);
     }
     to {
-      opacity: 1;
       transform: scaleX(1);
     }
   }
 
-  /* Lifecycle Pipeline Section */
-  .pipeline-section {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-4);
-    margin-bottom: var(--space-5);
-    position: relative;
-  }
-
-  .pipeline-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: var(--space-3);
-    padding-bottom: var(--space-2);
-    border-bottom: 1px solid var(--line);
-  }
-
-  .pipeline-legend {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    font-size: 0.72rem;
-    color: var(--text-muted);
-  }
-
-  /* A static dot: a perpetual pulse marked no state, so it is gone. */
-  .pulse-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 0 2px var(--accent-soft);
-  }
-
-  .mono-meta {
-    font-family: var(--font-mono);
-    letter-spacing: 0.04em;
-  }
-
-  .pipeline-track {
-    display: flex;
-    align-items: stretch;
-    gap: var(--space-2);
-  }
-
-  .pipe-node {
-    flex: 1;
-    min-width: 0;
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: var(--space-3);
-    text-decoration: none;
-    color: inherit;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    transition:
-      border-color var(--motion),
-      background-color var(--motion),
-      transform var(--motion);
-  }
-
-  .pipe-node:hover {
-    border-color: var(--accent);
-    background: var(--surface);
-    transform: translateY(-1px);
-  }
-
-  .pipe-node.attention {
-    border-top: 3px solid var(--accent);
-  }
-
-  .pipe-node.settled {
-    border-top: 3px solid var(--ok);
-  }
-
-  .node-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-1);
-  }
-
-  .node-idx {
-    font-size: 0.72rem;
-    color: var(--text-muted);
-    font-weight: 700;
-  }
-
-  .node-tag {
-    color: var(--text-muted);
-    font-size: 0.68rem;
-  }
-
-  .node-body {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .node-num {
-    font-size: 1.45rem;
-    font-weight: 800;
-    line-height: 1.1;
-    letter-spacing: -0.03em;
-  }
-
-  .pipe-node.settled .node-num {
-    color: var(--accent);
-  }
-
-  .node-desc {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .pipe-connector {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 2rem;
-    flex-shrink: 0;
-  }
-
-  .flow-line {
-    position: relative;
-    width: 100%;
-    height: 2px;
-    background: var(--line);
-    overflow: hidden;
-  }
-
-  .flow-dot {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 35%;
-    background: var(--accent);
-    animation: flowSlide 1.6s ease-in-out infinite;
-  }
-
-  @keyframes flowSlide {
-    0% {
-      left: -35%;
-    }
-    100% {
-      left: 100%;
-    }
-  }
-
-  /* Dual Ledger Panels */
+  /* Ledgers: heavy top rule instead of a bordered card. */
   .panels {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: var(--space-4);
+    gap: var(--space-6);
     align-items: start;
   }
 
   .ledger-panel {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-4);
-    overflow: hidden;
+    border-top: 2px solid var(--text);
+    padding-top: var(--space-3);
+    min-width: 0;
   }
 
   .panel-head {
     display: flex;
     justify-content: space-between;
-    align-items: center;
+    align-items: baseline;
+    gap: var(--space-3);
     margin-bottom: var(--space-3);
     padding-bottom: var(--space-2);
     border-bottom: 1px solid var(--line);
@@ -544,7 +603,7 @@
 
   .head-title {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: var(--space-2);
   }
 
@@ -566,12 +625,13 @@
   .ledger-link {
     font-size: 0.8rem;
     font-weight: 600;
-    color: var(--accent);
+    color: var(--text-muted);
     text-decoration: none;
-    transition: opacity var(--motion);
+    transition: color var(--motion);
   }
 
   .ledger-link:hover {
+    color: var(--text);
     text-decoration: underline;
   }
 
@@ -605,7 +665,6 @@
     letter-spacing: 0.05em;
     font-weight: 600;
     border-bottom: 1px solid var(--line);
-    background: var(--surface);
   }
 
   .ledger-table td {
@@ -642,7 +701,7 @@
     white-space: nowrap;
   }
 
-  /* Status Stamps */
+  /* Status stamps: ink on surface-2. Colour marks state, not decoration. */
   .status-stamp {
     display: inline-block;
     font-family: var(--font-mono);
@@ -675,16 +734,11 @@
     color: var(--ok);
   }
 
-  .stamp-draft {
+  .stamp-draft,
+  .stamp-sent {
     border-color: var(--line);
     background: var(--surface-2);
-    color: var(--text-muted);
-  }
-
-  .stamp-sent {
-    border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
-    background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--text);
   }
 
   .stamp-void {
@@ -709,65 +763,78 @@
     margin: 0;
   }
 
-  /* Responsiveness: <820px, <640px, <400px */
-  @media (max-width: 820px) {
+  /* Responsiveness: <900px stack, <560px the rail turns vertical */
+  @media (max-width: 900px) {
+    .hero {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-5);
+    }
+
+    .ledger {
+      grid-template-columns: 1fr 1fr;
+      padding-left: 0;
+      border-left: none;
+      border-top: 1px solid var(--line);
+      padding-top: var(--space-4);
+    }
+
     .panels {
       grid-template-columns: 1fr;
+      gap: var(--space-5);
     }
   }
 
-  @media (max-width: 680px) {
-    .pipeline-track {
-      flex-direction: column;
-      gap: var(--space-2);
+  @media (max-width: 560px) {
+    .hero-figure {
+      /* Below the hero column the figure is bound by the phone width. */
+      letter-spacing: -0.05em;
     }
-    .pipe-connector {
-      width: 100%;
-      height: 0.75rem;
+
+    .hero-skeleton {
+      height: 3rem;
     }
-    .flow-line {
+
+    .rail {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-4);
+      padding-top: 0;
+      padding-left: var(--space-5);
+    }
+
+    .rail-line {
+      left: 7px;
+      right: auto;
+      top: 0;
+      bottom: 0;
       width: 2px;
-      height: 100%;
-      margin: 0 auto;
+      height: auto;
+      transform-origin: center top;
+      animation-name: rail-draw-y;
     }
-    .flow-dot {
-      width: 100%;
-      height: 40%;
-      animation: flowSlideVert 1.6s ease-in-out infinite;
+
+    .rail-dot {
+      left: calc(-1 * var(--space-5));
+      margin-left: calc(8px - var(--dot, 8px) / 2);
+      top: 0.45rem;
+      margin-top: calc(var(--dot, 8px) / -2);
     }
   }
 
-  @keyframes flowSlideVert {
-    0% {
-      top: -40%;
-      left: 0;
+  @keyframes rail-draw-y {
+    from {
+      transform: scaleY(0);
     }
-    100% {
-      top: 100%;
-      left: 0;
+    to {
+      transform: scaleY(1);
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .pulse-bar,
-    .flow-dot {
+    .rail-line {
       animation: none;
     }
   }
 
-  @media (max-width: 400px) {
-    .stat-grid-row {
-      grid-template-columns: 1fr;
-    }
-    .panel {
-      padding: var(--space-3);
-    }
-    .ledger-table td,
-    .ledger-table th {
-      padding: 0.45rem 0.35rem;
-      font-size: 0.82rem;
-    }
-  }
   /* The ledgers scroll sideways on a phone; say so instead of letting the
      total look cut off. */
   .scroll-hint {
