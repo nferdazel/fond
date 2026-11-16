@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Deploy fond — pola SAMA dengan cbs/sds/majadu: build API DI VPS.
-# Satu-satunya registry adalah GHCR untuk image web. Tanpa secrets GitHub di VPS.
+# Deploy fond — sama dengan cbs/sds/qouver: build hanya di GitHub, host hanya menarik image.
 #
-#   - API : podman build (image Nim) -> localhost/fond-api:local
-#   - Web : npm run build -> folder statis (Caddy serve) DAN image nginx
-#           ghcr.io/nferdazel/fond-web:sha-<7> -> localhost/fond-web:local
+#   - API : ghcr.io/nferdazel/fond-api:sha-<7> -> localhost/fond-api:local
+#   - Web : ghcr.io/nferdazel/fond-web:sha-<7> -> pohon statis untuk Caddy
+#           DAN localhost/fond-web:local (unit nginx yang sudah siap untuk flip Caddy)
 #
 # Folder statis tetap ditulis selama Caddy masih `root *`. Image web yang akan
 # dilayani begitu blok Caddy jadi `reverse_proxy 127.0.0.1:8094`.
@@ -252,20 +251,49 @@ for unit in fond-api.container fond-web.container; do
   fi
 done
 
-# ── 1. API (build image di VPS) ──
+# ── 1. API (image dari CI, bukan build di VPS) ──
 if echo "$CHANGED_FILES" | grep -q "^apps/api/" || [ "$IS_FIRST" -eq 1 ]; then
-  log "==> Build API (image)..."
-  cd "$MONO_DIR/apps/api"
-  # Simpan tag image lama untuk auto-rollback bila start/healthcheck gagal
-  if podman image exists localhost/fond-api:local; then
-    podman tag localhost/fond-api:local localhost/fond-api:prev 2>/dev/null || true
-  fi
-  /srv/qouver/bin/qouver-build-lock fond -- podman build -t localhost/fond-api:local . 2>&1 | tail -15 | tee -a "$LOG"
-  systemctl --user restart fond-api 2>&1 | tee -a "$LOG"
-  sleep 4
-  systemctl --user is-active fond-api 2>&1 | tee -a "$LOG"
+  API_IMAGE="ghcr.io/nferdazel/fond-api:sha-${NEW_REV:0:7}"
+  PULL_OUT="$(mktemp)"
+  log "==> api: pulling $API_IMAGE"
+  if podman pull "$API_IMAGE" >"$PULL_OUT" 2>&1; then
+    rm -f "$PULL_OUT"
+    IMAGE_REV="$(podman inspect -f '{{ index .Labels "org.opencontainers.image.revision" }}' "$API_IMAGE" 2>/dev/null || true)"
+    if [ "$IMAGE_REV" != "$NEW_REV" ]; then
+      log "==> ERROR: image $API_IMAGE memuat revisi '${IMAGE_REV}', payload $NEW_REV — container lama tidak disentuh"
+      ops_post deploy.fail error 1 "$(ms_since_start)"
+      exit 1
+    fi
+    if ! cosign verify "$API_IMAGE" \
+      --certificate-identity-regexp "^https://github.com/nferdazel/fond/" \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null 2>&1; then
+      log "==> ERROR: cosign verify gagal untuk $API_IMAGE — container lama tidak disentuh"
+      ops_post deploy.fail error 1 "$(ms_since_start)"
+      exit 1
+    fi
+    # Simpan tag image lama untuk auto-rollback bila start/healthcheck gagal
+    if podman image exists localhost/fond-api:local; then
+      podman tag localhost/fond-api:local localhost/fond-api:prev 2>/dev/null || true
+    fi
+    podman tag "$API_IMAGE" localhost/fond-api:local
+    podman rmi "$API_IMAGE" >/dev/null 2>&1 || true
+    log "==> api image pulled, verified and tagged :local (revision $IMAGE_REV)"
+    systemctl --user restart fond-api 2>&1 | tee -a "$LOG"
+    sleep 4
+    systemctl --user is-active fond-api 2>&1 | tee -a "$LOG"
 
-  wait_healthy
+    wait_healthy
+  elif grep -qiE 'manifest unknown|no such manifest|manifest for .* not found' "$PULL_OUT"; then
+    # Job image-api di CI belum selesai: container lama tetap melayani.
+    log "==> api: image $API_IMAGE belum ada di registry, container lama dibiarkan: $(tail -1 "$PULL_OUT")"
+    rm -f "$PULL_OUT"
+  else
+    TAIL_OUT="$(tail -3 "$PULL_OUT" 2>/dev/null || true)"
+    rm -f "$PULL_OUT"
+    log "==> ERROR: pull image API gagal (registry/auth), deploy dihentikan: $TAIL_OUT"
+    ops_post deploy.fail error 1 "$(ms_since_start)"
+    exit 1
+  fi
 fi
 
 # Bila unit berubah tapi API tidak di-restart di blok atas, terapkan unit baru.
