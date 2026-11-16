@@ -389,6 +389,14 @@
     .row-name-rule {
       transition: none;
     }
+    .index-row::before {
+      transition: none;
+      transform: none;
+      opacity: 0;
+    }
+    .index-row:hover::before {
+      opacity: 1;
+    }
   }
 
   /* Section header: a rule, the name, the count on the right. */
@@ -441,6 +449,7 @@
   }
 
   .index-row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -449,6 +458,22 @@
 
   .index-row:hover {
     border-bottom-color: var(--text);
+  }
+
+  /* Same verb as a table row: a 2px accent edge draws down the left side. */
+  .index-row::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 2px;
+    background: var(--accent);
+    transform: scaleY(0);
+    transform-origin: center;
+    transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .index-row:hover::before {
+    transform: scaleY(1);
   }
 
   .row-hit {

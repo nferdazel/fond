@@ -82,12 +82,45 @@
     white-space: nowrap;
   }
 
+  /* The row answers with a 2px accent edge and a fill. surface-2, not surface:
+     the table already sits on surface, so a surface hover is invisible. */
+  :global(table tbody tr) {
+    position: relative;
+  }
+
+  :global(table tbody tr::before) {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 2px;
+    background: var(--accent);
+    transform: scaleY(0);
+    transform-origin: center;
+    transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
   :global(table tbody tr:hover) {
-    background: var(--surface);
+    background: var(--surface-2);
+  }
+
+  :global(table tbody tr:hover::before) {
+    transform: scaleY(1);
   }
 
   :global(table tr:last-child td) {
     border-bottom: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(table tbody tr::before) {
+      transition: none;
+      transform: none;
+      opacity: 0;
+    }
+
+    :global(table tbody tr:hover::before) {
+      opacity: 1;
+    }
   }
 
   .empty {
