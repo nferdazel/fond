@@ -149,6 +149,7 @@ jobs:
   # 127.0.0.1:8094 separately, after that path is proven on the host.
   image-web:
     name: "Image: web"
+    needs: [gate]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -226,6 +227,7 @@ jobs:
   # memeriksa label revisinya, lalu men-tag :local/:prev.
   image-api:
     name: "Image: api"
+    needs: [gate]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -280,3 +282,32 @@ jobs:
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: cosign sign --yes "ghcr.io/nferdazel/fond-api@${DIGEST}"
+
+  # The only name a deploy script or a branch protection rule reads, so the jobs
+  # above can be rewritten without touching deployment.
+  #
+  # Gate covers the quality jobs only, never the image builds: a deploy may not
+  # start before every check is green, but the image has to be published after
+  # that verdict, so the two cannot wait for each other. `image-*` therefore
+  # `needs: [gate]`, and the host waits for the image instead of finding one that
+  # was built while the tests were still running.
+  gate:
+    name: Gate
+    if: always()
+    needs: [contract, api, web, security]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      R_CONTRACT: ${{ needs.contract.result }}
+      R_API: ${{ needs.api.result }}
+      R_WEB: ${{ needs.web.result }}
+      R_SECURITY: ${{ needs.security.result }}
+    steps:
+      - name: Require every job to be green
+        shell: bash
+        run: |
+          fail=0
+          for r in "$R_CONTRACT" "$R_API" "$R_WEB" "$R_SECURITY"; do
+            [ "$r" = "success" ] || { echo "required job: $r"; fail=1; }
+          done
+          exit "$fail"
