@@ -65,6 +65,10 @@ pulled_digest() {
     *) return 0 ;;
   esac
   # Index manifests hold no layer/config digests, only their children's.
+  # The same digest is recorded under two repository names once the image has
+  # also been tagged :local (ghcr.io/... and localhost/...). Count distinct
+  # digests, or a re-deploy of the same commit looks like two non-children and
+  # returns empty — measured on qouver1, 2026-11-16.
   children=" $(printf '%s' "$list" | sed -n 's/.*"digest" *: *"\(sha256:[0-9a-f]*\)".*/\1/p' | tr '\n' ' ') "
   while read -r cand; do
     [ -n "$cand" ] || continue
@@ -73,7 +77,8 @@ pulled_digest() {
     [ -z "$index" ] || return 0
     index="$cand"
   done <<EOF
-$(podman image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" 2>/dev/null | grep -F '@sha256:' || true)
+$(podman image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" 2>/dev/null \
+    | grep -F '@sha256:' | sort | awk -F'@' '!seen[$2]++' || true)
 EOF
   printf '%s' "$index"
 }
