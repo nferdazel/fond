@@ -301,8 +301,19 @@
         <DataTable
           empty={invoices.length === 0}
           emptyText={t('invoices.empty')}
+          emptyHint={t('invoices.emptyHint')}
           caption={t('invoices.title')}
         >
+          {#snippet emptyAction()}
+            <button
+              type="button"
+              class="primary"
+              onclick={startCreate}
+              disabled={clients.length === 0}
+            >
+              {t('invoices.add')}
+            </button>
+          {/snippet}
           {#snippet head()}
             <tr>
               <th>{t('invoices.number')}</th>

@@ -10,15 +10,19 @@
   let {
     empty = false,
     emptyText = '',
+    emptyHint = '',
     caption = '',
     head,
-    body
+    body,
+    emptyAction
   }: {
     empty?: boolean;
     emptyText?: string;
+    emptyHint?: string;
     caption?: string;
     head: Snippet;
     body: Snippet;
+    emptyAction?: Snippet;
   } = $props();
 
   let tableEl: HTMLTableElement | undefined = $state();
@@ -32,7 +36,17 @@
 </script>
 
 {#if empty}
-  <p class="empty">{emptyText || t('common.empty')}</p>
+  <!-- An empty state does a job: what is missing, what will appear, the one
+       action that fills it. -->
+  <div class="empty">
+    <p class="empty-title">{emptyText || t('common.empty')}</p>
+    {#if emptyHint}
+      <p class="empty-hint">{emptyHint}</p>
+    {/if}
+    {#if emptyAction}
+      <div class="empty-action">{@render emptyAction()}</div>
+    {/if}
+  </div>
 {:else}
   <div class="wrap">
     <table bind:this={tableEl}>
@@ -124,10 +138,27 @@
   }
 
   .empty {
-    color: var(--text-muted);
+    max-width: 34rem;
     border-top: 1px solid var(--line-strong);
-    padding: var(--space-4) 0;
+    padding: var(--space-5) 0;
     margin: 0;
+  }
+
+  .empty-title {
+    margin: 0;
+    font-size: var(--fs-body);
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .empty-hint {
+    margin: 4px 0 0;
+    max-width: 52ch;
     font-size: var(--fs-data);
+    color: var(--text-muted);
+  }
+
+  .empty-action {
+    margin-top: var(--space-3);
   }
 </style>

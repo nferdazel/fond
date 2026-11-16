@@ -151,7 +151,17 @@
         </button>
       </p>
     {:else if clients.length === 0}
-      <p class="index-empty">{t('clients.empty')}</p>
+      <div class="index-empty">
+        <p class="empty-title">{t('clients.empty')}</p>
+        <p class="empty-hint">{t('clients.emptyHint')}</p>
+        <button
+          type="button"
+          class="primary"
+          onclick={() => (clientDialog = { open: true, editing: null })}
+        >
+          {t('clients.add')}
+        </button>
+      </div>
     {:else}
       <ul class="index">
         <li class="index-row" class:active={filterClientId === null}>
@@ -244,8 +254,19 @@
       <DataTable
         empty={shown.length === 0}
         emptyText={t('projects.empty')}
+        emptyHint={t('projects.emptyHint')}
         caption={t('projects.title')}
       >
+        {#snippet emptyAction()}
+          <button
+            type="button"
+            class="primary"
+            onclick={startCreateProject}
+            disabled={clients.length === 0}
+          >
+            {t('projects.add')}
+          </button>
+        {/snippet}
         {#snippet head()}
           <tr>
             <th>{t('projects.name')}</th>
@@ -416,10 +437,27 @@
 
   /* A fetch that failed says so on its own line, next to the thing it broke. */
   .fetch-error,
+  /* Same three-line empty block as DataTable, built from the shared classes:
+     a list cannot host the table component. */
   .index-empty {
-    color: var(--text-muted);
-    font-size: var(--fs-data);
+    max-width: 34rem;
     margin: 0 0 var(--space-3);
+    padding: var(--space-5) 0;
+    border-top: 1px solid var(--line-strong);
+  }
+
+  .index-empty .empty-title {
+    margin: 0;
+    font-size: var(--fs-body);
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .index-empty .empty-hint {
+    margin: 4px 0 var(--space-3);
+    max-width: 52ch;
+    font-size: var(--fs-data);
+    color: var(--text-muted);
   }
 
   .inline-retry {

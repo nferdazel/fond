@@ -46,4 +46,23 @@ describe('DataTable', () => {
     expect(screen.getByText('No clients yet')).toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
   });
+
+  it('renders the hint and the action inside the empty state', () => {
+    render(DataTable, {
+      props: {
+        empty: true,
+        emptyText: 'No clients yet',
+        emptyHint: 'Clients you bill appear here.',
+        emptyAction: createRawSnippet(() => ({
+          render: () => '<button type="button">Add client</button>'
+        })),
+        head: row(''),
+        body: row('')
+      }
+    });
+
+    expect(screen.getByText('No clients yet')).toBeInTheDocument();
+    expect(screen.getByText('Clients you bill appear here.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add client' })).toBeInTheDocument();
+  });
 });
