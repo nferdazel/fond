@@ -278,52 +278,60 @@ if [ "$UNIT_CHANGED" -eq 1 ] && ! echo "${CHANGED_FILES:-}" | grep -q "^apps/api
 fi
 
 # ── 2. Web (statis) ──
+# Build hanya terjadi di GitHub: image web yang sudah dibangun + ditandatangani CI ditarik,
+# label revisinya diperiksa, pohon statisnya diekstrak ke folder yang dilayani Caddy, lalu
+# image yang sama dipakai unit fond-web. Host tidak lagi menjalankan `pnpm build`.
 if echo "$CHANGED_FILES" | grep -q "^apps/web/" || [ "$IS_FIRST" -eq 1 ]; then
-  log "==> Build web (static)..."
-  cd "$MONO_DIR"
-  pnpm install --frozen-lockfile 2>&1 | tail -5 | tee -a "$LOG"
-  pnpm --filter fond-web build 2>&1 | tail -10 | tee -a "$LOG"
-
-  if [ -d "$MONO_DIR/apps/web/build" ]; then
-    WEB_NEW="$APP_DIR/web.new"
-    rm -rf "$WEB_NEW"
-    cp -a "$MONO_DIR/apps/web/build" "$WEB_NEW"
-    rm -rf "$APP_DIR/web.prev"
-    [ -d "$APP_DIR/web" ] && mv "$APP_DIR/web" "$APP_DIR/web.prev"
-    mv "$WEB_NEW" "$APP_DIR/web"
-    # SELinux: file baru berlabel var_t -> tidak bisa dibaca Caddy.
-    # Terapkan httpd_sys_content_t (fcontext sudah didefinisikan di server).
-    restorecon -RF "$APP_DIR/web/" 2>&1 | tail -2 | tee -a "$LOG" || true
-    log "==> web swapped"
-  else
-    log "==> ERROR: build web tidak menghasilkan folder build/"
-    exit 1
-  fi
-
-  # ── 2b. Web image (nginx, GHCR) ──
-  # Pull fail-closed: hanya "manifest unknown" berarti "commit ini belum punya
-  # image" (job image-web di CI belum selesai), dan itu tidak menggagalkan
-  # deploy karena folder statis di atas sudah melayani prod. Registry atau auth
-  # yang mati bukan alasan untuk sukses palsu: deploy berhenti di sini.
-  if [ -n "${NEW_REV:-}" ]; then
-    WEB_IMAGE="ghcr.io/nferdazel/fond-web:sha-${NEW_REV:0:7}"
-    WEB_LOCAL="localhost/fond-web:local"
-    PULL_LOG="$APP_DIR/logs/web-pull.last"
-    if podman pull "$WEB_IMAGE" >"$PULL_LOG" 2>&1; then
-      if podman image exists "$WEB_LOCAL"; then
-        podman tag "$WEB_LOCAL" localhost/fond-web:prev 2>/dev/null || true
-      fi
-      podman tag "$WEB_IMAGE" "$WEB_LOCAL"
-      log "==> web image: $WEB_IMAGE -> $WEB_LOCAL digest=$(podman image inspect --format '{{.Digest}}' "$WEB_LOCAL" 2>/dev/null || echo unknown)"
-      systemctl --user restart fond-web 2>&1 | tee -a "$LOG"
-      wait_healthy_web "$NEW_REV"
-    elif grep -qiE 'manifest unknown|no such manifest|manifest for .* not found' "$PULL_LOG"; then
-      log "==> web image: $WEB_IMAGE belum ada di registry, web lama dibiarkan: $(tail -1 "$PULL_LOG")"
-    else
-      log "==> ERROR: pull web image gagal (registry/auth), deploy dihentikan: $(tail -1 "$PULL_LOG")"
+  WEB_IMAGE="ghcr.io/nferdazel/fond-web:sha-${NEW_REV:0:7}"
+  WEB_LOCAL="localhost/fond-web:local"
+  PULL_LOG="$APP_DIR/logs/web-pull.last"
+  log "==> web: pulling $WEB_IMAGE"
+  if podman pull "$WEB_IMAGE" >"$PULL_LOG" 2>&1; then
+    # Tag sha-<7> hanya nama berkas sampai image membuktikan commit-nya sendiri.
+    WEB_REV="$(podman inspect -f '{{ index .Labels "org.opencontainers.image.revision" }}' "$WEB_IMAGE" 2>/dev/null || true)"
+    if [ "$WEB_REV" != "$NEW_REV" ]; then
+      log "==> ERROR: image web $WEB_IMAGE memuat revisi '${WEB_REV}', payload $NEW_REV — web lama tidak disentuh"
       ops_post deploy.fail error 1 "$(ms_since_start)"
       exit 1
     fi
+    if ! cosign verify "$WEB_IMAGE" \
+      --certificate-identity-regexp "^https://github.com/nferdazel/fond/" \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null 2>&1; then
+      log "==> ERROR: cosign verify gagal untuk $WEB_IMAGE — web lama tidak disentuh"
+      ops_post deploy.fail error 1 "$(ms_since_start)"
+      exit 1
+    fi
+
+    WEB_CTR="fond-web-extract.$$"
+    podman rm -f "$WEB_CTR" >/dev/null 2>&1 || true
+    podman create --name "$WEB_CTR" "$WEB_IMAGE" >/dev/null
+    WEB_NEW="$APP_DIR/web.new"
+    rm -rf "$WEB_NEW"
+    mkdir -p "$WEB_NEW"
+    podman cp "$WEB_CTR:/usr/share/nginx/html/." "$WEB_NEW/"
+    podman rm -f "$WEB_CTR" >/dev/null
+    rm -rf "$APP_DIR/web.prev"
+    if [ -d "$APP_DIR/web" ]; then mv "$APP_DIR/web" "$APP_DIR/web.prev"; fi
+    mv "$WEB_NEW" "$APP_DIR/web"
+    # SELinux: file baru berlabel var_t -> tidak bisa dibaca Caddy.
+    restorecon -RF "$APP_DIR/web/" 2>&1 | tail -2 | tee -a "$LOG" || true
+    log "==> web swapped from $WEB_IMAGE (revision $WEB_REV)"
+
+    # ── 2b. Unit fond-web memakai image yang sama ──
+    if podman image exists "$WEB_LOCAL"; then
+      podman tag "$WEB_LOCAL" localhost/fond-web:prev 2>/dev/null || true
+    fi
+    podman tag "$WEB_IMAGE" "$WEB_LOCAL"
+    podman rmi "$WEB_IMAGE" >/dev/null 2>&1 || true
+    log "==> web image: $WEB_IMAGE -> $WEB_LOCAL digest=$(podman image inspect --format '{{.Digest}}' "$WEB_LOCAL" 2>/dev/null || echo unknown)"
+    systemctl --user restart fond-web 2>&1 | tee -a "$LOG"
+    wait_healthy_web "$NEW_REV"
+  elif grep -qiE 'manifest unknown|no such manifest|manifest for .* not found' "$PULL_LOG"; then
+    log "==> web: image $WEB_IMAGE belum ada di registry, web lama dibiarkan: $(tail -1 "$PULL_LOG")"
+  else
+    log "==> ERROR: pull web image gagal (registry/auth), deploy dihentikan: $(tail -1 "$PULL_LOG")"
+    ops_post deploy.fail error 1 "$(ms_since_start)"
+    exit 1
   fi
 fi
 
