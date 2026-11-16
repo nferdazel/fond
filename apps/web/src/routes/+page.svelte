@@ -107,7 +107,10 @@
     totalInvoices > 0 ? Math.round(((summary?.invoicesPaid ?? 0) / totalInvoices) * 100) : 0
   );
 
-  // The rail's dot carries real volume: the busiest stage gets the biggest dot.
+  // The rail's dot carries real volume by area, not diameter: 10px at zero,
+  // 34px at the busiest stage, so the eye reads area the way it reads a number.
+  const AREA_MIN = 100; // 10px diameter
+  const AREA_MAX = 1156; // 34px diameter
   const railNodes = $derived.by(() => {
     const s = summary;
     if (!s) return [];
@@ -150,7 +153,7 @@
       }
     ].map((node) => ({
       ...node,
-      dot: 6 + Math.round((node.value / max) * 10)
+      dot: Math.round(Math.sqrt(AREA_MIN + (node.value / max) * (AREA_MAX - AREA_MIN)))
     }));
   });
 </script>
@@ -243,11 +246,16 @@
   <section class="pipeline" aria-label={t('overview.pipeline')}>
     <div class="rail">
       <div class="rail-line" aria-hidden="true"></div>
-      {#each railNodes as node (node.key)}
-        <a class="rail-stop" class:attention={node.attention} href={node.href}>
-          <span class="rail-dot" style="--dot: {node.dot}px" aria-hidden="true"></span>
-          <span class="band-label stop-label">{node.label}</span>
-          <span class="stop-num mono tabular">{node.value}</span>
+      {#each railNodes as node, i (node.key)}
+        <a
+          class="rail-stop"
+          class:attention={node.attention}
+          class:settled={node.key === 'settled'}
+          href={node.href}
+        >
+          <span class="stop-label">{node.label}</span>
+          <span class="rail-dot" style="--dot: {node.dot}px; --i: {i}" aria-hidden="true"></span>
+          <span class="stop-num tabular">{node.value}</span>
           {#if node.note}
             <span class="stop-note">{node.note}</span>
           {/if}
@@ -490,11 +498,13 @@
     padding-top: var(--space-5);
   }
 
+  /* The rule is drawn once, at the dot row's centre: the label row above it is
+     a fixed 16px and the dot row 40px, so the centre is predictable. */
   .rail-line {
     position: absolute;
     left: 0;
     right: 0;
-    top: 7px;
+    top: calc(var(--space-5) + 36px);
     height: 2px;
     background: var(--line);
     transform-origin: left center;
@@ -504,7 +514,7 @@
   .rail-stop {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 0;
     min-height: 44px;
     text-decoration: none;
     color: inherit;
@@ -517,35 +527,57 @@
     text-underline-offset: 3px;
   }
 
-  .rail-dot {
-    position: absolute;
-    left: 0;
-    top: calc(8px - var(--space-5));
-    width: var(--dot, 8px);
-    height: var(--dot, 8px);
-    margin-top: calc(var(--dot, 8px) / -2);
-    border-radius: 50%;
-    background: var(--text);
-  }
-
-  /* The one node that needs attention, and the only accent dot on the rail. */
-  .rail-stop.attention .rail-dot {
-    background: var(--accent);
-  }
-
   .stop-label {
+    display: block;
+    min-height: 16px;
+    font-size: var(--fs-data);
+    line-height: 16px;
     color: var(--text-muted);
   }
 
+  /* The dot row is a fixed 40px band, so a 10px and a 34px dot share one axis. */
+  .rail-dot {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+  }
+
+  .rail-dot::before {
+    content: '';
+    box-sizing: border-box;
+    width: var(--dot, 10px);
+    height: var(--dot, 10px);
+    border: 2px solid var(--text);
+    border-radius: 50%;
+    background: transparent;
+    /* the rule breaks behind the dot instead of crossing it */
+    box-shadow: 0 0 0 3px var(--canvas);
+    animation: rail-dot-in 180ms ease-out both;
+    animation-delay: calc(120ms + var(--i, 0) * 40ms);
+  }
+
+  /* Open work is a ring, the stage that needs attention takes the accent,
+     settled work is filled. One vocabulary, no new colour. */
+  .rail-stop.attention .rail-dot::before {
+    border-color: var(--accent);
+  }
+
+  .rail-stop.settled .rail-dot::before {
+    border-color: var(--text);
+    background: var(--text);
+  }
+
   .stop-num {
-    font-size: var(--fs-h1);
-    font-weight: 800;
-    line-height: 1.05;
+    margin-top: 8px;
+    font-size: var(--fs-h2);
+    font-weight: 700;
+    line-height: 1.1;
     letter-spacing: var(--tracking-heading);
     font-variant-numeric: tabular-nums;
   }
 
   .stop-note {
+    margin-top: 2px;
     font-size: var(--fs-data);
     color: var(--text-muted);
   }
@@ -556,6 +588,15 @@
     }
     to {
       transform: scaleX(1);
+    }
+  }
+
+  @keyframes rail-dot-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
     }
   }
 
@@ -730,7 +771,6 @@
       grid-template-columns: minmax(0, 1fr);
       gap: var(--space-4);
       padding-top: 0;
-      padding-left: var(--space-5);
     }
 
     .rail-line {
@@ -744,11 +784,24 @@
       animation-name: rail-draw-y;
     }
 
+    .rail-stop {
+      padding-left: var(--space-5);
+    }
+
+    /* One vertical axis at 7px; every dot is centred on it whatever its size. */
     .rail-dot {
-      left: calc(-1 * var(--space-5));
-      margin-left: calc(8px - var(--dot, 8px) / 2);
-      top: 0.45rem;
-      margin-top: calc(var(--dot, 8px) / -2);
+      min-height: 24px;
+      margin-left: calc(7px - var(--space-5));
+    }
+
+    .rail-dot::before {
+      width: clamp(10px, calc(var(--dot, 10px) * 0.7), 24px);
+      height: clamp(10px, calc(var(--dot, 10px) * 0.7), 24px);
+      transform: translateX(-50%);
+    }
+
+    .stop-note {
+      overflow-wrap: anywhere;
     }
   }
 
@@ -762,8 +815,11 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .rail-line {
+    .rail-line,
+    .rail-dot {
       animation: none;
+      transform: none;
+      opacity: 1;
     }
   }
 

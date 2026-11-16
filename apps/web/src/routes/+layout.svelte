@@ -20,6 +20,7 @@
 
   let menuOpen = $state(false);
   let clock = $state('');
+  let scrollProgress = $state(0);
 
   const isLoginPage = $derived(page.url.pathname === '/login');
 
@@ -27,6 +28,19 @@
     theme.init();
     auth.init();
     auth.load();
+
+    // One frame per scroll: the bar is a position, not an animation.
+    let frame = 0;
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        scrollProgress = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
 
     const tick = () => {
       clock = new Intl.DateTimeFormat('en-GB', {
@@ -42,7 +56,11 @@
     };
     tick();
     const id = setInterval(tick, 30_000);
-    return () => clearInterval(id);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('scroll', onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
   });
 
   $effect(() => {
@@ -135,6 +153,12 @@
         </button>
       </div>
     </header>
+
+    <div
+      class="scroll-progress"
+      aria-hidden="true"
+      style="transform: scaleX({scrollProgress}); opacity: {scrollProgress > 0 ? 1 : 0}"
+    ></div>
 
     <main id="konten" class="content" class:full={page.url.pathname === '/server'} tabindex="-1">
       {@render children()}
@@ -278,6 +302,19 @@
     font-size: var(--fs-data);
     color: var(--text-muted);
     white-space: nowrap;
+  }
+
+  /* The rail's rule, promoted to a page-level motif: how far down you are. */
+  .scroll-progress {
+    position: fixed;
+    top: 56px;
+    left: 0;
+    right: 0;
+    height: 2px;
+    z-index: 29;
+    background: var(--accent);
+    transform-origin: 0 50%;
+    pointer-events: none;
   }
 
   .iconbtn {
@@ -460,6 +497,10 @@
 
     .clock {
       display: none;
+    }
+
+    .scroll-progress {
+      top: 96px;
     }
 
     .tabs {
