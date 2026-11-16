@@ -113,7 +113,7 @@
   </div>
   <div class="rate-instrument" aria-live="polite">
     <div class="rate-meta">
-      <span class="eyebrow">{t('projects.rate')}</span>
+      <span class="band-label">{t('projects.rate')}</span>
       <span class="rate-hint">{t('projects.rateDerived')}</span>
     </div>
     <div class="rate-val mono">{derivedRate}</div>
@@ -165,14 +165,14 @@
     gap: var(--space-2);
   }
   .rate-hint {
-    font-size: 0.75rem;
+    font-size: var(--fs-data);
     color: var(--text-muted);
   }
   .rate-val {
-    font-size: 1.15rem;
+    font-size: var(--fs-h3);
     font-weight: 700;
     color: var(--accent);
-    letter-spacing: -0.02em;
+    letter-spacing: var(--tracking-heading);
   }
   .mono {
     font-family: var(--font-mono);

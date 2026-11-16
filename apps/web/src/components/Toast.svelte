@@ -78,13 +78,13 @@
   }
 
   .toast-badge {
-    font-size: 10px;
+    font-size: var(--fs-data);
     font-weight: 500;
     padding: 1px 4px;
     border-radius: var(--radius-sm);
     background: var(--accent-soft);
     color: var(--accent);
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-data);
     flex-shrink: 0;
   }
 
@@ -94,7 +94,7 @@
   }
 
   .toast-text {
-    font-size: 0.845rem;
+    font-size: var(--fs-data);
     font-weight: 500;
     line-height: 1.4;
     color: var(--text);
@@ -106,7 +106,7 @@
     background: transparent;
     border: 1px solid transparent;
     color: var(--text-muted);
-    font-size: 0.75rem;
+    font-size: var(--fs-data);
     min-height: 28px;
     min-width: 28px;
     padding: 0;

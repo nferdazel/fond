@@ -129,7 +129,7 @@
 
 <section class="scene" aria-label={t('server.mapTitle')}>
   <header class="scene-head">
-    <span class="eyebrow">{t('server.mapTitle')}</span>
+    <span class="band-label">{t('server.mapTitle')}</span>
     <ul class="legend">
       <li><span class="dot up" aria-hidden="true"></span>{t('server.up')}</li>
       <li><span class="dot down" aria-hidden="true"></span>{t('server.down')}</li>
@@ -355,9 +355,8 @@
     padding: 0;
     list-style: none;
     font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-size: var(--fs-data);
+    letter-spacing: var(--tracking-data);
     color: var(--text-muted);
   }
 
@@ -412,9 +411,8 @@
 
   .band-label {
     font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
+    font-size: var(--fs-data);
+    letter-spacing: var(--tracking-data);
     color: var(--text-muted);
     padding-top: 0.65rem;
     display: inline-flex;
@@ -430,7 +428,7 @@
   .band-empty {
     margin: 0;
     padding-top: 0.65rem;
-    font-size: var(--fs-small);
+    font-size: var(--fs-data);
     color: var(--text-muted);
   }
 
@@ -476,7 +474,7 @@
   }
 
   .node-name {
-    font-size: var(--fs-small);
+    font-size: var(--fs-data);
     font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -488,7 +486,7 @@
     align-items: baseline;
     gap: 6px;
     font-family: var(--font-mono);
-    font-size: var(--fs-micro);
+    font-size: var(--fs-data);
     font-variant-numeric: tabular-nums;
     color: var(--text-muted);
     white-space: nowrap;
@@ -526,9 +524,8 @@
 
   .detail-state {
     font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-size: var(--fs-data);
+    letter-spacing: var(--tracking-data);
     color: var(--ok);
   }
 
@@ -544,7 +541,7 @@
     background: var(--surface-2);
     color: var(--text-muted);
     border-radius: var(--radius-sm);
-    font-size: 1rem;
+    font-size: var(--fs-body);
     line-height: 1;
     cursor: pointer;
   }
@@ -574,9 +571,8 @@
 
   .fact dt {
     font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
+    font-size: var(--fs-data);
+    letter-spacing: var(--tracking-data);
     color: var(--text-muted);
   }
 
@@ -584,7 +580,7 @@
     margin: 0;
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    font-size: var(--fs-small);
+    font-size: var(--fs-data);
     color: var(--text);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -596,7 +592,7 @@
   }
 
   .fact dd.url {
-    font-size: var(--fs-micro);
+    font-size: var(--fs-data);
     color: var(--text-muted);
   }
 

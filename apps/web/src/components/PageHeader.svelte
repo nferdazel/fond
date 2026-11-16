@@ -1,20 +1,12 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  /** Page head: an optional mono eyebrow, the title, an optional sub-line, actions right. */
-  let {
-    eyebrow = '',
-    title,
-    sub = '',
-    children
-  }: { eyebrow?: string; title: string; sub?: string; children?: Snippet } = $props();
+  /** Page head: the title, an optional sub-line, actions right. No label above it. */
+  let { title, sub = '', children }: { title: string; sub?: string; children?: Snippet } = $props();
 </script>
 
 <header class="page-header">
   <div class="titles">
-    {#if eyebrow}
-      <span class="header-eyebrow">{eyebrow}</span>
-    {/if}
     <h1 class="header-title">{title}</h1>
     {#if sub}
       <p class="header-sub">{sub}</p>
@@ -41,29 +33,21 @@
   .titles {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-1);
     min-width: 0;
   }
 
-  .header-eyebrow {
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
-    color: var(--text-muted);
-  }
-
   .header-title {
-    font-size: 26px;
+    font-size: var(--fs-h2);
     font-weight: 600;
-    letter-spacing: -0.025em;
-    line-height: 1.1;
+    letter-spacing: var(--tracking-heading);
+    line-height: var(--leading-heading);
     color: var(--text);
   }
 
   .header-sub {
-    margin: 2px 0 0;
-    font-size: 12.5px;
+    margin: 0;
+    font-size: var(--fs-data);
     color: var(--text-muted);
   }
 

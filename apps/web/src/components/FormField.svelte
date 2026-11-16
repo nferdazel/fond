@@ -22,7 +22,7 @@
     display: flex;
     flex-direction: column;
     gap: 5px;
-    font-size: 0.845rem;
+    font-size: var(--fs-data);
     color: var(--text);
     min-width: 0;
   }
@@ -31,12 +31,12 @@
     display: flex;
     gap: 0.35rem;
     align-items: baseline;
-    font-size: 12px;
+    font-size: var(--fs-data);
     color: var(--text-muted);
   }
 
   .hint {
     color: var(--text-muted);
-    font-size: 11.5px;
+    font-size: var(--fs-data);
   }
 </style>

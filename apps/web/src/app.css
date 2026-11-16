@@ -59,15 +59,20 @@
     sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, 'Cascadia Mono', Consolas, monospace;
 
-  --fs-micro: 0.68rem;
-  --fs-label: 0.72rem;
-  --fs-small: 0.82rem;
-  --fs-body: 0.875rem;
-  --fs-h3: 1rem;
-  --fs-h2: 1.15rem;
-  --fs-title: clamp(1.4rem, 1.2rem + 1vw, 1.625rem);
-  --fs-hero: 3.5rem;
-  --fs-figure: clamp(2.4rem, 1.6rem + 3.2vw, 3.5rem);
+  /* Type: six steps, ratio 1.25. Nothing outside this file sets a size. */
+  --fs-data: 0.8125rem;
+  --fs-body: 0.9375rem;
+  --fs-h3: 1.125rem;
+  --fs-h2: 1.5rem;
+  --fs-h1: 2rem;
+  --fs-figure: clamp(2.75rem, 1.6rem + 3.6vw, 4.5rem);
+
+  /* Tracking follows the step: tight only where the size can carry it. */
+  --tracking-data: -0.01em;
+  --tracking-heading: -0.02em;
+  --tracking-display: -0.035em;
+  --leading-body: 1.5;
+  --leading-heading: 1.2;
 
   --motion: 140ms cubic-bezier(0.16, 1, 0.3, 1);
   --motion-slow: 240ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -114,7 +119,8 @@ body {
 body {
   font-family: var(--font-sans);
   font-size: var(--fs-body);
-  line-height: 1.5;
+  line-height: var(--leading-body);
+  letter-spacing: var(--tracking-data);
   color: var(--text);
   background-color: var(--canvas);
   -webkit-font-smoothing: antialiased;
@@ -127,21 +133,70 @@ h2,
 h3,
 h4 {
   margin: 0;
-  line-height: 1.15;
+  line-height: var(--leading-heading);
   font-weight: 600;
-  letter-spacing: -0.025em;
+  letter-spacing: var(--tracking-heading);
   color: var(--text);
 }
 
-/* Micro label: mono, uppercase, tracked. It names a band, it is not a heading. */
-.eyebrow {
-  font-family: var(--font-mono);
-  font-size: var(--fs-label);
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
+/* Band label: the name of a band, in sentence case at data size. It carries a
+   rule and a right-aligned figure, not a costume. */
+.band-label {
+  font-size: var(--fs-data);
+  letter-spacing: var(--tracking-data);
   color: var(--text-muted);
   font-weight: 500;
-  line-height: 1.2;
+  line-height: var(--leading-heading);
+}
+
+/* A band opened by a rule: name left, the count or time right, on one line. */
+.band-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border-top: 1px solid var(--line-strong);
+  padding-top: var(--space-2);
+}
+
+.band-head .band-figure {
+  font-family: var(--font-mono);
+  font-size: var(--fs-data);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Table cells: one primary string, an optional quieter line under it, and
+   amounts on the right in tabular figures. */
+.cell-primary {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.cell-secondary {
+  font-size: var(--fs-data);
+  color: var(--text-muted);
+}
+
+.cell-secondary-line {
+  display: block;
+  font-size: var(--fs-data);
+  color: var(--text-muted);
+}
+
+.cell-amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Status column: fixed width so the words line up on their left edge. */
+.status-col {
+  width: 7.5rem;
+  text-align: left;
+  white-space: nowrap;
 }
 
 .mono,
@@ -180,7 +235,7 @@ a:hover {
   border-top: 2px solid var(--accent);
   border-radius: var(--radius-sm);
   font-weight: 600;
-  font-size: var(--fs-small);
+  font-size: var(--fs-data);
   text-decoration: none;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   transition: top var(--motion);
@@ -289,7 +344,7 @@ a.btn-link {
   justify-content: center;
   min-height: 32px;
   padding: 0.25rem 0.6rem;
-  font-size: var(--fs-small);
+  font-size: var(--fs-data);
   font-weight: 500;
   color: var(--text);
   text-decoration: none;
@@ -326,9 +381,9 @@ a.btn-link:hover {
 }
 
 .panel h2 {
-  font-size: var(--fs-h2);
+  font-size: var(--fs-h3);
   margin-bottom: var(--space-3);
-  letter-spacing: -0.02em;
+  letter-spacing: var(--tracking-heading);
 }
 
 .panel form {
@@ -352,7 +407,7 @@ a.btn-link:hover {
   margin-left: var(--space-1);
   min-height: 28px;
   padding: 0.15rem 0.5rem;
-  font-size: var(--fs-small);
+  font-size: var(--fs-data);
 }
 
 tr.editing td {

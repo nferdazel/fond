@@ -91,7 +91,7 @@
 <a class="skip-link" href="#konten">{t('nav.skip')}</a>
 
 {#if !auth.ready}
-  <div class="boot eyebrow">{t('app.loading')}</div>
+  <div class="boot band-label">{t('app.loading')}</div>
 {:else if isLoginPage && !auth.user}
   <main class="guest">
     {@render children()}
@@ -227,8 +227,8 @@
   .wordmark {
     font-family: var(--font-mono);
     font-weight: 600;
-    font-size: 17px;
-    letter-spacing: -0.03em;
+    font-size: var(--fs-h3);
+    letter-spacing: var(--tracking-heading);
     text-decoration: none;
     color: var(--text);
     flex-shrink: 0;
@@ -244,7 +244,7 @@
   .tabs a {
     display: flex;
     align-items: center;
-    font-size: 13.5px;
+    font-size: var(--fs-data);
     font-weight: 500;
     color: var(--text-muted);
     text-decoration: none;
@@ -270,12 +270,12 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    font-size: 12.5px;
+    font-size: var(--fs-data);
     color: var(--text-muted);
   }
 
   .clock {
-    font-size: 12px;
+    font-size: var(--fs-data);
     color: var(--text-muted);
     white-space: nowrap;
   }
@@ -289,7 +289,7 @@
     border-radius: var(--radius-sm);
     background: var(--surface);
     color: var(--text-muted);
-    font-size: 12px;
+    font-size: var(--fs-data);
     cursor: pointer;
   }
 
@@ -313,10 +313,10 @@
     background: var(--text);
     color: var(--surface);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--fs-data);
     display: grid;
     place-items: center;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-data);
   }
 
   /* Content */
@@ -374,7 +374,7 @@
   }
 
   .menu-name {
-    font-size: 0.875rem;
+    font-size: var(--fs-body);
     font-weight: 600;
     color: var(--text);
     overflow: hidden;
@@ -383,7 +383,7 @@
   }
 
   .menu-sub {
-    font-size: var(--fs-micro);
+    font-size: var(--fs-data);
     color: var(--text-muted);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -403,9 +403,9 @@
   .seg-btn {
     min-height: 28px;
     padding: 2px 6px;
-    font-size: var(--fs-micro);
+    font-size: var(--fs-data);
     font-weight: 600;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-data);
     color: var(--text-muted);
     background: transparent;
     border: 1px solid transparent;
@@ -424,7 +424,7 @@
 
   .menu-logout {
     min-height: 34px;
-    font-size: var(--fs-small);
+    font-size: var(--fs-data);
     font-weight: 500;
     color: var(--text-muted);
     background: transparent;

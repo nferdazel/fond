@@ -16,6 +16,6 @@
     border-radius: var(--radius-sm);
     padding: var(--space-2) var(--space-3);
     margin: 0 0 var(--space-4);
-    font-size: 0.845rem;
+    font-size: var(--fs-data);
   }
 </style>

@@ -109,7 +109,7 @@
   }
 
   h2 {
-    font-size: 15px;
+    font-size: var(--fs-body);
     font-weight: 600;
     margin: 0 0 var(--space-2);
   }
@@ -117,7 +117,7 @@
   p {
     margin: 0 0 var(--space-4);
     color: var(--text-muted);
-    font-size: 0.845rem;
+    font-size: var(--fs-data);
     line-height: 1.5;
   }
 

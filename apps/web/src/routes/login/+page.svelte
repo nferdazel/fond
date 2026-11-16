@@ -39,7 +39,7 @@
 <div class="login-wrapper">
   <div class="login-column">
     {#if isBootstrap}
-      <span class="eyebrow">{t('auth.setup')}</span>
+      <span class="band-label">{t('auth.setup')}</span>
     {/if}
 
     <h1 class="wordmark">fond</h1>
@@ -128,10 +128,10 @@
   .wordmark {
     margin: 0;
     font-family: var(--font-mono);
-    font-size: 22px;
+    font-size: var(--fs-h2);
     font-weight: 600;
     line-height: 1.1;
-    letter-spacing: -0.03em;
+    letter-spacing: var(--tracking-heading);
     color: var(--text);
   }
 
@@ -144,7 +144,7 @@
   .hint {
     margin: 0 0 var(--space-4);
     color: var(--text-muted);
-    font-size: 12.5px;
+    font-size: var(--fs-data);
     line-height: 1.5;
   }
 
@@ -165,13 +165,13 @@
   }
 
   .error-label {
-    font-size: 10px;
+    font-size: var(--fs-data);
     font-weight: 500;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-data);
   }
 
   .error-text {
-    font-size: 12.5px;
+    font-size: var(--fs-data);
   }
 
   form {
@@ -187,7 +187,7 @@
   }
 
   .field-label {
-    font-size: 12px;
+    font-size: var(--fs-data);
     color: var(--text-muted);
   }
 
@@ -208,13 +208,13 @@
     width: 100%;
     min-height: 38px;
     margin-top: var(--space-2);
-    font-size: 13px;
+    font-size: var(--fs-data);
     font-weight: 500;
   }
 
   .door-line {
     margin: var(--space-4) 0 0;
-    font-size: 11.5px;
+    font-size: var(--fs-data);
     color: var(--text-muted);
     text-align: center;
   }

@@ -92,17 +92,17 @@
   }
 
   .modal-header h2 {
-    font-size: 15px;
+    font-size: var(--fs-body);
     font-weight: 600;
     margin: 0;
-    letter-spacing: -0.01em;
+    letter-spacing: var(--tracking-data);
   }
 
   .modal-close {
     background: none;
     border: 1px solid transparent;
     color: var(--text-muted);
-    font-size: 1.15rem;
+    font-size: var(--fs-h3);
     line-height: 1;
     min-width: 32px;
     min-height: 32px;

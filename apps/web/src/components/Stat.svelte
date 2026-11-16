@@ -64,18 +64,17 @@
 
   .stat-label {
     font-family: var(--font-mono);
-    font-size: 10.5px;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
+    font-size: var(--fs-data);
+    letter-spacing: var(--tracking-data);
     color: var(--text-muted);
     line-height: 1.2;
   }
 
   .stat-value {
-    font-size: clamp(1.05rem, 1rem + 0.4vw, 1.5rem);
+    font-size: var(--fs-h2);
     font-weight: 500;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
+    letter-spacing: var(--tracking-heading);
     line-height: 1.15;
     color: var(--text);
     white-space: nowrap;
@@ -84,7 +83,7 @@
   }
 
   .stat-sub {
-    font-size: var(--fs-small);
+    font-size: var(--fs-data);
     color: var(--text-muted);
     line-height: 1.3;
   }

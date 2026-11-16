@@ -31,17 +31,17 @@
     padding: var(--space-4) 0 0;
   }
   h1 {
-    font-size: 22px;
+    font-size: var(--fs-h2);
     margin: 0 0 var(--space-2);
-    letter-spacing: -0.02em;
+    letter-spacing: var(--tracking-heading);
   }
   .muted {
     color: var(--text-muted);
     margin: 0 0 var(--space-4);
-    font-size: 0.845rem;
+    font-size: var(--fs-data);
   }
   .detail {
     font-family: var(--font-mono);
-    font-size: 0.8rem;
+    font-size: var(--fs-data);
   }
 </style>
