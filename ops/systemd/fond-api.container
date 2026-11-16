@@ -3,6 +3,7 @@
 # Reload: systemctl --user daemon-reload && systemctl --user enable --now fond-api
 
 [Unit]
+OnFailure=alert@%N.service
 Description=fond API (Nim)
 After=network-online.target
 Wants=network-online.target
@@ -15,17 +16,33 @@ PublishPort=127.0.0.1:8099:8099
 EnvironmentFile=/srv/qouver/apps/fond/env/fond-api.env
 # Tidak ada tuning JVM lagi: yang jalan biner Nim.
 #
-# Metrik & log server dashboard. Root host di-mount read-only di /host agar
-# metrik disk (/host) dan /proc host (/host/proc) terbaca. Log juga `:ro`.
-Volume=/:/host:ro
+# Metrik server dashboard. Hanya tiga path host yang dipakai aplikasi
+# (proc/loadavg, proc/meminfo, dan satu direktori di filesystem / untuk statvfs).
+# Sebelumnya seluruh root host di-mount ke /host (drift, F-07).
+Volume=/proc/loadavg:/host/proc/loadavg:ro
+Volume=/proc/meminfo:/host/proc/meminfo:ro
+Volume=/var/lib/fond-diskprobe:/host/disk:ro
+Environment=FOND_SERVER_HOST_ROOT=/host/disk
 Pull=never
 
-# Hardening. ReadOnly/Tmpfs belum diterapkan — perlu verifikasi jalur tulis
-# runtime dulu sebelum diaktifkan.
+# Hardening (RT-03, 2026-11-12): ReadOnly/Tmpfs/PidsLimit sudah aktif dan diverifikasi
+# di qouver1 lewat /healthz. Unit asli sebelum hardening ada di
+# ~/.config/containers/systemd/backup-rt03-20261112/ bila perlu dibandingkan.
 NoNewPrivileges=true
 DropCapability=ALL
 User=1001
+# RT-06: tidak ada path health tanpa autentikasi (/api/health balas 401), jadi yang diuji
+# hanya "proses masih menerima koneksi di 8099". Tidak sedalam probe HTTP, tapi menangkap
+# proses yang menggantung atau sudah keluar dari listener.
+HealthCmd=/bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/8099'
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=45s
 
+PidsLimit=256
+ReadOnly=true
+Tmpfs=/tmp:size=64m
 [Service]
 Restart=always
 RestartSec=3
