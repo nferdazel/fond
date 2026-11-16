@@ -461,7 +461,10 @@ if echo "$CHANGED_FILES" | grep -q "^apps/web/" || [ "$IS_FIRST" -eq 1 ]; then
     podman tag "$WEB_DIGEST" "$WEB_LOCAL"
     podman rmi "$WEB_IMAGE" >/dev/null 2>&1 || true
     log "==> web image: $WEB_IMAGE -> $WEB_LOCAL digest=$(podman image inspect --format '{{.Digest}}' "$WEB_LOCAL" 2>/dev/null || echo unknown)"
-    systemctl --user restart fond-web 2>&1 | tee -a "$LOG"
+    # Same rule as the API restart above: a non-zero restart must not abort before
+    # wait_healthy_web, which is the step that decides the outcome.
+    systemctl --user restart fond-web 2>&1 | tee -a "$LOG" \
+      || log "WARNING: restart fond-web returned non-zero; unit may be crash-looping, checking the health gate anyway"
     wait_healthy_web "$NEW_REV"
   elif [ "$RC" = "1" ]; then
     # Masih tidak ada setelah seluruh jendela tunggu: gate merah, atau commit ini
