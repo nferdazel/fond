@@ -219,10 +219,10 @@
     color: var(--text-muted);
   }
 
+  /* The guest surface is the whole viewport: the login door owns its own
+     layout and must not be re-centred by the shell. */
   .guest {
-    max-width: 28rem;
-    margin: 0 auto;
-    padding: var(--space-6) var(--space-4);
+    min-height: 100dvh;
   }
 
   .shell {

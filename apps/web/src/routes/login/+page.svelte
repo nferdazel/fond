@@ -98,54 +98,121 @@
         {busy ? t('auth.processing') : isBootstrap ? t('auth.createOwner') : t('auth.signIn')}
       </button>
     </form>
+  </div>
 
-    <p class="door-line">{t('auth.onlyDoor')}</p>
+  <div class="door-wall" aria-hidden="true">
+    <div class="door-rule">
+      <span class="door-dot" style="--d: 10px"></span>
+      <span class="door-dot" style="--d: 18px"></span>
+      <span class="door-dot accent" style="--d: 26px"></span>
+      <span class="door-dot filled" style="--d: 34px"></span>
+    </div>
+    <p class="door-stamp">fond.qouver.com · v5</p>
   </div>
 </div>
 
 <style>
+  /* A door in the left third, not a card in the middle: the app's own material
+     fills the rest of the viewport. */
   .login-wrapper {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    grid-template-columns: minmax(20rem, 32rem) 1fr;
     min-height: 100dvh;
-    padding: var(--space-6) var(--space-4);
     background: var(--canvas);
   }
 
-  /* Direction A: the sign-in door is a panel on the canvas, not a bare column. */
   .login-column {
     display: flex;
     flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    padding: 0 var(--space-6);
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+  }
+
+  .login-column > * {
     width: 100%;
     max-width: 24rem;
-    background: var(--surface);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-lg);
-    padding: var(--space-5);
+  }
+
+  /* The rail motif as a wall: one rule, four dots at the Overview diameters,
+     nothing that needs data. */
+  .door-wall {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .door-rule {
+    position: absolute;
+    top: 38%;
+    left: 0;
+    right: var(--space-7);
+    height: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--line-strong);
+    opacity: 0.35;
+  }
+
+  .door-dot {
+    display: block;
+    flex: none;
+    width: var(--d);
+    height: var(--d);
+    margin-left: calc(var(--d) / -2);
+    border: 2px solid var(--text);
+    border-radius: 50%;
+    background: var(--canvas);
+  }
+
+  .door-dot:first-child {
+    margin-left: 0;
+  }
+
+  .door-dot.accent {
+    border-color: var(--accent);
+  }
+
+  .door-dot.filled {
+    background: var(--text);
+  }
+
+  .door-stamp {
+    position: absolute;
+    top: calc(38% + var(--space-5));
+    right: var(--space-7);
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--fs-data);
+    color: var(--text-muted);
+    opacity: 0.55;
   }
 
   .wordmark {
     margin: 0;
-    font-family: var(--font-mono);
-    font-size: var(--fs-h2);
+    font-family: var(--font-sans);
+    font-size: var(--fs-h1);
     font-weight: 600;
-    line-height: 1.1;
-    letter-spacing: var(--tracking-heading);
+    line-height: 1.05;
+    letter-spacing: var(--tracking-display);
     color: var(--text);
   }
 
   .wordmark-rule {
-    height: 0;
-    margin: var(--space-3) 0 var(--space-4);
-    border-top: 1px solid var(--line);
+    width: 40px;
+    height: 2px;
+    margin: 12px 0 20px;
+    background: var(--accent);
   }
 
   .hint {
     margin: 0 0 var(--space-4);
+    max-width: 30ch;
     color: var(--text-muted);
     font-size: var(--fs-data);
-    line-height: 1.5;
+    line-height: var(--leading-body);
   }
 
   .alert-hint {
@@ -212,20 +279,32 @@
     font-weight: 500;
   }
 
-  .door-line {
-    margin: var(--space-4) 0 0;
-    font-size: var(--fs-data);
-    color: var(--text-muted);
-    text-align: center;
+  @media (max-width: 1024px) {
+    .login-wrapper {
+      grid-template-columns: minmax(20rem, 24rem) 1fr;
+    }
   }
 
-  @media (max-width: 640px) {
+  /* Below 768px the door is the whole screen: no wall, and the form starts at
+     the top so a phone keyboard never pushes it out of reach. */
+  @media (max-width: 768px) {
     .login-wrapper {
-      padding: var(--space-4);
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .login-column {
+      justify-content: flex-start;
       padding: var(--space-4);
+      padding-top: var(--space-7);
+      border-right: 0;
+    }
+
+    .login-column > * {
+      max-width: none;
+    }
+
+    .door-wall {
+      display: none;
     }
   }
 </style>

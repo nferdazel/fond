@@ -40,9 +40,8 @@ export const en: Dict = {
   'auth.processing': 'Working…',
   'auth.setupHint': 'No user yet. Create the first owner.',
   'auth.expired': 'Session ended. Please sign in again.',
-  'auth.subtitle': 'Precision operations workspace for freelance delivery and server telemetry.',
+  'auth.subtitle': 'Invoices, projects and server status for one person.',
   'auth.error': 'Something went wrong',
-  'auth.onlyDoor': 'One door. No account, no signup.',
 
   'common.save': 'Save',
   'common.saving': 'Saving…',
