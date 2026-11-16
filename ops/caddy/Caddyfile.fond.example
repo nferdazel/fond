@@ -1,6 +1,7 @@
 # Contoh blok Caddy untuk fond.qouver.com.
 # Salin ke /etc/caddy/Caddyfile di server (edit manual + `caddy validate` +
-# `systemctl reload caddy`). File Caddyfile server adalah sumber kebenaran.
+# `systemctl restart caddy` — host ini `admin off`, jadi `caddy reload` gagal).
+# File Caddyfile server adalah sumber kebenaran.
 #
 # API di-reverse-proxy; web dilayani container nginx di loopback 8094, image-nya
 # ditarik dan diverifikasi deploy script. Rollback flip: ganti blok `handle`
@@ -9,6 +10,18 @@
 
 fond.qouver.com {
 	encode zstd gzip
+
+	# Health publik: satu-satunya permukaan kesehatan yang boleh ditembak dari luar.
+	handle /healthz {
+		rewrite * /q/health/live
+		reverse_proxy 127.0.0.1:8099
+	}
+
+	# /q/* tidak pernah publik. Tanpa blok ini catch-all web menjawab HTML SPA
+	# dengan status 200, yang terbaca hijau palsu oleh probe.
+	handle /q/* {
+		respond 404
+	}
 
 	# API
 	handle /api/* {
@@ -31,6 +44,6 @@ fond.qouver.com {
 	header / Cache-Control "no-cache"
 }
 
-# Catatan: /q/health TIDAK di-expose lewat Caddy (permukaan publik diminimalkan).
-# Uptime Kuma bisa memantau http://127.0.0.1:8099/q/health/live dari dalam host.
+# Catatan: /healthz satu-satunya permukaan kesehatan publik; readiness tetap
+# internal di http://127.0.0.1:8099/q/health/ready.
 
