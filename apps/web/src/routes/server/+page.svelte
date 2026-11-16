@@ -250,6 +250,100 @@
       : 0
   );
   const loadPct = $derived(host ? Math.min(100, Math.round((host.load1 / 2) * 100)) : 0);
+
+  // The load average is quoted against the box's two cores, which is what
+  // "of 2.00" means; the thresholds below are unchanged.
+  const LOAD_MAX = 2;
+
+  type MeterState = 'nominal' | 'elevated' | 'critical' | 'none';
+
+  // One vocabulary for all three instruments. Three cards used to call the same
+  // condition NOMINAL, HEALTHY and NORMAL on one screen.
+  const STATE_LABELS: Record<MeterState, string> = {
+    nominal: t('server.stateNominal'),
+    elevated: t('server.stateElevated'),
+    critical: t('server.stateCritical'),
+    none: t('server.stateNone')
+  };
+
+  function meterState(known: boolean, value: number, elevatedAt: number, criticalAt: number) {
+    if (!known) return 'none' as MeterState;
+    if (value >= criticalAt) return 'critical' as MeterState;
+    if (value >= elevatedAt) return 'elevated' as MeterState;
+    return 'nominal' as MeterState;
+  }
+
+  const meters = $derived([
+    {
+      key: 'load',
+      label: t('server.load'),
+      value: hasHost ? host!.load1.toFixed(2) : 'n/a',
+      qualifier: hasHost ? `of ${LOAD_MAX.toFixed(2)}` : '',
+      title: hasHost
+        ? `${t('server.load')} 1 min ${host!.load1.toFixed(2)} · 5 min ${host!.load5.toFixed(
+            2
+          )} · 15 min ${host!.load15.toFixed(2)}`
+        : '',
+      pct: loadPct,
+      state: meterState(hasHost, host?.load1 ?? 0, 1.2, 1.8),
+      history: loads,
+      historyMax: LOAD_MAX,
+      detailTitle: t('server.detailsLoad'),
+      detail: [
+        { label: t('server.min1'), value: hasHost ? host!.load1.toFixed(2) : 'n/a' },
+        { label: t('server.min5'), value: hasHost ? host!.load5.toFixed(2) : 'n/a' },
+        { label: t('server.min15'), value: hasHost ? host!.load15.toFixed(2) : 'n/a' }
+      ]
+    },
+    {
+      key: 'memory',
+      label: t('server.memory'),
+      value: hasMem ? `${(memUsedPct * 100).toFixed(0)}%` : 'n/a',
+      qualifier: hasMem ? `of ${mb(host!.memTotalKb)}` : '',
+      title: hasMem
+        ? `${t('server.memory')} ${t('server.used').toLowerCase()} ${mb(
+            host!.memTotalKb - host!.memAvailableKb
+          )} · ${t('server.free').toLowerCase()} ${mb(host!.memAvailableKb)}`
+        : '',
+      pct: Math.round(memUsedPct * 100),
+      state: meterState(hasMem, memUsedPct, 0.8, 0.9),
+      history: memPct,
+      historyMax: 100,
+      detailTitle: t('server.detailsMemory'),
+      detail: [
+        { label: t('server.free'), value: hasMem ? mb(host!.memAvailableKb) : 'n/a' },
+        {
+          label: t('server.used'),
+          value: hasMem ? mb(host!.memTotalKb - host!.memAvailableKb) : 'n/a'
+        },
+        { label: t('server.total'), value: hasMem ? mb(host!.memTotalKb) : 'n/a' }
+      ]
+    },
+    {
+      key: 'disk',
+      label: t('server.disk'),
+      value: hasDisk ? `${(diskUsedPct * 100).toFixed(0)}%` : 'n/a',
+      qualifier: hasDisk ? `of ${gb(host!.diskTotalBytes)}` : '',
+      title: hasDisk
+        ? `${t('server.disk')} ${t('server.used').toLowerCase()} ${gb(
+            host!.diskTotalBytes - host!.diskFreeBytes
+          )} · ${t('server.free').toLowerCase()} ${gb(host!.diskFreeBytes)}`
+        : '',
+      pct: Math.round(diskUsedPct * 100),
+      state: meterState(hasDisk, diskUsedPct, 0.75, 0.85),
+      history: diskPct,
+      historyMax: 100,
+      detailTitle: t('server.detailsDisk'),
+      detail: [
+        { label: t('server.free'), value: hasDisk ? gb(host!.diskFreeBytes) : 'n/a' },
+        {
+          label: t('server.used'),
+          value: hasDisk ? gb(host!.diskTotalBytes - host!.diskFreeBytes) : 'n/a'
+        },
+        { label: t('server.total'), value: hasDisk ? gb(host!.diskTotalBytes) : 'n/a' }
+      ]
+    }
+  ]);
 </script>
 
 <svelte:head>
@@ -300,216 +394,52 @@
           gateway={{ up: live, millis: clientRtt }}
         />
 
-        <!-- Host meters: load, memory, disk -->
+        <!-- Host meters: one instrument strip, three columns, one baseline -->
         <div class="metrics">
-          <!-- 1. CPU Load Average Instrument -->
-          <div class="meter-card">
-            <div class="meter-header">
-              <div class="meter-id">
-                <span class="meter-label">{t('server.load')}</span>
-              </div>
-              <span
-                class="meter-status"
-                class:elevated={hasHost && host.load1 >= 1.2 && host.load1 < 1.8}
-                class:critical={hasHost && host.load1 >= 1.8}
-              >
-                {!hasHost
-                  ? 'NO DATA'
-                  : host.load1 >= 1.8
-                    ? 'OVERLOAD'
-                    : host.load1 >= 1.2
-                      ? 'ELEVATED'
-                      : 'NOMINAL'}
+          {#each meters as meter (meter.key)}
+            <div class="meter">
+              <span class="meter-label">{meter.label}</span>
+              <p class="meter-value" title={meter.title || undefined}>
+                <span class="meter-figure tabular">{meter.value}</span>
+                {#if meter.qualifier}
+                  <span class="meter-qualifier">{meter.qualifier}</span>
+                {/if}
+              </p>
+              <span class="meter-status is-{meter.state}">
+                <span class="meter-status-dot" aria-hidden="true"></span>{STATE_LABELS[meter.state]}
               </span>
-            </div>
 
-            <div class="meter-readout">
-              <div class="meter-val-group">
-                <strong class="meter-hero-val">{hasHost ? host.load1.toFixed(2) : 'n/a'}</strong>
-                {#if hasHost}<span class="meter-unit">/ 2.00 MAX</span>{/if}
+              <!-- One gauge per column: the status word carries severity, the
+                   bar only carries how much. -->
+              <div class="meter-led-bar" aria-hidden="true">
+                {#each Array(10) as _, i}
+                  <span class="led-seg" class:active={meter.pct >= (i + 1) * 10}></span>
+                {/each}
               </div>
-              <span class="meter-pct-badge">{hasHost ? `${loadPct}%` : 'n/a'}</span>
-            </div>
 
-            <!-- Precision Segmented LED Gauge -->
-            <div class="meter-led-bar" aria-hidden="true">
-              {#each Array(10) as _, i}
-                <span
-                  class="led-seg"
-                  style="--i:{i}"
-                  class:active={loadPct >= (i + 1) * 10}
-                  class:warn={i >= 6}
-                  class:crit={i >= 8}
-                ></span>
-              {/each}
-            </div>
+              <!-- Context, not a second chart: the trace sits behind the figure. -->
+              <div class="meter-scope" aria-hidden="true">
+                <Sparkline
+                  values={meter.history}
+                  max={meter.historyMax}
+                  color="var(--text)"
+                  height={24}
+                />
+              </div>
 
-            <!-- Integrated Oscilloscope Sparkline -->
-            <div class="meter-scope">
-              <Sparkline values={loads} max={2} color="var(--accent)" height={34} />
+              <details class="meter-details">
+                <summary>{meter.detailTitle}</summary>
+                <dl class="meter-detail-cells">
+                  {#each meter.detail as cell (cell.label)}
+                    <div>
+                      <dt>{cell.label}</dt>
+                      <dd class="tabular">{cell.value}</dd>
+                    </div>
+                  {/each}
+                </dl>
+              </details>
             </div>
-
-            <!-- Tabular Sub-Metrics -->
-            <div class="meter-telemetry-table">
-              <div class="telemetry-cell">
-                <span class="cell-label">1 MIN</span>
-                <span class="cell-val">{hasHost ? host.load1.toFixed(2) : 'n/a'}</span>
-              </div>
-              <div class="telemetry-cell">
-                <span class="cell-label">5 MIN</span>
-                <span class="cell-val">{hasHost ? host.load5.toFixed(2) : 'n/a'}</span>
-              </div>
-              <div class="telemetry-cell">
-                <span class="cell-label">15 MIN</span>
-                <span class="cell-val">{hasHost ? host.load15.toFixed(2) : 'n/a'}</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 2. Memory Allocation Instrument -->
-          <div class="meter-card">
-            <div class="meter-header">
-              <div class="meter-id">
-                <span class="meter-label">{t('server.memory')}</span>
-              </div>
-              <span
-                class="meter-status"
-                class:elevated={hasMem && memUsedPct >= 0.8 && memUsedPct < 0.9}
-                class:critical={hasMem && memUsedPct >= 0.9}
-              >
-                {!hasMem
-                  ? 'NO DATA'
-                  : memUsedPct >= 0.9
-                    ? 'PRESSURE'
-                    : memUsedPct >= 0.8
-                      ? 'ELEVATED'
-                      : 'HEALTHY'}
-              </span>
-            </div>
-
-            <div class="meter-readout">
-              <div class="meter-val-group">
-                <strong class="meter-hero-val"
-                  >{hasMem ? `${(memUsedPct * 100).toFixed(0)}%` : 'n/a'}</strong
-                >
-                {#if hasMem}<span class="meter-unit">USED</span>{/if}
-              </div>
-              <span class="meter-sub-val"
-                >{hasMem ? mb(host.memTotalKb - host.memAvailableKb) : ''}</span
-              >
-            </div>
-
-            <!-- Precision Segmented LED Gauge -->
-            <div class="meter-led-bar" aria-hidden="true">
-              {#each Array(10) as _, i}
-                <span
-                  class="led-seg ok-mode"
-                  style="--i:{i}"
-                  class:active={memUsedPct * 100 >= (i + 1) * 10}
-                  class:warn={i >= 7}
-                  class:crit={i >= 9}
-                ></span>
-              {/each}
-            </div>
-
-            <!-- Integrated Oscilloscope Sparkline -->
-            <div class="meter-scope">
-              <Sparkline values={memPct} max={100} color="var(--ok)" height={34} />
-            </div>
-
-            <!-- Tabular Sub-Metrics -->
-            <div class="meter-telemetry-table">
-              <div class="telemetry-cell">
-                <span class="cell-label">FREE</span>
-                <span class="cell-val">{hasMem ? mb(host.memAvailableKb) : 'n/a'}</span>
-              </div>
-              <div class="telemetry-cell">
-                <span class="cell-label">USED</span>
-                <span class="cell-val"
-                  >{hasMem ? mb(host.memTotalKb - host.memAvailableKb) : 'n/a'}</span
-                >
-              </div>
-              <div class="telemetry-cell">
-                <span class="cell-label">TOTAL</span>
-                <span class="cell-val">{hasMem ? mb(host.memTotalKb) : 'n/a'}</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 3. Disk Storage Volume Instrument -->
-          <div class="meter-card">
-            <div class="meter-header">
-              <div class="meter-id">
-                <span class="meter-label">{t('server.disk')}</span>
-              </div>
-              <span
-                class="meter-status"
-                class:elevated={hasDisk && diskUsedPct >= 0.75 && diskUsedPct < 0.85}
-                class:critical={hasDisk && diskUsedPct >= 0.85}
-              >
-                {!hasDisk
-                  ? 'NO DATA'
-                  : diskUsedPct >= 0.85
-                    ? 'CRITICAL'
-                    : diskUsedPct >= 0.75
-                      ? 'WARNING'
-                      : 'NORMAL'}
-              </span>
-            </div>
-
-            <div class="meter-readout">
-              <div class="meter-val-group">
-                <strong class="meter-hero-val" class:bad={hasDisk && diskUsedPct > 0.85}>
-                  {hasDisk ? `${(diskUsedPct * 100).toFixed(0)}%` : 'n/a'}
-                </strong>
-                {#if hasDisk}<span class="meter-unit">USED</span>{/if}
-              </div>
-              <span class="meter-sub-val"
-                >{hasDisk ? gb(host.diskTotalBytes - host.diskFreeBytes) : ''}</span
-              >
-            </div>
-
-            <!-- Precision Segmented LED Gauge -->
-            <div class="meter-led-bar" aria-hidden="true">
-              {#each Array(10) as _, i}
-                <span
-                  class="led-seg"
-                  style="--i:{i}"
-                  class:active={diskUsedPct * 100 >= (i + 1) * 10}
-                  class:warn={i >= 7}
-                  class:crit={i >= 8}
-                ></span>
-              {/each}
-            </div>
-
-            <!-- Integrated Oscilloscope Sparkline -->
-            <div class="meter-scope">
-              <Sparkline
-                values={diskPct}
-                max={100}
-                color={diskUsedPct > 0.85 ? 'var(--danger)' : 'var(--text-muted)'}
-                height={34}
-              />
-            </div>
-
-            <!-- Tabular Sub-Metrics -->
-            <div class="meter-telemetry-table">
-              <div class="telemetry-cell">
-                <span class="cell-label">FREE</span>
-                <span class="cell-val">{hasDisk ? gb(host.diskFreeBytes) : 'n/a'}</span>
-              </div>
-              <div class="telemetry-cell">
-                <span class="cell-label">USED</span>
-                <span class="cell-val"
-                  >{hasDisk ? gb(host.diskTotalBytes - host.diskFreeBytes) : 'n/a'}</span
-                >
-              </div>
-              <div class="telemetry-cell">
-                <span class="cell-label">TOTAL</span>
-                <span class="cell-val">{hasDisk ? gb(host.diskTotalBytes) : 'n/a'}</span>
-              </div>
-            </div>
-          </div>
+          {/each}
         </div>
       </section>
 
@@ -827,199 +757,181 @@
   }
 
   /* =========================================================================
-     3. Industrial Analog/Digital Host Instruments
+     3. Host instrument strip: three columns, one baseline, one gauge each
      ========================================================================= */
   .metrics {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: var(--space-3);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--line-strong);
+    border-bottom: 1px solid var(--line);
     flex: none;
   }
 
-  @media (max-width: 680px) {
-    .metrics {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .meter-card {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: 0.75rem 0.85rem;
+  .meter {
+    position: relative;
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    transition: border-color var(--motion);
+    gap: 0;
+    min-width: 0;
+    padding: var(--space-3) var(--space-4);
+    text-align: left;
   }
 
-  .meter-card:hover {
-    border-color: var(--accent);
-  }
-
-  .meter-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-
-  .meter-id {
-    display: flex;
-    align-items: center;
-    gap: 5px;
+  .meter + .meter {
+    border-left: 1px solid var(--line);
   }
 
   .meter-label {
     font-size: var(--fs-data);
-    letter-spacing: var(--tracking-data);
+    color: var(--text-muted);
+    line-height: var(--leading-heading);
+  }
+
+  /* The trace is context behind the number, not a second chart: one 24px band
+     sitting exactly on the value line. */
+  .meter-scope {
+    position: absolute;
+    left: var(--space-4);
+    right: var(--space-4);
+    top: 22px;
+    height: 24px;
+    z-index: 0;
+    opacity: 0.25;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .meter-value,
+  .meter-label,
+  .meter-status,
+  .meter-led-bar,
+  .meter-details {
+    position: relative;
+    z-index: 1;
+  }
+
+  .meter-value {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    margin: 2px 0 0;
+    font-family: var(--font-sans);
+  }
+
+  .meter-figure {
+    font-size: var(--fs-h2);
     font-weight: 700;
+    letter-spacing: var(--tracking-heading);
+    line-height: 1.1;
+    color: var(--text);
+  }
+
+  .meter-qualifier {
+    font-size: var(--fs-data);
     color: var(--text-muted);
   }
 
   .meter-status {
-    font-family: var(--font-mono);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: var(--space-1);
     font-size: var(--fs-data);
-    font-weight: 700;
-    letter-spacing: var(--tracking-data);
-    color: var(--ok);
+    font-weight: 500;
+    color: var(--text-muted);
   }
 
-  .meter-status.elevated {
-    color: var(--accent);
+  .meter-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-muted);
   }
 
-  .meter-status.critical {
-    color: var(--danger);
-  }
-
-  .meter-readout {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: var(--space-2);
-  }
-
-  .meter-val-group {
-    display: flex;
-    align-items: baseline;
-    gap: 5px;
-  }
-
-  .meter-hero-val {
-    font-size: var(--fs-h2);
-    font-weight: 800;
-    letter-spacing: var(--tracking-heading);
-    font-variant-numeric: tabular-nums;
-    font-family: var(--font-mono);
+  .meter-status.is-nominal {
     color: var(--text);
-    line-height: 1;
   }
 
-  .meter-hero-val.bad {
+  .meter-status.is-nominal .meter-status-dot {
+    background: var(--ok);
+  }
+
+  .meter-status.is-elevated {
+    color: var(--text);
+  }
+
+  .meter-status.is-elevated .meter-status-dot {
+    background: var(--accent);
+  }
+
+  .meter-status.is-critical {
     color: var(--danger);
   }
 
-  .meter-unit {
-    font-family: var(--font-mono);
-    font-size: var(--fs-data);
-    font-weight: 600;
-    color: var(--text-muted);
+  .meter-status.is-critical .meter-status-dot {
+    background: var(--danger);
   }
 
-  .meter-pct-badge {
-    font-family: var(--font-mono);
-    font-size: var(--fs-data);
-    font-weight: 700;
-    color: var(--accent);
-  }
-
-  .meter-sub-val {
-    font-family: var(--font-mono);
-    font-size: var(--fs-data);
-    font-weight: 600;
-    color: var(--text-muted);
-  }
-
-  /* Segmented LED Gauge Bar */
+  /* One gauge, 3px tall, no severity colouring: the word above carries it. */
   .meter-led-bar {
     display: flex;
-    gap: 3px;
-    height: 7px;
-    background: var(--surface-2);
-    padding: 2px;
-    border: 1px solid var(--line);
-    border-radius: 2px;
+    gap: 2px;
+    height: 3px;
+    margin-top: var(--space-3);
   }
 
   .led-seg {
     flex: 1;
     background: var(--line);
-    border-radius: 1px;
-    opacity: 0.4;
-    transform: scaleY(0.55);
-    transform-origin: center;
-    /* Lights once per state change, never per sample: 12ms stagger, 240ms end to end. */
-    transition:
-      opacity 132ms ease-out calc(var(--i, 0) * 12ms),
-      transform 132ms ease-out calc(var(--i, 0) * 12ms);
-    will-change: opacity, transform;
   }
 
   .led-seg.active {
-    background: var(--accent);
-    opacity: 1;
-    transform: scaleY(1);
+    background: var(--text);
   }
 
-  .led-seg.ok-mode.active {
-    background: var(--ok);
-  }
-
-  .led-seg.active.warn {
-    background: var(--accent);
-  }
-
-  .led-seg.active.crit {
-    background: var(--danger);
-  }
-
-  /* Oscilloscope Viewport */
-  .meter-scope {
-    border: 1px solid var(--line);
-    border-radius: 2px;
-    background: var(--canvas);
-    padding: 2px;
-    overflow: hidden;
-  }
-
-  /* Tabular Sub-Metrics Strip */
-  .meter-telemetry-table {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-top: 1px dashed var(--line);
-    padding-top: 5px;
-    margin-top: 2px;
-    font-family: var(--font-mono);
+  .meter-details {
+    margin-top: var(--space-2);
     font-size: var(--fs-data);
-  }
-
-  .telemetry-cell {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
-
-  .cell-label {
-    font-size: var(--fs-data);
-    font-weight: 600;
     color: var(--text-muted);
-    letter-spacing: var(--tracking-data);
   }
 
-  .cell-val {
-    font-weight: 700;
+  .meter-details summary {
+    cursor: pointer;
+    color: var(--text-muted);
+  }
+
+  .meter-details summary:hover {
     color: var(--text);
+  }
+
+  .meter-detail-cells {
+    display: flex;
+    gap: var(--space-4);
+    margin: var(--space-2) 0 0;
+    font-family: var(--font-mono);
+  }
+
+  .meter-detail-cells dt {
+    font-size: var(--fs-data);
+    color: var(--text-muted);
+  }
+
+  .meter-detail-cells dd {
+    margin: 2px 0 0;
+    font-size: var(--fs-data);
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (max-width: 680px) {
+    .metrics {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .meter + .meter {
+      border-left: 0;
+      border-top: 1px solid var(--line);
+    }
   }
 
   /* =========================================================================
@@ -1498,12 +1410,6 @@
     font-size: var(--fs-data);
     font-variant-numeric: tabular-nums;
     flex: none;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .led-seg {
-      transition: none;
-    }
   }
 
   /* Mobile responsiveness */
