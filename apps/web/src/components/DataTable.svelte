@@ -64,8 +64,8 @@
   :global(table td) {
     text-align: left;
     padding: 0 0.75rem;
-    font-size: 0.845rem;
-    height: 40px;
+    font-size: var(--fs-data);
+    height: 44px;
     border-bottom: 1px solid var(--line);
     vertical-align: middle;
   }
@@ -75,9 +75,8 @@
     height: 32px;
     font-family: var(--font-mono);
     font-weight: 500;
-    font-size: var(--fs-label);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-size: var(--fs-data);
+    letter-spacing: var(--tracking-data);
     color: var(--text-muted);
     border-bottom: 1px solid var(--line-strong);
     white-space: nowrap;
@@ -96,6 +95,6 @@
     border-top: 1px solid var(--line-strong);
     padding: var(--space-4) 0;
     margin: 0;
-    font-size: 0.845rem;
+    font-size: var(--fs-data);
   }
 </style>

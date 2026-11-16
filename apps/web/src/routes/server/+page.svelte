@@ -256,7 +256,7 @@
   <title>{t('server.title')} · fond</title>
 </svelte:head>
 
-<PageHeader eyebrow={t('server.eyebrow')} title={t('server.title')}>
+<PageHeader title={t('server.title')}>
   <button onclick={() => load()} disabled={loading}>{t('common.reload')}</button>
 </PageHeader>
 
@@ -515,14 +515,11 @@
 
       <!-- Right Column: High-Density Monitor Rack -->
       <section class="right">
-        <div class="right-header">
-          <div class="header-title-group">
-            <span class="rack-tag">{t('server.monitorRack')}</span>
-            <h2>{t('server.monitorsTitle')}</h2>
-          </div>
-          <span class="monitors-total">
+        <div class="right-header band-head">
+          <h2>{t('server.monitorsTitle')}</h2>
+          <span class="band-figure">
             {upCount} / {appMonitors.length}
-            {t('server.up').toUpperCase()}
+            {t('server.up')}
           </span>
         </div>
 
@@ -570,7 +567,7 @@
               <div class="sec-head">
                 <span class="sec-title">{sec.title}</span>
                 <span class="sec-count">
-                  {sec.items.filter((m) => m.up === true).length}/{sec.items.length} ACTIVE
+                  {sec.items.filter((m) => m.up === true).length}/{sec.items.length} up
                 </span>
               </div>
               <ul class="services">
@@ -727,7 +724,7 @@
     flex-wrap: wrap;
     gap: 0 var(--space-2);
     font-family: var(--font-mono);
-    font-size: var(--fs-small);
+    font-size: var(--fs-data);
     line-height: 1.6;
     padding-bottom: var(--space-2);
     border-bottom: var(--rule-hair);
@@ -738,7 +735,7 @@
   .machine-host {
     font-size: var(--fs-h2);
     font-weight: 600;
-    letter-spacing: -0.01em;
+    letter-spacing: var(--tracking-data);
     color: var(--text);
   }
 
@@ -746,7 +743,7 @@
   .machine-divider {
     color: var(--text-muted);
     opacity: 0.55;
-    font-size: var(--fs-small);
+    font-size: var(--fs-data);
   }
 
   .machine-group {
@@ -873,18 +870,17 @@
   }
 
   .meter-label {
-    font-size: var(--fs-label);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    font-size: var(--fs-data);
+    letter-spacing: var(--tracking-data);
     font-weight: 700;
     color: var(--text-muted);
   }
 
   .meter-status {
     font-family: var(--font-mono);
-    font-size: 0.65rem;
+    font-size: var(--fs-data);
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-data);
     color: var(--ok);
   }
 
@@ -910,9 +906,9 @@
   }
 
   .meter-hero-val {
-    font-size: 1.45rem;
+    font-size: var(--fs-h2);
     font-weight: 800;
-    letter-spacing: -0.03em;
+    letter-spacing: var(--tracking-heading);
     font-variant-numeric: tabular-nums;
     font-family: var(--font-mono);
     color: var(--text);
@@ -925,21 +921,21 @@
 
   .meter-unit {
     font-family: var(--font-mono);
-    font-size: 0.68rem;
+    font-size: var(--fs-data);
     font-weight: 600;
     color: var(--text-muted);
   }
 
   .meter-pct-badge {
     font-family: var(--font-mono);
-    font-size: 0.76rem;
+    font-size: var(--fs-data);
     font-weight: 700;
     color: var(--accent);
   }
 
   .meter-sub-val {
     font-family: var(--font-mono);
-    font-size: 0.72rem;
+    font-size: var(--fs-data);
     font-weight: 600;
     color: var(--text-muted);
   }
@@ -1005,7 +1001,7 @@
     padding-top: 5px;
     margin-top: 2px;
     font-family: var(--font-mono);
-    font-size: 0.7rem;
+    font-size: var(--fs-data);
   }
 
   .telemetry-cell {
@@ -1015,10 +1011,10 @@
   }
 
   .cell-label {
-    font-size: 0.62rem;
+    font-size: var(--fs-data);
     font-weight: 600;
     color: var(--text-muted);
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-data);
   }
 
   .cell-val {
@@ -1036,31 +1032,9 @@
     margin-bottom: var(--space-2);
   }
 
-  .header-title-group {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .rack-tag {
-    font-family: var(--font-mono);
-    font-size: 0.65rem;
-    font-weight: 700;
-    color: var(--accent);
-    letter-spacing: 0.06em;
-  }
-
   .right-header h2 {
-    font-size: var(--fs-h2);
+    font-size: var(--fs-h3);
     margin: 0;
-  }
-
-  .monitors-total {
-    font-family: var(--font-mono);
-    font-size: 0.74rem;
-    font-weight: 700;
-    color: var(--text-muted);
-    letter-spacing: 0.04em;
   }
 
   /* Precision Filter Tabs */
@@ -1079,7 +1053,7 @@
     flex: 1;
     min-height: 32px;
     padding: 0.25rem 0.45rem;
-    font-size: 0.74rem;
+    font-size: var(--fs-data);
     font-weight: 600;
     font-family: var(--font-sans);
     border: 1px solid transparent;
@@ -1113,7 +1087,7 @@
     justify-content: center;
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    font-size: 0.68rem;
+    font-size: var(--fs-data);
     padding: 0 0.3rem;
     border-radius: 2px;
     background: var(--surface-2);
@@ -1132,7 +1106,7 @@
 
   .rack-empty {
     margin: var(--space-3) 0 0;
-    font-size: var(--fs-small);
+    font-size: var(--fs-data);
   }
 
   .monitor-sections {
@@ -1156,16 +1130,15 @@
   }
 
   .sec-title {
-    font-size: var(--fs-label);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    font-size: var(--fs-data);
+    letter-spacing: var(--tracking-data);
     font-weight: 700;
     color: var(--text-muted);
   }
 
   .sec-count {
     font-family: var(--font-mono);
-    font-size: 0.68rem;
+    font-size: var(--fs-data);
     color: var(--text-muted);
     font-weight: 600;
   }
@@ -1275,7 +1248,7 @@
 
   .svc-name {
     font-weight: 700;
-    font-size: 0.82rem;
+    font-size: var(--fs-data);
     color: var(--text);
     white-space: nowrap;
     overflow: hidden;
@@ -1284,9 +1257,9 @@
 
   .svc-type-pill {
     font-family: var(--font-mono);
-    font-size: 0.62rem;
+    font-size: var(--fs-data);
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-data);
     color: var(--text-muted);
     background: var(--surface-2);
     border: 1px solid var(--line);
@@ -1304,13 +1277,13 @@
 
   .svc-checked {
     font-family: var(--font-mono);
-    font-size: 0.68rem;
+    font-size: var(--fs-data);
     color: var(--text-muted);
   }
 
   .http-pill {
     font-family: var(--font-mono);
-    font-size: 0.64rem;
+    font-size: var(--fs-data);
     font-weight: 700;
     padding: 0 4px;
     border-radius: 2px;
@@ -1341,7 +1314,7 @@
 
   .svc-rtt {
     font-family: var(--font-mono);
-    font-size: 0.74rem;
+    font-size: var(--fs-data);
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
@@ -1363,15 +1336,15 @@
   }
 
   .rtt-val .unit {
-    font-size: 0.62rem;
+    font-size: var(--fs-data);
     color: var(--text-muted);
     margin-left: 1px;
   }
 
   .rtt-tag {
-    font-size: 0.62rem;
+    font-size: var(--fs-data);
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-data);
     color: var(--text-muted);
     background: var(--surface-2);
     padding: 0 4px;
@@ -1385,7 +1358,7 @@
 
   .svc-uptime {
     font-family: var(--font-mono);
-    font-size: 0.7rem;
+    font-size: var(--fs-data);
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
@@ -1402,7 +1375,7 @@
 
   .uptime-muted {
     color: var(--text-muted);
-    font-size: 0.66rem;
+    font-size: var(--fs-data);
   }
 
   /* Action Buttons */
@@ -1415,10 +1388,10 @@
   .action-btn {
     min-height: 24px;
     padding: 0 0.45rem;
-    font-size: 0.68rem;
+    font-size: var(--fs-data);
     font-family: var(--font-mono);
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-data);
     border-radius: var(--radius-sm);
     border: 1px solid var(--line);
     background: var(--surface-2);
@@ -1441,7 +1414,7 @@
 
   .action-link {
     font-family: var(--font-mono);
-    font-size: 0.68rem;
+    font-size: var(--fs-data);
     font-weight: 700;
     color: var(--accent);
     text-decoration: none;
@@ -1467,7 +1440,7 @@
 
   .incident-alert-pill {
     font-family: var(--font-mono);
-    font-size: 0.66rem;
+    font-size: var(--fs-data);
     font-weight: 700;
     padding: 1px 5px;
     border-radius: 2px;
@@ -1490,7 +1463,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    font-size: 0.78rem;
+    font-size: var(--fs-data);
     padding: 0.35rem 0.5rem;
     background: var(--surface);
     border: 1px solid var(--line);
@@ -1522,7 +1495,7 @@
 
   .inc-time {
     font-family: var(--font-mono);
-    font-size: 0.72rem;
+    font-size: var(--fs-data);
     font-variant-numeric: tabular-nums;
     flex: none;
   }

@@ -13,6 +13,7 @@
   import Modal from '$components/Modal.svelte';
   import ClientForm from '$components/ClientForm.svelte';
   import ProjectForm from '$components/ProjectForm.svelte';
+  import StatusMark from '$components/StatusMark.svelte';
 
   const cachedClients = clientApi.getCached();
   const cachedProjects = projectApi.getCached();
@@ -101,15 +102,6 @@
     return count === 1 ? t('work.clientProjectOne') : t('work.clientProjects', { count });
   }
 
-  const statusLabels = $derived<Record<string, string>>({
-    active: t('status.active'),
-    paused: t('status.paused'),
-    done: t('status.done'),
-    in_progress: t('status.inProgress'),
-    completed: t('status.completed'),
-    planned: t('status.planned')
-  });
-
   function derivedRate(p: Project): string {
     const price = Number(p.price) || 0;
     const hours = Number(p.hours) || 0;
@@ -129,7 +121,7 @@
   <title>{t('work.title')} · fond</title>
 </svelte:head>
 
-<PageHeader eyebrow={t('work.eyebrow')} title={t('work.title')}>
+<PageHeader title={t('work.title')}>
   <button onclick={() => (clientDialog = { open: true, editing: null })}>{t('clients.add')}</button>
   <button class="primary" onclick={startCreateProject} disabled={clients.length === 0}>
     {t('projects.add')}
@@ -146,11 +138,9 @@
 {:else}
   <!-- CLIENTS AS AN INDEX: one ruled row per client, the row is the filter -->
   <section class="clients-index" aria-labelledby="clients-heading">
-    <div class="section-header">
-      <div class="section-title">
-        <h2 id="clients-heading">{t('clients.title')}</h2>
-        <span class="section-count mono">{clients.length}</span>
-      </div>
+    <div class="section-header band-head">
+      <h2 id="clients-heading">{t('clients.title')}</h2>
+      <span class="band-figure">{clients.length}</span>
     </div>
 
     {#if clientsFailed}
@@ -213,14 +203,18 @@
               >
                 {t('common.edit')}
               </button>
-              <button
-                type="button"
-                class="action-btn danger"
-                onclick={() => (pendingDelete = { kind: 'client', id: c.id, name: c.name })}
-                aria-label="{t('common.delete')} {c.name}"
-              >
-                {t('common.delete')}
-              </button>
+              <details class="row-menu">
+                <summary aria-label="{t('common.more')} {c.name}">⋯</summary>
+                <div class="row-menu-panel">
+                  <button
+                    type="button"
+                    class="menu-item danger"
+                    onclick={() => (pendingDelete = { kind: 'client', id: c.id, name: c.name })}
+                  >
+                    {t('common.delete')}
+                  </button>
+                </div>
+              </details>
             </div>
           </li>
         {/each}
@@ -230,11 +224,9 @@
 
   <!-- PROJECTS TABLE: DataTable keeps the work, the section loses its box -->
   <section class="projects-section">
-    <div class="section-header">
-      <div class="section-title">
-        <h2>{t('projects.title')}</h2>
-        <span class="section-count mono">{projectsKnown ? shown.length : '—'}</span>
-      </div>
+    <div class="section-header band-head">
+      <h2>{t('projects.title')}</h2>
+      <span class="band-figure">{projectsKnown ? shown.length : '—'}</span>
     </div>
 
     {#if projectsFailed}
@@ -258,7 +250,7 @@
           <tr>
             <th>{t('projects.name')}</th>
             <th>{t('projects.client')}</th>
-            <th>{t('projects.status')}</th>
+            <th class="status-col">{t('projects.status')}</th>
             <th class="th-right">{t('projects.price')}</th>
             <th class="th-right">{t('work.effectiveRate')}</th>
             <th>{t('work.timeline')}</th>
@@ -268,16 +260,14 @@
         {#snippet body()}
           {#each shown as p (p.id)}
             <tr>
-              <td class="r-main">
-                <span class="project-title">{p.name}</span>
-              </td>
-              <td class="r-sub">{p.clientName}</td>
               <td>
-                <span class="status-stamp stamp-{p.status}">
-                  {statusLabels[p.status] ?? p.status}
-                </span>
+                <span class="project-title cell-primary">{p.name}</span>
               </td>
-              <td class="r-num td-right mono">
+              <td class="cell-secondary">{p.clientName}</td>
+              <td class="status-col">
+                <StatusMark status={p.status} />
+              </td>
+              <td class="r-num td-right mono cell-amount">
                 {#if p.price !== null}
                   <span class="curr-prefix">{p.currency}</span>
                   {p.price.toLocaleString(i18n.intlLocale())}
@@ -401,32 +391,15 @@
     }
   }
 
-  /* Section header: page rhythm only, no box */
+  /* Section header: a rule, the name, the count on the right. */
   .section-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: var(--space-3);
     margin: var(--space-5) 0 var(--space-3);
   }
 
-  .section-title {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
-  }
-
-  .section-title h2 {
-    font-size: var(--fs-h2);
+  .section-header h2 {
+    font-size: var(--fs-h3);
     margin: 0;
     font-weight: 600;
-  }
-
-  .section-count {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: var(--fs-micro);
-    color: var(--text-muted);
   }
 
   .clients-index {
@@ -437,7 +410,7 @@
   .fetch-error,
   .index-empty {
     color: var(--text-muted);
-    font-size: var(--fs-small);
+    font-size: var(--fs-data);
     margin: 0 0 var(--space-3);
   }
 
@@ -519,10 +492,10 @@
   .row-name {
     display: block;
     font-family: var(--font-sans);
-    font-size: var(--fs-h2);
+    font-size: var(--fs-body);
     font-weight: 600;
-    letter-spacing: -0.02em;
-    line-height: 1.25;
+    letter-spacing: var(--tracking-data);
+    line-height: var(--leading-heading);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -548,7 +521,7 @@
     grid-column: 2;
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    font-size: var(--fs-micro);
+    font-size: var(--fs-data);
     color: var(--text-muted);
     white-space: nowrap;
   }
@@ -556,7 +529,7 @@
   .row-contact {
     grid-column: 1 / -1;
     font-family: var(--font-mono);
-    font-size: var(--fs-micro);
+    font-size: var(--fs-data);
     color: var(--text-muted);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -569,26 +542,87 @@
     gap: var(--space-1);
   }
 
+  /* One destructive action per row does not earn a button: it lives behind a
+     menu, so the row reads as a name and a figure, not a toolbar. */
+  .row-menu {
+    position: relative;
+  }
+
+  .row-menu > summary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0 0.35rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text-muted);
+    font-size: var(--fs-body);
+    line-height: 1;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .row-menu > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .row-menu[open] > summary {
+    color: var(--text);
+    border-color: var(--line-strong);
+  }
+
+  .row-menu-panel {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 20;
+    min-width: 8rem;
+    padding: var(--space-1);
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  }
+
+  .menu-item {
+    width: 100%;
+    justify-content: flex-start;
+    min-height: 30px;
+    padding: 0.25rem 0.5rem;
+    border: 0;
+    background: none;
+    font-size: var(--fs-data);
+    font-weight: 500;
+    text-align: left;
+  }
+
+  .menu-item:hover {
+    background: var(--surface-2);
+  }
+
+  .menu-item.danger:hover {
+    color: var(--danger);
+  }
+
   .projects-section {
     margin-bottom: var(--space-6);
   }
 
   .project-title {
     font-weight: 600;
-    letter-spacing: -0.01em;
-  }
-
-  .r-main {
-    font-weight: 600;
+    letter-spacing: var(--tracking-data);
   }
 
   .r-sub {
     color: var(--text-muted);
-    font-size: var(--fs-small);
+    font-size: var(--fs-data);
   }
 
   .curr-prefix {
-    font-size: var(--fs-micro);
+    font-size: var(--fs-data);
     color: var(--text-muted);
     margin-right: 0.2rem;
   }
@@ -602,43 +636,13 @@
   }
 
   .dates-cell {
-    font-size: var(--fs-small);
+    font-size: var(--fs-data);
     white-space: nowrap;
   }
 
   .th-right,
   .td-right {
     text-align: right;
-  }
-
-  .status-stamp {
-    display: inline-block;
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    white-space: nowrap;
-    color: var(--text);
-  }
-
-  .stamp-active,
-  .stamp-done,
-  .stamp-completed {
-    color: var(--ok);
-  }
-
-  .stamp-in_progress {
-    color: var(--accent);
-  }
-
-  .stamp-paused,
-  .stamp-planned {
-    color: var(--text-muted);
   }
 
   .table-actions {
@@ -649,7 +653,7 @@
   .action-btn {
     min-height: 28px;
     padding: 0.15rem 0.5rem;
-    font-size: var(--fs-small);
+    font-size: var(--fs-data);
   }
 
   /* Rule 3: the screen's one accent mark is the active index rule. The global
@@ -684,14 +688,6 @@
     }
     .row-meta {
       grid-column: 1;
-    }
-  }
-
-  @media (max-width: 400px) {
-    .section-header {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: var(--space-2);
     }
   }
 </style>

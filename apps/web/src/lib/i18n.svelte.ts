@@ -49,6 +49,7 @@ export const en: Dict = {
   'common.cancel': 'Cancel',
   'common.delete': 'Delete',
   'common.edit': 'Edit',
+  'common.more': 'More actions',
   'common.close': 'Close',
   'common.reload': 'Reload',
   'common.open': 'Open',
@@ -63,7 +64,6 @@ export const en: Dict = {
   'common.error': 'An error occurred',
 
   'clients.title': 'Clients',
-  'clients.eyebrow': 'Work',
   'clients.add': 'Add client',
   'clients.new': 'New client',
   'clients.edit': 'Edit client',
@@ -79,7 +79,6 @@ export const en: Dict = {
   'clients.deleteMessage': 'Delete client "{name}"?',
 
   'projects.title': 'Projects',
-  'projects.eyebrow': 'Work',
   'projects.add': 'Add project',
   'projects.new': 'New project',
   'projects.edit': 'Edit project',
@@ -110,7 +109,6 @@ export const en: Dict = {
 
   'invoices.title': 'Invoices',
   'invoices.overdue': 'Overdue',
-  'invoices.eyebrow': 'Billing',
   'invoices.tabInvoices': 'Invoices',
   'invoices.add': 'New invoice',
   'invoices.billFromTime': 'Bill from time',
@@ -164,14 +162,11 @@ export const en: Dict = {
   'billing.income': 'Income (IDR)',
 
   'overview.title': 'Overview',
-  'overview.eyebrow': 'Workspace',
   'work.title': 'Work',
   'work.all': 'All',
-  'work.eyebrow': 'Delivery',
   'work.confirmDelete': 'Delete "{name}"?',
 
   'billing.title': 'Billing',
-  'billing.eyebrow': 'Billing',
 
   'overview.clients': 'Clients',
   'overview.projects': 'Projects',
@@ -189,7 +184,6 @@ export const en: Dict = {
   'overview.stageInvoices': 'Invoiced',
   'overview.stageSettled': 'Settled',
   'overview.recentLedger': 'Open Invoices Ledger',
-  'overview.totalLedger': 'Ledger Overview',
   'overview.noActiveProjects': 'No active projects currently in flight.',
   'overview.noOpenInvoices': 'No open invoices awaiting payment.',
   'overview.rateEffective': 'eff. rate',
@@ -199,16 +193,11 @@ export const en: Dict = {
   'work.clientProjectOne': '1 project',
   'work.effectiveRate': 'Rate',
   'work.timeline': 'Timeline',
-  'invoices.stampDraft': 'DRAFT',
-  'invoices.stampSent': 'SENT',
-  'invoices.stampPaid': 'PAID',
-  'invoices.stampVoid': 'VOID',
   'invoices.lineItems': 'Line items',
   'invoices.lineTotal': 'Line total',
   'invoices.formTitle': 'Invoice details',
   'invoices.summaryTitle': 'Summary calculation',
 
-  'server.eyebrow': 'Infrastructure',
   'server.title': 'Server',
   'server.servicesUp': '{up} of {total} services up',
   'server.monitorsTitle': 'Monitors',
@@ -270,7 +259,6 @@ export const en: Dict = {
 
   'overview.kpiLabel': 'Key performance indicators',
   'server.telemetryRegion': 'Operational telemetry status',
-  'server.monitorRack': 'Monitor rack',
   'invoices.ledgerTotal': 'Ledger total',
   'invoices.loadFailed': 'Invoices could not be loaded.',
   'invoices.paymentsFailed': 'Payment history could not be loaded.',

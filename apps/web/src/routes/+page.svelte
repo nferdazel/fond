@@ -6,6 +6,7 @@
   import type { Summary } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
   import ErrorBanner from '$components/ErrorBanner.svelte';
+  import StatusMark from '$components/StatusMark.svelte';
 
   const cached = summaryApi.getCached();
   let summary = $state<Summary | null>(cached ?? null);
@@ -41,19 +42,6 @@
       maximumFractionDigits: 0
     }).format(n || 0);
   }
-
-  const statusLabels = $derived<Record<string, string>>({
-    active: t('status.active'),
-    paused: t('status.paused'),
-    done: t('status.done'),
-    in_progress: t('status.inProgress'),
-    completed: t('status.completed'),
-    planned: t('status.planned'),
-    draft: t('invstatus.draft'),
-    sent: t('invstatus.sent'),
-    paid: t('invstatus.paid'),
-    void: t('invstatus.void')
-  });
 
   const openCount = $derived((summary?.invoicesDraft ?? 0) + (summary?.invoicesSent ?? 0));
   const totalInvoices = $derived(
@@ -171,7 +159,7 @@
   <title>{t('overview.title')} · fond</title>
 </svelte:head>
 
-<PageHeader eyebrow={t('overview.eyebrow')} title={t('overview.title')}>
+<PageHeader title={t('overview.title')}>
   <a class="btn-link" href="/work">{t('nav.work')}</a>
   <a class="btn-link" href="/invoice">{t('nav.billing')}</a>
 </PageHeader>
@@ -181,7 +169,7 @@
 {#if loading}
   <section class="hero" aria-busy="true">
     <div class="hero-main">
-      <span class="eyebrow">{t('overview.outstanding')}</span>
+      <span class="band-label">{t('overview.outstanding')}</span>
       <div class="hero-skeleton" aria-hidden="true"></div>
       <p class="hero-note muted">{t('app.loading')}</p>
     </div>
@@ -189,7 +177,7 @@
 {:else if error}
   <section class="hero" aria-label={t('overview.outstanding')}>
     <div class="hero-main">
-      <span class="eyebrow">{t('overview.outstanding')}</span>
+      <span class="band-label">{t('overview.outstanding')}</span>
       <p class="hero-figure hero-dash mono tabular">—</p>
       <div class="hero-retry">
         <span class="muted">{t('overview.unavailable')}</span>
@@ -201,7 +189,7 @@
   <!-- HERO: one number owns the fold, the other KPIs are a scale around it -->
   <section class="hero" aria-label={t('overview.outstanding')}>
     <div class="hero-main">
-      <span class="eyebrow">{t('overview.outstanding')}</span>
+      <span class="band-label">{t('overview.outstanding')}</span>
       <p
         class="hero-figure mono tabular"
         class:hero-live={openCount > 0}
@@ -223,11 +211,11 @@
 
     <dl class="ledger">
       <div class="ledger-cell">
-        <dt class="eyebrow">{t('overview.income')}</dt>
+        <dt class="band-label">{t('overview.income')}</dt>
         <dd class="ledger-val mono tabular">{idr(Number(summary.incomeIdr) || 0)}</dd>
       </div>
       <div class="ledger-cell">
-        <dt class="eyebrow">{t('overview.invoicesPaid')}</dt>
+        <dt class="band-label">{t('overview.invoicesPaid')}</dt>
         <dd class="ledger-val mono tabular">
           {summary.invoicesPaid}
           {#if totalInvoices > 0}
@@ -238,11 +226,11 @@
         </dd>
       </div>
       <div class="ledger-cell">
-        <dt class="eyebrow">{t('overview.activeProjects')}</dt>
+        <dt class="band-label">{t('overview.activeProjects')}</dt>
         <dd class="ledger-val mono tabular">{summary.activeProjects.length}</dd>
       </div>
       <div class="ledger-cell">
-        <dt class="eyebrow">{t('overview.projects')}</dt>
+        <dt class="band-label">{t('overview.projects')}</dt>
         <dd class="ledger-val mono tabular">
           {summary.projects}
           <span class="ledger-sub">{summary.clients} {t('clients.title').toLowerCase()}</span>
@@ -253,15 +241,12 @@
 
   <!-- RAIL: one typographic line, node size carries volume, drawn once -->
   <section class="pipeline" aria-label={t('overview.pipeline')}>
-    <div class="pipeline-head">
-      <span class="eyebrow">{t('overview.pipeline')}</span>
-    </div>
     <div class="rail">
       <div class="rail-line" aria-hidden="true"></div>
       {#each railNodes as node (node.key)}
         <a class="rail-stop" class:attention={node.attention} href={node.href}>
           <span class="rail-dot" style="--dot: {node.dot}px" aria-hidden="true"></span>
-          <span class="eyebrow stop-label">{node.label}</span>
+          <span class="band-label stop-label">{node.label}</span>
           <span class="stop-num mono tabular">{node.value}</span>
           {#if node.note}
             <span class="stop-note">{node.note}</span>
@@ -294,18 +279,16 @@
               <tr>
                 <th scope="col">{t('projects.name')}</th>
                 <th scope="col">{t('projects.client')}</th>
-                <th scope="col" class="th-right">{t('projects.status')}</th>
+                <th scope="col" class="status-col">{t('projects.status')}</th>
               </tr>
             </thead>
             <tbody>
               {#each summary.activeProjects as p (p.id)}
                 <tr>
-                  <td class="r-main">{p.name}</td>
-                  <td class="r-sub">{p.clientName}</td>
-                  <td class="td-right">
-                    <span class="status-stamp stamp-{p.status}">
-                      {statusLabels[p.status] ?? p.status}
-                    </span>
+                  <td class="cell-primary">{p.name}</td>
+                  <td class="cell-secondary">{p.clientName}</td>
+                  <td class="status-col">
+                    <StatusMark status={p.status} />
                   </td>
                 </tr>
               {/each}
@@ -337,21 +320,19 @@
               <tr>
                 <th scope="col">{t('invoices.number')}</th>
                 <th scope="col">{t('invoices.client')}</th>
-                <th scope="col">{t('invoices.status')}</th>
+                <th scope="col" class="status-col">{t('invoices.status')}</th>
                 <th scope="col" class="th-right">{t('invoices.total')}</th>
               </tr>
             </thead>
             <tbody>
               {#each summary.openInvoices as inv (inv.id)}
                 <tr>
-                  <td class="r-main mono inv-no">{inv.number}</td>
-                  <td class="r-sub">{inv.clientName}</td>
-                  <td>
-                    <span class="status-stamp stamp-{inv.status}">
-                      {statusLabels[inv.status] ?? inv.status}
-                    </span>
+                  <td class="cell-primary mono inv-no">{inv.number}</td>
+                  <td class="cell-secondary">{inv.clientName}</td>
+                  <td class="status-col">
+                    <StatusMark status={inv.status} />
                   </td>
-                  <td class="td-right r-amt mono">{money(inv.total, inv.currency)}</td>
+                  <td class="td-right r-amt cell-amount mono">{money(inv.total, inv.currency)}</td>
                 </tr>
               {/each}
             </tbody>
@@ -399,7 +380,7 @@
        ~5.4rem, and a longer amount simply gets a smaller figure. */
     font-size: clamp(3rem, calc(148cqw / var(--digits, 10)), var(--fs-figure));
     font-weight: 800;
-    letter-spacing: -0.045em;
+    letter-spacing: var(--tracking-display);
     line-height: 0.92;
     color: var(--text);
     white-space: nowrap;
@@ -408,13 +389,13 @@
   .hero-cur {
     font-size: 0.28em;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-data);
     vertical-align: 0.72em;
   }
 
   /* No figure to show: a dash, not a full-width rule. */
   .hero-dash {
-    font-size: var(--fs-hero);
+    font-size: var(--fs-figure);
     letter-spacing: 0;
     color: var(--text-muted);
   }
@@ -426,14 +407,14 @@
 
   .hero-alt {
     margin: 0;
-    font-size: var(--fs-small);
+    font-size: var(--fs-data);
     color: var(--text-muted);
-    letter-spacing: 0.02em;
+    letter-spacing: var(--tracking-data);
   }
 
   .hero-note {
     margin: 0;
-    font-size: var(--fs-small);
+    font-size: var(--fs-data);
     color: var(--text-muted);
     max-width: 30rem;
   }
@@ -443,7 +424,7 @@
     align-items: center;
     gap: var(--space-3);
     flex-wrap: wrap;
-    font-size: var(--fs-small);
+    font-size: var(--fs-data);
   }
 
   .retry-btn {
@@ -482,13 +463,13 @@
     margin: 0;
     font-size: var(--fs-h2);
     font-weight: 700;
-    letter-spacing: -0.02em;
+    letter-spacing: var(--tracking-heading);
     color: var(--text);
   }
 
   .ledger-sub {
     display: block;
-    font-size: var(--fs-micro);
+    font-size: var(--fs-data);
     font-weight: 500;
     color: var(--text-muted);
     letter-spacing: 0;
@@ -496,11 +477,9 @@
 
   /* Pipeline: no cards, one rail, dot size = real volume. */
   .pipeline {
+    border-top: 1px solid var(--line-strong);
+    padding-top: var(--space-4);
     margin-bottom: var(--space-6);
-  }
-
-  .pipeline-head {
-    padding-bottom: var(--space-3);
   }
 
   .rail {
@@ -559,15 +538,15 @@
   }
 
   .stop-num {
-    font-size: clamp(1.6rem, 3.4vw, 2.4rem);
+    font-size: var(--fs-h1);
     font-weight: 800;
     line-height: 1.05;
-    letter-spacing: -0.03em;
+    letter-spacing: var(--tracking-heading);
     font-variant-numeric: tabular-nums;
   }
 
   .stop-note {
-    font-size: var(--fs-micro);
+    font-size: var(--fs-data);
     color: var(--text-muted);
   }
 
@@ -618,13 +597,13 @@
 
   .count-badge {
     font-family: var(--font-mono);
-    font-size: var(--fs-small);
+    font-size: var(--fs-data);
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
   }
 
   .ledger-link {
-    font-size: 0.8rem;
+    font-size: var(--fs-data);
     font-weight: 600;
     color: var(--text-muted);
     text-decoration: none;
@@ -648,7 +627,7 @@
        amounts and invoice numbers until they clip mid-token at 360px. */
     min-width: max-content;
     border-collapse: collapse;
-    font-size: 0.88rem;
+    font-size: var(--fs-body);
   }
 
   .ledger-table .th-right,
@@ -660,10 +639,9 @@
   .ledger-table th {
     text-align: left;
     padding: 0.45rem 0.5rem;
-    font-size: var(--fs-label);
+    font-size: var(--fs-data);
     color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--tracking-data);
     font-weight: 600;
     border-bottom: 1px solid var(--line);
   }
@@ -683,62 +661,14 @@
     text-align: right;
   }
 
-  .r-main {
-    font-weight: 600;
-  }
-
   .inv-no {
     color: var(--text);
-    font-size: 0.82rem;
-  }
-
-  .r-sub {
-    color: var(--text-muted);
-    font-size: 0.82rem;
+    font-size: var(--fs-data);
   }
 
   .r-amt {
     font-weight: 700;
     white-space: nowrap;
-  }
-
-  /* Status is a word: mono micro uppercase in ink, no box. Colour marks state. */
-  .status-stamp {
-    display: inline-block;
-    font-family: var(--font-mono);
-    font-size: 0.68rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    white-space: nowrap;
-    color: var(--text);
-  }
-
-  .stamp-active,
-  .stamp-done,
-  .stamp-completed,
-  .stamp-paid {
-    color: var(--ok);
-  }
-
-  .stamp-in_progress,
-  .stamp-sent {
-    color: var(--accent);
-  }
-
-  .stamp-paused,
-  .stamp-planned,
-  .stamp-draft {
-    color: var(--text-muted);
-  }
-
-  .stamp-void {
-    color: var(--danger);
-    text-decoration: line-through;
   }
 
   .empty-box {
@@ -752,7 +682,7 @@
 
   .empty {
     color: var(--text-muted);
-    font-size: 0.88rem;
+    font-size: var(--fs-body);
     margin: 0;
   }
 
@@ -780,7 +710,16 @@
   @media (max-width: 560px) {
     .hero-figure {
       /* Below the hero column the figure is bound by the phone width. */
-      letter-spacing: -0.05em;
+      letter-spacing: var(--tracking-display);
+    }
+
+    /* Two half-width cells cannot hold an IDR figure at heading size. */
+    .ledger {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ledger-val {
+      font-size: var(--fs-h3);
     }
 
     .hero-skeleton {
@@ -833,7 +772,7 @@
   .scroll-hint {
     display: none;
     margin: var(--space-2) 0 0;
-    font-size: var(--fs-label);
+    font-size: var(--fs-data);
     color: var(--text-muted);
   }
 

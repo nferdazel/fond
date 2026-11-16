@@ -13,6 +13,7 @@
   import ErrorBanner from '$components/ErrorBanner.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
   import Modal from '$components/Modal.svelte';
+  import StatusMark from '$components/StatusMark.svelte';
 
   const cachedInvoices = invoiceApi.getCached();
   const cachedClients = clientApi.getCached();
@@ -259,13 +260,6 @@
     }
   }
 
-  const statusLabels = $derived<Record<string, string>>({
-    draft: t('invstatus.draft'),
-    sent: t('invstatus.sent'),
-    paid: t('invstatus.paid'),
-    void: t('invstatus.void')
-  });
-
   const totalLedgerSum = $derived(invoices.reduce((sum, inv) => sum + (Number(inv.total) || 0), 0));
 </script>
 
@@ -273,7 +267,7 @@
   <title>{t('billing.title')} · fond</title>
 </svelte:head>
 
-<PageHeader eyebrow={t('billing.eyebrow')} title={t('billing.title')}>
+<PageHeader title={t('billing.title')}>
   <button class="primary" onclick={startCreate} disabled={clients.length === 0}>
     + {t('invoices.add')}
   </button>
@@ -294,13 +288,9 @@
         <p class="muted">{t('app.loading')}</p>
       </div>
     {:else}
-      <div class="ledger-header">
-        <div class="ledger-title-group">
-          <span class="eyebrow">{t('overview.totalLedger')}</span>
-          <span class="ledger-count mono"
-            >{invoices.length} {t('invoices.title').toLowerCase()}</span
-          >
-        </div>
+      <div class="ledger-header band-head">
+        <span class="band-label">{t('invoices.title')}</span>
+        <span class="band-figure">{invoices.length}</span>
       </div>
 
       {#if paymentsWarning}
@@ -317,7 +307,7 @@
             <tr>
               <th>{t('invoices.number')}</th>
               <th>{t('invoices.client')}</th>
-              <th>{t('invoices.status')}</th>
+              <th class="status-col">{t('invoices.status')}</th>
               <th class="th-right">{t('invoices.total')}</th>
               <th class="th-right"></th>
             </tr>
@@ -325,25 +315,29 @@
           {#snippet body()}
             {#each invoices as inv (inv.id)}
               <tr class:editing={editingId === inv.id}>
-                <td class="r-main">
-                  <span class="inv-number mono">{inv.number}</span>
+                <td>
+                  <span class="inv-number mono cell-primary">{inv.number}</span>
                   {#if inv.projectName}
-                    <span class="inv-project-sub" title={inv.projectName}>{inv.projectName}</span>
+                    <span class="inv-project-sub cell-secondary-line" title={inv.projectName}
+                      >{inv.projectName}</span
+                    >
                   {/if}
                 </td>
-                <td class="r-client">
-                  <span class="client-name" title={inv.clientName}>{inv.clientName}</span>
-                  <span class="date-sub mono">{t('invoices.issued')} {inv.issuedAt}</span>
+                <td>
+                  <span class="client-name cell-primary" title={inv.clientName}
+                    >{inv.clientName}</span
+                  >
+                  <span class="date-sub mono cell-secondary-line"
+                    >{t('invoices.issued')} {inv.issuedAt}</span
+                  >
                 </td>
-                <td class="st-cell">
-                  <span class="status-word status-{inv.status}">
-                    {statusLabels[inv.status] ?? inv.status}
-                  </span>
+                <td class="st-cell status-col">
+                  <StatusMark status={inv.status} />
                   {#if inv.overdue}
                     <span class="overdue-mark">{t('invoices.overdue')}</span>
                   {/if}
                 </td>
-                <td class="td-right r-amt mono">
+                <td class="td-right r-amt cell-amount mono">
                   <span class="curr-tag">{inv.currency}</span>
                   <span class="amt-figure">{inv.total.toLocaleString(i18n.intlLocale())}</span>
                 </td>
@@ -415,7 +409,6 @@
 {#snippet invoiceFormSnippet()}
   <form onsubmit={submit} class="invoice-form">
     <div class="form-head">
-      <span class="eyebrow">{t('invoices.formTitle')}</span>
       <h2>
         {editingId === null
           ? t('billing.new')
@@ -479,7 +472,7 @@
     <!-- TACTILE LINE ITEMS JOURNAL -->
     <fieldset class="line-items-fieldset">
       <div class="items-header">
-        <legend class="eyebrow">{t('invoices.lineItems')}</legend>
+        <legend class="band-label">{t('invoices.lineItems')}</legend>
         <span class="mono items-count">{form.items.length}</span>
       </div>
 
@@ -716,25 +709,8 @@
   }
 
   .ledger-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
     margin-bottom: var(--space-3);
-    padding-bottom: var(--space-2);
-    border-bottom: 1px solid var(--line);
-  }
-
-  .ledger-title-group {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .ledger-count {
-    font-family: var(--font-mono);
-    font-size: var(--fs-small);
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
+    align-items: baseline;
   }
 
   /* The cells set the table's min-content, and at 1440 that floor was 737px
@@ -792,36 +768,32 @@
   }
 
   .total-currency {
-    font-size: var(--fs-label);
+    font-size: var(--fs-data);
     color: var(--text-muted);
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-data);
   }
 
   .total-figure {
     font-size: var(--fs-h2);
     font-weight: 600;
-    letter-spacing: -0.02em;
+    letter-spacing: var(--tracking-heading);
     color: var(--text);
     font-variant-numeric: tabular-nums;
   }
 
   /* Invoice Table Cells */
-  .r-main {
-    font-weight: 600;
-  }
-
   .inv-number {
-    font-size: 0.9rem;
+    font-size: var(--fs-body);
     font-weight: 700;
     color: var(--text);
     display: block;
-    letter-spacing: -0.02em;
+    letter-spacing: var(--tracking-heading);
     /* One line: a wrapped invoice number wastes the sticky column on a phone. */
     white-space: nowrap;
   }
 
   .inv-project-sub {
-    font-size: 0.75rem;
+    font-size: var(--fs-data);
     color: var(--text-muted);
     display: block;
     max-width: 11rem;
@@ -831,12 +803,6 @@
   }
 
   /* One line per row: a five-line client name made every invoice 200px tall. */
-  .r-client {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
-
   .client-name {
     font-weight: 500;
     display: block;
@@ -847,7 +813,7 @@
   }
 
   .date-sub {
-    font-size: 0.72rem;
+    font-size: var(--fs-data);
     color: var(--text-muted);
     white-space: nowrap;
   }
@@ -862,33 +828,13 @@
     border-radius: 0;
     background: none;
     color: var(--danger);
-    font-size: var(--fs-label);
+    font-size: var(--fs-data);
   }
 
-  /* Status is a word, not a stamp. Only overdue carries terracotta, and it is
+  /* Status is a dot plus a word. Only overdue carries terracotta, and it is
      the only terracotta object in tbody. */
   .st-cell {
     white-space: nowrap;
-  }
-
-  .status-word {
-    font-size: var(--fs-small);
-    color: var(--text);
-  }
-
-  .status-draft,
-  .status-sent,
-  .status-void {
-    color: var(--text-muted);
-  }
-
-  .status-void {
-    text-decoration: line-through;
-  }
-
-  .status-paid {
-    color: var(--ok);
-    font-weight: 600;
   }
 
   .overdue-mark {
@@ -898,21 +844,20 @@
     padding-top: 3px;
     border-top: 2px solid var(--accent);
     font-family: var(--font-mono);
-    font-size: var(--fs-micro);
+    font-size: var(--fs-data);
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-data);
     color: var(--accent);
   }
 
   .r-amt {
-    font-size: 0.95rem;
+    font-size: var(--fs-body);
     font-weight: 700;
     white-space: nowrap;
   }
 
   .curr-tag {
-    font-size: 0.72rem;
+    font-size: var(--fs-data);
     color: var(--text-muted);
     margin-right: 0.2rem;
   }
@@ -934,7 +879,7 @@
   .action-btn {
     min-height: 28px;
     padding: 0.15rem 0.5rem;
-    font-size: 0.78rem;
+    font-size: var(--fs-data);
   }
 
   .pdf-btn {
@@ -1013,12 +958,12 @@
   }
 
   .items-header legend {
-    font-size: var(--fs-label);
+    font-size: var(--fs-data);
     padding: 0;
   }
 
   .items-count {
-    font-size: 0.72rem;
+    font-size: var(--fs-data);
     color: var(--text-muted);
   }
 
@@ -1042,7 +987,7 @@
 
   .item-desc {
     width: 100%;
-    font-size: 0.88rem;
+    font-size: var(--fs-body);
   }
 
   .item-calc-group {
@@ -1059,16 +1004,15 @@
   }
 
   .mini-label {
-    font-size: 0.65rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    font-size: var(--fs-data);
+    letter-spacing: var(--tracking-data);
     color: var(--text-muted);
     font-weight: 600;
   }
 
   .item-qty,
   .item-price {
-    font-size: 0.85rem;
+    font-size: var(--fs-data);
     padding: 0.35rem 0.45rem;
   }
 
@@ -1081,7 +1025,7 @@
   }
 
   .calc-val {
-    font-size: 0.85rem;
+    font-size: var(--fs-data);
     font-weight: 700;
     color: var(--text);
   }
@@ -1089,7 +1033,7 @@
   .item-remove-btn {
     min-height: 32px;
     padding: 0;
-    font-size: 1.2rem;
+    font-size: var(--fs-h3);
     line-height: 1;
     color: var(--danger);
     background: none;
@@ -1105,7 +1049,7 @@
     align-self: flex-start;
     min-height: 32px;
     padding: 0.2rem 0.6rem;
-    font-size: 0.8rem;
+    font-size: var(--fs-data);
     background: var(--surface);
   }
 
@@ -1125,7 +1069,7 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    font-size: 0.88rem;
+    font-size: var(--fs-body);
   }
 
   .summary-k {
@@ -1137,7 +1081,7 @@
   }
 
   .fx-line {
-    font-size: 0.8rem;
+    font-size: var(--fs-data);
     color: var(--text-muted);
     border-top: 1px dashed var(--line);
     padding-top: var(--space-1);
@@ -1191,7 +1135,7 @@
   }
 
   .pay-client {
-    font-size: 0.85rem;
+    font-size: var(--fs-data);
     color: var(--text-muted);
   }
 
@@ -1203,7 +1147,7 @@
   }
 
   .pay-big-amt {
-    font-size: 1.15rem;
+    font-size: var(--fs-h3);
     color: var(--ok);
   }
 
@@ -1308,7 +1252,7 @@
   .scroll-hint {
     display: none;
     margin: var(--space-2) 0 0;
-    font-size: var(--fs-label);
+    font-size: var(--fs-data);
     color: var(--text-muted);
   }
 
