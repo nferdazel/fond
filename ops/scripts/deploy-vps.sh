@@ -200,7 +200,7 @@ rollback_web() {
 # Tunggu fond-api sehat; bila tidak, hentikan deploy (exit 1) — jangan "sukses" palsu.
 wait_healthy() {
   local healthy=0
-  for i in $(seq 1 15); do
+  for _ in $(seq 1 15); do
     if curl -fsS --max-time 3 http://127.0.0.1:8099/q/health/live >/dev/null 2>&1; then
       healthy=1
       break
@@ -224,7 +224,7 @@ wait_healthy() {
 wait_healthy_web() {
   local want="$1" body rev part
   rev=""; part=""
-  for i in $(seq 1 15); do
+  for _ in $(seq 1 15); do
     body=$(curl -fsS --max-time 3 http://127.0.0.1:8094/healthz 2>/dev/null || true)
     if [ -n "$body" ]; then
       rev=$(printf '%s' "$body" | sed -n 's/.*"rev":"\([^"]*\)".*/\1/p')
@@ -371,9 +371,17 @@ if echo "$CHANGED_FILES" | grep -q "^apps/api/" || [ "$IS_FIRST" -eq 1 ]; then
     podman tag "$API_DIGEST" localhost/fond-api:local
     podman rmi "$API_IMAGE" >/dev/null 2>&1 || true
     log "==> api image pulled, digest ${API_DIGEST##*@} verified and tagged :local (revision $IMAGE_REV)"
-    systemctl --user restart fond-api 2>&1 | tee -a "$LOG"
+    # A container that dies before READY makes `systemctl restart` return non-zero at once; under
+    # `set -euo pipefail` that used to abort the deploy before wait_healthy and before rollback, while
+    # .deployed_rev still named the old revision. The health gate decides the outcome, never the
+    # restart's exit code, so a failed restart is a warning here. `tee` keeps the unit's own output in
+    # the deploy log; the `|| log` after it catches the pipeline's non-zero under pipefail.
+    systemctl --user restart fond-api 2>&1 | tee -a "$LOG" \
+      || log "WARNING: restart fond-api returned non-zero; unit may be crash-looping, checking the health gate anyway"
     sleep 4
-    systemctl --user is-active fond-api 2>&1 | tee -a "$LOG"
+    # Informational only: `is-active` exits non-zero for an inactive unit, and aborting on it here
+    # would skip wait_healthy exactly like the unguarded restart did.
+    systemctl --user is-active fond-api 2>&1 | tee -a "$LOG" || true
 
     wait_healthy
   elif [ "$RC" = "1" ]; then
@@ -393,9 +401,10 @@ fi
 # Bila unit berubah tapi API tidak di-restart di blok atas, terapkan unit baru.
 if [ "$UNIT_CHANGED" -eq 1 ] && ! echo "${CHANGED_FILES:-}" | grep -q "^apps/api/"; then
   log "==> unit berubah; restart fond-api agar unit baru berlaku"
-  systemctl --user restart fond-api 2>&1 | tee -a "$LOG"
+  systemctl --user restart fond-api 2>&1 | tee -a "$LOG" \
+    || log "WARNING: restart fond-api returned non-zero; unit may be crash-looping, checking the health gate anyway"
   sleep 3
-  systemctl --user is-active fond-api 2>&1 | tee -a "$LOG"
+  systemctl --user is-active fond-api 2>&1 | tee -a "$LOG" || true
   wait_healthy
 fi
 
