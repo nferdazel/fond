@@ -134,13 +134,12 @@
           </span>
         </button>
       </div>
+      <div
+        class="scroll-progress"
+        aria-hidden="true"
+        style="transform: scaleX({scrollProgress}); opacity: {scrollProgress > 0 ? 1 : 0}"
+      ></div>
     </header>
-
-    <div
-      class="scroll-progress"
-      aria-hidden="true"
-      style="transform: scaleX({scrollProgress}); opacity: {scrollProgress > 0 ? 1 : 0}"
-    ></div>
 
     <main id="konten" class="content" class:full={page.url.pathname === '/server'} tabindex="-1">
       {@render children()}
@@ -280,14 +279,17 @@
     color: var(--text-muted);
   }
 
-  /* The rail's rule, promoted to a page-level motif: how far down you are. */
+  /* The rail's rule, promoted to a page-level motif: how far down you are.
+     Pinned to the topbar's own bottom edge, so it follows the bar's height
+     instead of guessing 56px or 96px. */
   .scroll-progress {
-    position: fixed;
-    top: 56px;
+    position: absolute;
     left: 0;
     right: 0;
+    /* clears the topbar's own 1px bottom border */
+    bottom: -3px;
     height: 2px;
-    z-index: 29;
+    z-index: 1;
     background: var(--accent);
     transform-origin: 0 50%;
     pointer-events: none;
@@ -469,10 +471,6 @@
 
     .topright {
       height: 52px;
-    }
-
-    .scroll-progress {
-      top: 96px;
     }
 
     .tabs {

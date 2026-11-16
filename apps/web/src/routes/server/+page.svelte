@@ -846,6 +846,13 @@
     overflow: hidden;
   }
 
+  /* A line, not a filled chart: the area fill and baseline would read as a
+     grey block behind the number. Sparkline itself is untouched. */
+  .meter-scope :global(svg path[fill]:not([fill='none'])),
+  .meter-scope :global(svg .baseline) {
+    display: none;
+  }
+
   .meter-value,
   .meter-label,
   .meter-status,

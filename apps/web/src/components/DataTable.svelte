@@ -137,11 +137,18 @@
     }
   }
 
+  /* The rule spans the band like every other band head; only the text is
+     held to a readable measure. */
   .empty {
-    max-width: 34rem;
     border-top: 1px solid var(--line-strong);
     padding: var(--space-5) 0;
     margin: 0;
+  }
+
+  .empty-title,
+  .empty-hint,
+  .empty-action {
+    max-width: 34rem;
   }
 
   .empty-title {

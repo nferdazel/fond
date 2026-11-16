@@ -549,8 +549,8 @@
     height: var(--dot, 10px);
     border: 2px solid var(--text);
     border-radius: 50%;
-    background: transparent;
-    /* the rule breaks behind the dot instead of crossing it */
+    /* canvas-filled, so the rule neither crosses the ring nor shows inside it */
+    background: var(--canvas);
     box-shadow: 0 0 0 3px var(--canvas);
     animation: rail-dot-in 180ms ease-out both;
     animation-delay: calc(120ms + var(--i, 0) * 40ms);

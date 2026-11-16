@@ -440,10 +440,14 @@
   /* Same three-line empty block as DataTable, built from the shared classes:
      a list cannot host the table component. */
   .index-empty {
-    max-width: 34rem;
     margin: 0 0 var(--space-3);
     padding: var(--space-5) 0;
     border-top: 1px solid var(--line-strong);
+  }
+
+  .index-empty .empty-title,
+  .index-empty .empty-hint {
+    max-width: 34rem;
   }
 
   .index-empty .empty-title {
