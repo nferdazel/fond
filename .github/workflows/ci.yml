@@ -149,6 +149,7 @@ jobs:
   # 127.0.0.1:8094 separately, after that path is proven on the host.
   image-web:
     name: "Image: web"
+    needs: [gate]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -221,3 +222,92 @@ jobs:
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: cosign sign --yes "ghcr.io/nferdazel/fond-web@${DIGEST}"
+
+  # Image API: dibangun di sini, bukan di host. `deploy-vps.sh` menarik tag sha-<7>,
+  # memeriksa label revisinya, lalu men-tag :local/:prev.
+  image-api:
+    name: "Image: api"
+    needs: [gate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write        # keyless cosign, job ini saja
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Short SHA
+        id: short
+        shell: bash
+        env:
+          SHA: ${{ github.sha }}
+        run: printf 'sha7=%.7s\n' "$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          # Dockerfile API memakai `COPY fond.nimble config.nims nim.cfg`, jadi konteksnya apps/api.
+          context: apps/api
+          file: apps/api/Dockerfile
+          platforms: linux/amd64
+          push: ${{ github.event_name == 'push' }}
+          tags: |
+            ghcr.io/nferdazel/fond-api:sha-${{ steps.short.outputs.sha7 }}
+            ghcr.io/nferdazel/fond-api:main
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Install cosign
+        if: github.event_name == 'push'
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
+      - name: Sign the digest
+        if: github.event_name == 'push'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "ghcr.io/nferdazel/fond-api@${DIGEST}"
+
+  # The only name a deploy script or a branch protection rule reads, so the jobs
+  # above can be rewritten without touching deployment.
+  #
+  # Gate covers the quality jobs only, never the image builds: a deploy may not
+  # start before every check is green, but the image has to be published after
+  # that verdict, so the two cannot wait for each other. `image-*` therefore
+  # `needs: [gate]`, and the host waits for the image instead of finding one that
+  # was built while the tests were still running.
+  gate:
+    name: Gate
+    if: always()
+    needs: [contract, api, web, security]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      R_CONTRACT: ${{ needs.contract.result }}
+      R_API: ${{ needs.api.result }}
+      R_WEB: ${{ needs.web.result }}
+      R_SECURITY: ${{ needs.security.result }}
+    steps:
+      - name: Require every job to be green
+        shell: bash
+        run: |
+          fail=0
+          for r in "$R_CONTRACT" "$R_API" "$R_WEB" "$R_SECURITY"; do
+            [ "$r" = "success" ] || { echo "required job: $r"; fail=1; }
+          done
+          exit "$fail"

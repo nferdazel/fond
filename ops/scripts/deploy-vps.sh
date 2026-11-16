@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Deploy fond — pola SAMA dengan cbs/sds/majadu: build API DI VPS.
-# Satu-satunya registry adalah GHCR untuk image web. Tanpa secrets GitHub di VPS.
+# Deploy fond — sama dengan cbs/sds/qouver: build hanya di GitHub, host hanya menarik image.
 #
-#   - API : podman build (image Nim) -> localhost/fond-api:local
-#   - Web : npm run build -> folder statis (Caddy serve) DAN image nginx
-#           ghcr.io/nferdazel/fond-web:sha-<7> -> localhost/fond-web:local
+#   - API : ghcr.io/nferdazel/fond-api:sha-<7> -> localhost/fond-api:local
+#   - Web : ghcr.io/nferdazel/fond-web:sha-<7> -> pohon statis untuk Caddy
+#           DAN localhost/fond-web:local (unit nginx yang sudah siap untuk flip Caddy)
 #
 # Folder statis tetap ditulis selama Caddy masih `root *`. Image web yang akan
 # dilayani begitu blok Caddy jadi `reverse_proxy 127.0.0.1:8094`.
@@ -21,6 +20,36 @@ LOG="/srv/qouver/apps/fond/logs/deploy.log"
 APP_DIR="/srv/qouver/apps/fond"
 mkdir -p "$APP_DIR/logs"
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG"; }
+
+# CI publishes an image only after every gate job is green, and the push reaches
+# this host before that. A tag that is not in the registry yet is therefore
+# waited for, not read as "this half did not change": the single attempt used to
+# keep the previous revision for good whenever the gate was slower than the
+# webhook. Anything other than a missing tag (auth, network, 5xx) fails at once.
+IMAGE_WAIT_ATTEMPTS="${IMAGE_WAIT_ATTEMPTS:-45}"   # 45 x 20s = 15 min
+
+# 0 = pulled, 1 = still absent after the window, 2 = a real pull error
+pull_when_published() {
+  local ref="$1" out="$2" attempt=1
+  while :; do
+    if podman pull "$ref" >"$out" 2>&1; then return 0; fi
+    if ! grep -qiE 'manifest unknown|no such manifest|manifest for .* not found|name unknown' "$out"; then
+      return 2
+    fi
+    [ "$attempt" -lt "$IMAGE_WAIT_ATTEMPTS" ] || return 1
+    log "==> $ref belum ada di registry (gate atau job image masih berjalan), percobaan $attempt dari $IMAGE_WAIT_ATTEMPTS"
+    attempt=$((attempt + 1))
+    sleep 20
+  done
+}
+
+# A tag is a file name until the bytes state their own digest. Resolve the digest
+# of what was just pulled, then verify and tag that digest, so a tag moved
+# between pull and verify cannot point the local tag at unverified bytes.
+pulled_digest() {
+  podman image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2>/dev/null \
+    | grep -F '@sha256:' | head -1
+}
 
 # ── ops events (fond observability) ──────────────────────────────────────────
 # deploy.start / deploy.ok / deploy.fail go to fond's ingest endpoint.
@@ -252,20 +281,58 @@ for unit in fond-api.container fond-web.container; do
   fi
 done
 
-# ── 1. API (build image di VPS) ──
+# ── 1. API (image dari CI, bukan build di VPS) ──
 if echo "$CHANGED_FILES" | grep -q "^apps/api/" || [ "$IS_FIRST" -eq 1 ]; then
-  log "==> Build API (image)..."
-  cd "$MONO_DIR/apps/api"
-  # Simpan tag image lama untuk auto-rollback bila start/healthcheck gagal
-  if podman image exists localhost/fond-api:local; then
-    podman tag localhost/fond-api:local localhost/fond-api:prev 2>/dev/null || true
-  fi
-  /srv/qouver/bin/qouver-build-lock fond -- podman build -t localhost/fond-api:local . 2>&1 | tail -15 | tee -a "$LOG"
-  systemctl --user restart fond-api 2>&1 | tee -a "$LOG"
-  sleep 4
-  systemctl --user is-active fond-api 2>&1 | tee -a "$LOG"
+  API_IMAGE="ghcr.io/nferdazel/fond-api:sha-${NEW_REV:0:7}"
+  PULL_OUT="$(mktemp)"
+  log "==> api: pulling $API_IMAGE"
+  RC=0
+  pull_when_published "$API_IMAGE" "$PULL_OUT" || RC=$?
+  if [ "$RC" = "0" ]; then
+    rm -f "$PULL_OUT"
+    API_DIGEST="$(pulled_digest "$API_IMAGE")"
+    if [ -z "$API_DIGEST" ]; then
+      log "==> ERROR: image $API_IMAGE tertarik tetapi tidak menyebut digest-nya — container lama tidak disentuh"
+      ops_post deploy.fail error 1 "$(ms_since_start)"
+      exit 1
+    fi
+    IMAGE_REV="$(podman inspect -f '{{ index .Labels "org.opencontainers.image.revision" }}' "$API_DIGEST" 2>/dev/null || true)"
+    if [ "$IMAGE_REV" != "$NEW_REV" ]; then
+      log "==> ERROR: image $API_IMAGE memuat revisi '${IMAGE_REV}', payload $NEW_REV — container lama tidak disentuh"
+      ops_post deploy.fail error 1 "$(ms_since_start)"
+      exit 1
+    fi
+    if ! cosign verify "$API_DIGEST" \
+      --certificate-identity-regexp "^https://github.com/nferdazel/fond/" \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null 2>&1; then
+      log "==> ERROR: cosign verify gagal untuk $API_DIGEST — container lama tidak disentuh"
+      ops_post deploy.fail error 1 "$(ms_since_start)"
+      exit 1
+    fi
+    # Simpan tag image lama untuk auto-rollback bila start/healthcheck gagal
+    if podman image exists localhost/fond-api:local; then
+      podman tag localhost/fond-api:local localhost/fond-api:prev 2>/dev/null || true
+    fi
+    podman tag "$API_DIGEST" localhost/fond-api:local
+    podman rmi "$API_IMAGE" >/dev/null 2>&1 || true
+    log "==> api image pulled, digest ${API_DIGEST##*@} verified and tagged :local (revision $IMAGE_REV)"
+    systemctl --user restart fond-api 2>&1 | tee -a "$LOG"
+    sleep 4
+    systemctl --user is-active fond-api 2>&1 | tee -a "$LOG"
 
-  wait_healthy
+    wait_healthy
+  elif [ "$RC" = "1" ]; then
+    # Masih tidak ada setelah seluruh jendela tunggu: gate merah, atau commit ini
+    # tidak menghasilkan image API. Keduanya berarti container lama tetap melayani.
+    log "==> api: image $API_IMAGE belum ada di registry setelah menunggu ${IMAGE_WAIT_ATTEMPTS} x 20s, container lama dibiarkan: $(tail -1 "$PULL_OUT")"
+    rm -f "$PULL_OUT"
+  else
+    TAIL_OUT="$(tail -3 "$PULL_OUT" 2>/dev/null || true)"
+    rm -f "$PULL_OUT"
+    log "==> ERROR: pull image API gagal (registry/auth), deploy dihentikan: $TAIL_OUT"
+    ops_post deploy.fail error 1 "$(ms_since_start)"
+    exit 1
+  fi
 fi
 
 # Bila unit berubah tapi API tidak di-restart di blok atas, terapkan unit baru.
@@ -278,52 +345,70 @@ if [ "$UNIT_CHANGED" -eq 1 ] && ! echo "${CHANGED_FILES:-}" | grep -q "^apps/api
 fi
 
 # ── 2. Web (statis) ──
+# Build hanya terjadi di GitHub: image web yang sudah dibangun + ditandatangani CI ditarik,
+# label revisinya diperiksa, pohon statisnya diekstrak ke folder yang dilayani Caddy, lalu
+# image yang sama dipakai unit fond-web. Host tidak lagi menjalankan `pnpm build`.
 if echo "$CHANGED_FILES" | grep -q "^apps/web/" || [ "$IS_FIRST" -eq 1 ]; then
-  log "==> Build web (static)..."
-  cd "$MONO_DIR"
-  pnpm install --frozen-lockfile 2>&1 | tail -5 | tee -a "$LOG"
-  pnpm --filter fond-web build 2>&1 | tail -10 | tee -a "$LOG"
-
-  if [ -d "$MONO_DIR/apps/web/build" ]; then
-    WEB_NEW="$APP_DIR/web.new"
-    rm -rf "$WEB_NEW"
-    cp -a "$MONO_DIR/apps/web/build" "$WEB_NEW"
-    rm -rf "$APP_DIR/web.prev"
-    [ -d "$APP_DIR/web" ] && mv "$APP_DIR/web" "$APP_DIR/web.prev"
-    mv "$WEB_NEW" "$APP_DIR/web"
-    # SELinux: file baru berlabel var_t -> tidak bisa dibaca Caddy.
-    # Terapkan httpd_sys_content_t (fcontext sudah didefinisikan di server).
-    restorecon -RF "$APP_DIR/web/" 2>&1 | tail -2 | tee -a "$LOG" || true
-    log "==> web swapped"
-  else
-    log "==> ERROR: build web tidak menghasilkan folder build/"
-    exit 1
-  fi
-
-  # ── 2b. Web image (nginx, GHCR) ──
-  # Pull fail-closed: hanya "manifest unknown" berarti "commit ini belum punya
-  # image" (job image-web di CI belum selesai), dan itu tidak menggagalkan
-  # deploy karena folder statis di atas sudah melayani prod. Registry atau auth
-  # yang mati bukan alasan untuk sukses palsu: deploy berhenti di sini.
-  if [ -n "${NEW_REV:-}" ]; then
-    WEB_IMAGE="ghcr.io/nferdazel/fond-web:sha-${NEW_REV:0:7}"
-    WEB_LOCAL="localhost/fond-web:local"
-    PULL_LOG="$APP_DIR/logs/web-pull.last"
-    if podman pull "$WEB_IMAGE" >"$PULL_LOG" 2>&1; then
-      if podman image exists "$WEB_LOCAL"; then
-        podman tag "$WEB_LOCAL" localhost/fond-web:prev 2>/dev/null || true
-      fi
-      podman tag "$WEB_IMAGE" "$WEB_LOCAL"
-      log "==> web image: $WEB_IMAGE -> $WEB_LOCAL digest=$(podman image inspect --format '{{.Digest}}' "$WEB_LOCAL" 2>/dev/null || echo unknown)"
-      systemctl --user restart fond-web 2>&1 | tee -a "$LOG"
-      wait_healthy_web "$NEW_REV"
-    elif grep -qiE 'manifest unknown|no such manifest|manifest for .* not found' "$PULL_LOG"; then
-      log "==> web image: $WEB_IMAGE belum ada di registry, web lama dibiarkan: $(tail -1 "$PULL_LOG")"
-    else
-      log "==> ERROR: pull web image gagal (registry/auth), deploy dihentikan: $(tail -1 "$PULL_LOG")"
+  WEB_IMAGE="ghcr.io/nferdazel/fond-web:sha-${NEW_REV:0:7}"
+  WEB_LOCAL="localhost/fond-web:local"
+  PULL_LOG="$APP_DIR/logs/web-pull.last"
+  log "==> web: pulling $WEB_IMAGE"
+  RC=0
+  pull_when_published "$WEB_IMAGE" "$PULL_LOG" || RC=$?
+  if [ "$RC" = "0" ]; then
+    WEB_DIGEST="$(pulled_digest "$WEB_IMAGE")"
+    if [ -z "$WEB_DIGEST" ]; then
+      log "==> ERROR: image web $WEB_IMAGE tertarik tetapi tidak menyebut digest-nya — web lama tidak disentuh"
       ops_post deploy.fail error 1 "$(ms_since_start)"
       exit 1
     fi
+    # Tag sha-<7> hanya nama berkas sampai image membuktikan commit-nya sendiri.
+    WEB_REV="$(podman inspect -f '{{ index .Labels "org.opencontainers.image.revision" }}' "$WEB_DIGEST" 2>/dev/null || true)"
+    if [ "$WEB_REV" != "$NEW_REV" ]; then
+      log "==> ERROR: image web $WEB_IMAGE memuat revisi '${WEB_REV}', payload $NEW_REV — web lama tidak disentuh"
+      ops_post deploy.fail error 1 "$(ms_since_start)"
+      exit 1
+    fi
+    if ! cosign verify "$WEB_DIGEST" \
+      --certificate-identity-regexp "^https://github.com/nferdazel/fond/" \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null 2>&1; then
+      log "==> ERROR: cosign verify gagal untuk $WEB_DIGEST — web lama tidak disentuh"
+      ops_post deploy.fail error 1 "$(ms_since_start)"
+      exit 1
+    fi
+
+    WEB_CTR="fond-web-extract.$$"
+    podman rm -f "$WEB_CTR" >/dev/null 2>&1 || true
+    podman create --name "$WEB_CTR" "$WEB_DIGEST" >/dev/null
+    WEB_NEW="$APP_DIR/web.new"
+    rm -rf "$WEB_NEW"
+    mkdir -p "$WEB_NEW"
+    podman cp "$WEB_CTR:/usr/share/nginx/html/." "$WEB_NEW/"
+    podman rm -f "$WEB_CTR" >/dev/null
+    rm -rf "$APP_DIR/web.prev"
+    if [ -d "$APP_DIR/web" ]; then mv "$APP_DIR/web" "$APP_DIR/web.prev"; fi
+    mv "$WEB_NEW" "$APP_DIR/web"
+    # SELinux: file baru berlabel var_t -> tidak bisa dibaca Caddy.
+    restorecon -RF "$APP_DIR/web/" 2>&1 | tail -2 | tee -a "$LOG" || true
+    log "==> web swapped from $WEB_DIGEST (revision $WEB_REV)"
+
+    # ── 2b. Unit fond-web memakai image yang sama ──
+    if podman image exists "$WEB_LOCAL"; then
+      podman tag "$WEB_LOCAL" localhost/fond-web:prev 2>/dev/null || true
+    fi
+    podman tag "$WEB_DIGEST" "$WEB_LOCAL"
+    podman rmi "$WEB_IMAGE" >/dev/null 2>&1 || true
+    log "==> web image: $WEB_IMAGE -> $WEB_LOCAL digest=$(podman image inspect --format '{{.Digest}}' "$WEB_LOCAL" 2>/dev/null || echo unknown)"
+    systemctl --user restart fond-web 2>&1 | tee -a "$LOG"
+    wait_healthy_web "$NEW_REV"
+  elif [ "$RC" = "1" ]; then
+    # Masih tidak ada setelah seluruh jendela tunggu: gate merah, atau commit ini
+    # tidak menghasilkan image web. Web lama tetap melayani.
+    log "==> web: image $WEB_IMAGE belum ada di registry setelah menunggu ${IMAGE_WAIT_ATTEMPTS} x 20s, web lama dibiarkan: $(tail -1 "$PULL_LOG")"
+  else
+    log "==> ERROR: pull web image gagal (registry/auth), deploy dihentikan: $(tail -1 "$PULL_LOG")"
+    ops_post deploy.fail error 1 "$(ms_since_start)"
+    exit 1
   fi
 fi
 
