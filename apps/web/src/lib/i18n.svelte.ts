@@ -261,17 +261,6 @@ export const en: Dict = {
   'server.noData': 'No data',
   'server.category': 'Category',
 
-  'cms.title': 'Blog',
-  'cms.lead': 'Coming soon.',
-  'cms.body': 'Articles for qouver.com will be written and published from here.',
-  'cms.eyebrow': 'Content',
-  'cms.sheet': 'CMS',
-  'cms.colTitle': 'Title',
-  'cms.colLanguage': 'Language',
-  'cms.colUpdated': 'Updated',
-  'cms.nothing': 'Nothing is published yet. Posts, in Markdown, will land here.',
-  'cms.notScheduled': 'Not scheduled, not half-built: no backend exists for it.',
-
   'error.docTitle': 'Error · fond',
   'error.title': 'Something went wrong',
   'error.body': 'The page could not be shown.',

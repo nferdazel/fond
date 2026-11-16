@@ -15,8 +15,7 @@
     { href: '/', key: 'nav.overview' },
     { href: '/work', key: 'nav.work' },
     { href: '/invoice', key: 'nav.billing' },
-    { href: '/server', key: 'nav.server' },
-    { href: '/cms', key: 'cms.title' }
+    { href: '/server', key: 'nav.server' }
   ];
 
   let menuOpen = $state(false);
