@@ -8,7 +8,7 @@
 ## Kalau kosong, migrasi dilewati dan itu dicatat di log — supaya menjalankan app
 ## tanpa direktori migrasi tetap mungkin, tanpa diam-diam melewati sesuatu.
 
-import std/[asyncdispatch, os]
+import std/[asyncdispatch, os, posix]
 
 import auth/filter
 import config
@@ -24,7 +24,22 @@ import routes/[auth, clients, health, heartbeat, invoices, monitors, ops,
   payments, ping, projects, server, summary]
 import server/stream
 
-proc main() =
+# ── Graceful shutdown ──
+# Di container proses ini adalah PID 1, dan kernel mengabaikan sinyal tanpa
+# handler yang ditujukan ke PID 1 (signal(7), "The special case for init").
+# Tanpa handler, SIGTERM dari `podman stop` tidak pernah menghentikan proses:
+# app tetap melayani request sampai timeout 10 detik habis, lalu SIGKILL —
+# container mati dengan 137 dan OnFailure memicu alarm deploy gagal.
+#
+# Handler hanya menyalakan flag (async-signal-safe); loop di `main` yang
+# melakukan shutdown dan `quit(0)`. SIGKILL tetap tidak bisa ditangkap, jadi
+# tanda OOM tidak tersamarkan.
+var berhenti {.global, volatile.}: bool = false
+
+proc mintaBerhenti(sig: cint) {.noconv.} =
+  berhenti = true
+
+proc main() {.async.} =
   # `ops-token` is an admin command on the same binary: it must exit without
   # binding a port (AC-1.10), so it is handled before anything starts.
   let params = commandLineParams()
@@ -35,6 +50,10 @@ proc main() =
 
   let cfg = loadConfig()
   let conn = openDb(cfg)
+
+  # Dipasang sebelum apa pun berjalan: stop saat migrasi juga harus bersih.
+  discard signal(SIGTERM, mintaBerhenti)
+  discard signal(SIGINT, mintaBerhenti)
 
   ping.registerRoutes()
   health.registerRoutes(conn)
@@ -69,6 +88,24 @@ proc main() =
   startStreamer(cfg)
 
   log.info("fond-api (nim) profil=" & cfg.profile & " port=" & $cfg.port)
-  waitFor start(cfg.port)
+  let server = start(cfg.port)
 
-main()
+  # Satu-satunya tempat event loop berjalan: selama menunggu sinyal, `sleepAsync`
+  # menyerahkan kendali ke dispatcher sehingga penerima koneksi tetap melayani.
+  while not berhenti and not server.finished:
+    await sleepAsync(100)
+
+  if server.finished:
+    # Listener berhenti sendiri (mis. port sudah terpakai): teruskan error-nya
+    # supaya systemd melihat start yang gagal, bukan shutdown yang bersih.
+    await server
+    quit(1)
+
+  log.info("shutdown: sinyal berhenti diterima, keluar 0")
+  # Keluar segera: exit menutup listener, koneksi DB dan semua loop (scheduler,
+  # ops writer, SSE). Urutan berhenti bertahap tidak dibutuhkan karena tidak ada
+  # yang harus di-flush — event ops yang belum terkirim maksimal berumur 50 ms.
+  conn.close()
+  quit(0)
+
+waitFor main()
