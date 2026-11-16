@@ -245,6 +245,7 @@ export const en: Dict = {
   'server.stateElevated': 'Elevated',
   'server.stateCritical': 'Critical',
   'server.stateNone': 'No data',
+  'server.localTime': 'Local time',
   'server.flowTitle': 'Workflow',
   'server.layersTitle': 'Services',
   'server.name': 'Name',

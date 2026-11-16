@@ -46,6 +46,10 @@
   let copiedTokenId = $state<number | null>(null);
   let lastSampleAt = $state<number | null>(null);
   let nowTick = $state(Date.now());
+  // The clock lives here, not in the shared topbar: on this page uptime,
+  // incident times and the probe cadence are all read in this timezone.
+  let localTime = $state('');
+  let localTimeFull = $state('');
 
   const staleAge = $derived(
     lastSampleAt === null ? 0 : Math.max(0, Math.round((nowTick - lastSampleAt) / 1000))
@@ -137,6 +141,32 @@
   onMount(() => {
     load(cachedStatus !== undefined || cachedMonitors !== undefined);
     measureClientRtt();
+    const tick = () => {
+      const now = new Date();
+      localTime = new Intl.DateTimeFormat('en-GB', {
+        weekday: 'short',
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      })
+        .format(now)
+        .replace(',', '');
+      localTimeFull = new Intl.DateTimeFormat('en-GB', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+      }).format(now);
+    };
+    tick();
+    const timeTimer = setInterval(tick, 30_000);
+
     const rttTimer = setInterval(measureClientRtt, 12000);
     // Keeps the stale age honest without any animation running.
     const clockTimer = setInterval(() => (nowTick = Date.now()), 1000);
@@ -150,6 +180,7 @@
       () => (live = false)
     );
     return () => {
+      clearInterval(timeTimer);
       clearInterval(rttTimer);
       clearInterval(clockTimer);
       closeStream?.();
@@ -381,6 +412,11 @@
       {:else}
         <span class="machine-group clock">{lastRefresh || '—'}{tzLabel ? ` ${tzLabel}` : ''}</span>
       {/if}
+      <span
+        class="machine-clock"
+        title={localTimeFull}
+        aria-label="{t('server.localTime')}: {localTimeFull}">{localTime}</span
+      >
     </div>
 
     <!-- Main grid: topology and host meters on the left, monitor rack on the right -->
@@ -691,6 +727,15 @@
 
   .machine-group.clock {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Right-aligned on the band: the same characters the topbar used to show,
+     now next to the numbers they qualify. */
+  .machine-clock {
+    margin-left: auto;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   /* The stream is gone: absence of the live figure is the signal, nothing pulses. */

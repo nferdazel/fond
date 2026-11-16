@@ -19,7 +19,6 @@
   ];
 
   let menuOpen = $state(false);
-  let clock = $state('');
   let scrollProgress = $state(0);
 
   const isLoginPage = $derived(page.url.pathname === '/login');
@@ -41,23 +40,7 @@
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
-
-    const tick = () => {
-      clock = new Intl.DateTimeFormat('en-GB', {
-        weekday: 'short',
-        day: '2-digit',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false
-      })
-        .format(new Date())
-        .replace(',', '');
-    };
-    tick();
-    const id = setInterval(tick, 30_000);
     return () => {
-      clearInterval(id);
       window.removeEventListener('scroll', onScroll);
       if (frame) cancelAnimationFrame(frame);
     };
@@ -129,7 +112,6 @@
       </nav>
 
       <div class="topright">
-        <span class="clock mono" aria-hidden="true">{clock}</span>
         <button
           type="button"
           class="iconbtn"
@@ -296,12 +278,6 @@
     gap: var(--space-3);
     font-size: var(--fs-data);
     color: var(--text-muted);
-  }
-
-  .clock {
-    font-size: var(--fs-data);
-    color: var(--text-muted);
-    white-space: nowrap;
   }
 
   /* The rail's rule, promoted to a page-level motif: how far down you are. */
@@ -493,10 +469,6 @@
 
     .topright {
       height: 52px;
-    }
-
-    .clock {
-      display: none;
     }
 
     .scroll-progress {
