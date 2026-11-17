@@ -41,7 +41,7 @@ export async function runJourneyBilling(client: TestHttpClient): Promise<void> {
     items: [],
   });
   assertEqual(zeroItems.status, 400, 'Zero items must return 400');
-  assertContains(zeroItems.data?.error || zeroItems.rawText, 'invoice harus punya minimal satu item');
+  assertContains(zeroItems.data?.error || zeroItems.rawText, 'invoice must have at least one item');
 
   const negPrice = await client.post('Invoice negative unitPrice', '/api/invoices', {
     clientId,
@@ -61,7 +61,7 @@ export async function runJourneyBilling(client: TestHttpClient): Promise<void> {
     items: [{ description: 'Item', quantity: 1, unitPrice: 1000.0 }],
   });
   assertEqual(badTax.status, 400, 'Unreasonable tax rate must return 400');
-  assertContains(badTax.data?.error || badTax.rawText, 'tarif pajak tidak wajar');
+  assertContains(badTax.data?.error || badTax.rawText, 'unreasonable tax rate');
 
   // 3. Create Invoice with multiple line items & verify financial calculations
   console.log('-> [3.3] Creating invoice with 3 line items and verifying financial calculations...');
@@ -197,7 +197,7 @@ export async function runJourneyBilling(client: TestHttpClient): Promise<void> {
   console.log('-> [3.8] Testing financial deletion guard (cannot delete invoice with payments)...');
   const deleteBlocked = await client.delete('Delete invoice with payments', `/api/invoices/${invoiceId}`);
   assertEqual(deleteBlocked.status, 409, 'Deleting invoice with payments must fail 409 Conflict');
-  assertContains(deleteBlocked.data?.error || deleteBlocked.rawText, 'invoice punya pembayaran');
+  assertContains(deleteBlocked.data?.error || deleteBlocked.rawText, 'invoice has payments; delete them first');
 
   // Delete payment 2 -> invoice should revert to 'sent'
   console.log('-> [3.9] Deleting payment 2: verifying invoice status reverts to sent...');

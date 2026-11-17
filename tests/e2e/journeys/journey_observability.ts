@@ -122,7 +122,7 @@ export async function runJourneyObservability(client: TestHttpClient): Promise<v
     { sendCookie: false }
   );
   assertEqual(invalidHeartbeat.status, 404, 'Invalid push token must return 404');
-  assertContains(invalidHeartbeat.data?.error || invalidHeartbeat.rawText, 'token tidak dikenal');
+  assertContains(invalidHeartbeat.data?.error || invalidHeartbeat.rawText, 'unknown token');
 
   console.log('-> [4.6] Sending legitimate heartbeat push...');
   const heartbeatRes = await client.post(

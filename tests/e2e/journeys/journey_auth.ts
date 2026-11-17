@@ -37,7 +37,7 @@ export async function runJourneyAuth(client: TestHttpClient): Promise<void> {
   for (const ep of protectedEndpoints) {
     const res = await client.get(ep.name, ep.path, { sendCookie: false });
     assertEqual(res.status, 401, `${ep.name} should return 401`);
-    assertEqual(res.data?.error, 'harus login', `${ep.name} error message`);
+    assertEqual(res.data?.error, 'login required', `${ep.name} error message`);
   }
 
   // 2. /api/auth/me without session: contract specifies 401 with empty body
@@ -76,7 +76,7 @@ export async function runJourneyAuth(client: TestHttpClient): Promise<void> {
     password: 'password',
   }, { sendCookie: false });
   assertEqual(dupBootstrap.status, 409, 'Duplicate bootstrap must return 409');
-  assertEqual(dupBootstrap.data?.error, 'bootstrap sudah dilakukan', 'Duplicate bootstrap error message');
+  assertEqual(dupBootstrap.data?.error, 'bootstrap already completed', 'Duplicate bootstrap error message');
 
   // 4. Invalid login rejection
   console.log('-> [1.5] Testing login with blank credentials (400 Bad Request)...');
@@ -89,7 +89,7 @@ export async function runJourneyAuth(client: TestHttpClient): Promise<void> {
     password: 'wrong_password_here',
   }, { sendCookie: false });
   assertEqual(wrongLogin.status, 401, 'Wrong password must return 401');
-  assertEqual(wrongLogin.data?.error, 'kredensial salah', 'Wrong password error message');
+  assertEqual(wrongLogin.data?.error, 'invalid credentials', 'Wrong password error message');
 
   // 5. Valid login & session cookie management
   console.log('-> [1.7] Testing valid login and session cookie capture...');

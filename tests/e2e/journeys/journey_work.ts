@@ -60,7 +60,7 @@ export async function runJourneyWork(client: TestHttpClient): Promise<WorkContex
     status: 'active',
   });
   assertEqual(badProject.status, 400, 'Project for invalid client must return 400');
-  assertContains(badProject.data?.error || badProject.rawText, 'klien tidak ditemukan');
+  assertContains(badProject.data?.error || badProject.rawText, 'client not found');
 
   console.log('-> [2.4] Creating projects linked to clients...');
   const project1Res = await client.post('Create project 1 for Client 1', '/api/projects', {
@@ -165,7 +165,7 @@ export async function runJourneyWork(client: TestHttpClient): Promise<WorkContex
   assertEqual(conflictDelete.status, 409, 'Deleting client with projects must return 409 Conflict');
   assertContains(
     conflictDelete.data?.error || conflictDelete.rawText,
-    'klien masih dipakai (mis. project)'
+    'client is still in use (e.g. a project)'
   );
 
   // 7. Cleanup Project 1 and Client 1

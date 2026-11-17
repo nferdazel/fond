@@ -1,49 +1,74 @@
-import { spawn, execSync, ChildProcess } from 'node:child_process';
+import { spawn, execSync, execFileSync, ChildProcess } from 'node:child_process';
 import { resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 
 export interface ServerInstance {
   url: string;
-  isManaged: boolean;
+  port: number;
   stop: () => Promise<void>;
 }
 
-export async function isServerAlive(url: string, timeoutMs = 1000): Promise<boolean> {
+function defaultPsqlCommand(): string {
+  if (process.env.FOND_E2E_PSQL) return process.env.FOND_E2E_PSQL;
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const res = await fetch(`${url}/api/ping`, { signal: controller.signal });
-    clearTimeout(timer);
-    return res.status === 200;
+    execSync('command -v psql', { stdio: 'ignore' });
+    return 'psql';
   } catch {
-    return false;
+    return 'docker exec -i pg18 psql -U postgres';
   }
 }
 
+/**
+ * Ensures fond-api is running.
+ * If customUrl is provided (e.g. from env), assumes server is already managed externally.
+ * Otherwise, compiles (if missing) and starts fond-api on a test port.
+ */
 export async function ensureServer(customUrl?: string): Promise<ServerInstance> {
-  const rootDir = resolve(import.meta.dirname, '../../..');
-  const port = process.env.FOND_E2E_PORT || '8099';
-  const url = customUrl || process.env.FOND_E2E_URL || `http://127.0.0.1:${port}`;
-
-  if (await isServerAlive(url, 1500)) {
-    console.log(`[ServerManager] Found already running fond-api at ${url}`);
+  if (customUrl) {
+    console.log(`[ServerManager] Using external fond-api at ${customUrl}`);
     return {
-      url,
-      isManaged: false,
+      url: customUrl.replace(/\/+$/, ''),
+      port: Number(new URL(customUrl).port) || 80,
+      stop: async () => {},
+    };
+  }
+
+  const rootDir = resolve(import.meta.dirname, '../../..');
+  const port = Number(process.env.TEST_PORT) || 8099;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  if (await isPortInUse(port)) {
+    console.log(`[ServerManager] Port ${port} is already in use. Assuming server is running.`);
+    return {
+      url: baseUrl,
+      port,
       stop: async () => {},
     };
   }
 
   console.log(`[ServerManager] Starting fond-api on port ${port}...`);
 
-  // Ensure DB fond_e2e exists
+  // Ensure DB fond_e2e exists. psql is not on PATH on every dev machine (Kiri runs
+  // Postgres inside the pg18 container), so defaultPsqlCommand() detects psql or falls
+  // back to pg18 docker container, with FOND_E2E_PSQL as explicit override.
+  const [psqlBin, ...psqlPrefix] = defaultPsqlCommand().trim().split(/\s+/);
+  const psql = (sql: string) =>
+    execFileSync(psqlBin, [...psqlPrefix, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c', sql], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
   try {
-    execSync('psql -d postgres -c "CREATE USER fond_app WITH PASSWORD \'fond_app\' SUPERUSER;" 2>/dev/null || true');
-    execSync('psql -d postgres -c "DROP DATABASE IF EXISTS fond_e2e WITH (FORCE);" 2>/dev/null || true');
-    execSync('psql -d postgres -c "CREATE DATABASE fond_e2e OWNER fond_app;" 2>/dev/null || true');
+    psql(
+      "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fond_app') THEN CREATE USER fond_app WITH PASSWORD 'fond_app' SUPERUSER; END IF; END $$;",
+    );
+    psql('DROP DATABASE IF EXISTS fond_e2e WITH (FORCE);');
+    psql('CREATE DATABASE fond_e2e OWNER fond_app;');
     console.log('[ServerManager] Reset PostgreSQL database fond_e2e.');
   } catch (err: any) {
-    console.warn(`[ServerManager] Warning setting up Postgres: ${err.message}`);
+    throw new Error(
+      `[ServerManager] Could not reset PostgreSQL database fond_e2e: ${(err.stderr || err.message || '').toString().trim()}. ` +
+        'Set FOND_E2E_PSQL if psql is not on PATH, e.g. FOND_E2E_PSQL="docker exec -i pg18 psql -U postgres".',
+    );
   }
 
   // Ensure binary exists
@@ -60,54 +85,71 @@ export async function ensureServer(customUrl?: string): Promise<ServerInstance> 
     DB_PORT: process.env.DB_PORT || '5432',
     DB_NAME: process.env.DB_NAME || 'fond_e2e',
     DB_USER: process.env.DB_USER || 'fond_app',
-    DB_PASSWORD: process.env.DB_PASSWORD || 'fond_app',
-    FOND_PROFILE: 'dev',
-    FOND_AUTH_COOKIE_SECURE: 'false',
+    DB_PASS: process.env.DB_PASS || 'fond_app',
+    FOND_PORT: String(port),
+    FOND_BIND: '127.0.0.1',
     FOND_MIGRATIONS_DIR: migrationsDir,
-    PORT: port,
+    FOND_PROFILE: 'dev',
+    FOND_SCHEDULER_ENABLED: 'true',
+    JWT_SECRET: process.env.JWT_SECRET || 'e2e-integration-test-secret-32-chars-long!!',
   };
 
-  const proc: ChildProcess = spawn(binPath, [], {
+  const child = spawn(binPath, [], {
     env,
     cwd: rootDir,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
-  proc.stdout?.on('data', (d) => {
-    console.log(`[fond:log] ${d.toString().trim()}`);
-  });
-  proc.stderr?.on('data', (d) => {
-    console.error(`[fond:err] ${d.toString().trim()}`);
+  child.stdout?.on('data', (d) => {
+    const msg = d.toString().trim();
+    if (process.env.DEBUG) console.log(`[fond:out] ${msg}`);
   });
 
-  // Wait for server to come up
-  const startWait = Date.now();
-  let up = false;
-  while (Date.now() - startWait < 12000) {
-    if (await isServerAlive(url, 500)) {
-      up = true;
-      break;
+  child.stderr?.on('data', (d) => {
+    const msg = d.toString().trim();
+    if (process.env.DEBUG || msg.includes('ERROR') || msg.includes('INFO')) {
+      console.log(`[fond:log] ${msg}`);
     }
-    await new Promise((r) => setTimeout(r, 200));
-  }
+  });
 
-  if (!up) {
-    proc.kill('SIGKILL');
-    throw new Error(`[ServerManager] fond-api failed to start at ${url} within 12 seconds.`);
+  // Wait for healthz
+  const maxAttempts = 30;
+  for (let i = 0; i < maxAttempts; i++) {
+    try {
+      const res = await fetch(`${baseUrl}/api/ping`);
+      if (res.ok) {
+        console.log(`[ServerManager] fond-api successfully running at ${baseUrl}`);
+        break;
+      }
+    } catch {
+      // ignore retry
+    }
+    await new Promise((r) => setTimeout(r, 100));
+    if (i === maxAttempts - 1) {
+      child.kill('SIGKILL');
+      throw new Error(`[ServerManager] fond-api failed to start on port ${port} within 3s`);
+    }
   }
-
-  console.log(`[ServerManager] fond-api successfully running at ${url}`);
 
   return {
-    url,
-    isManaged: true,
+    url: baseUrl,
+    port,
     stop: async () => {
       console.log('[ServerManager] Shutting down managed fond-api...');
-      proc.kill('SIGTERM');
+      child.kill('SIGTERM');
       await new Promise((r) => setTimeout(r, 500));
-      if (!proc.killed) {
-        proc.kill('SIGKILL');
+      if (!child.killed) {
+        child.kill('SIGKILL');
       }
     },
   };
+}
+
+async function isPortInUse(port: number): Promise<boolean> {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/ping`);
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
