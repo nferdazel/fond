@@ -122,8 +122,7 @@ secrets.
 - [`DESIGN.md`](DESIGN.md): the visual direction and the rules that follow from it.
 - [`AGENTS.md`](AGENTS.md): the engineering patterns a change has to follow.
 - [`BACKLOG.md`](BACKLOG.md): what is queued and what is deliberately not.
-- [`apps/api/README.md`](apps/api/README.md) and [`apps/web/README.md`](apps/web/README.md): per-app
-  notes, including local Postgres for the API.
+- [`apps/api/README.md`](apps/api/README.md): the API's own notes, including local Postgres.
 
 ## Security
 
