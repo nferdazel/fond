@@ -1,4 +1,4 @@
-# Kontribusi — fond
+# Kontribusi: fond
 
 Repo satu orang, tapi standarnya tetap.
 
@@ -6,7 +6,7 @@ Repo satu orang, tapi standarnya tetap.
 
 Repo ini dikerjakan solo: commit langsung ke `main`, lalu push saat diminta.
 CI (`.github/workflows/ci.yml`) berjalan pada setiap push dan **hanya menjalankan
-test** — bukan build/deploy. Deploy dipicu webhook setelah push.
+test**, bukan build/deploy. Deploy dipicu webhook setelah push.
 
 1. Commit kecil & fokus (micro-commit). Pesan jelas.
 2. Verifikasi hijau (lihat bawah) sebelum push.
@@ -20,7 +20,7 @@ Bila kelak ada kontributor lain: buat branch, PR ke `main`, CI harus hijau.
   PostgreSQL lokal; daftar DB per modul di `apps/api/AGENTS.md` §9). SQL hanya di
   repository.
 - **Kontrak HTTP**: `cd apps/api/tests/harness && ./diff.sh <url>` hijau
-  (`54 entri, 0 beda`) — wajib saat menyentuh rute/inti HTTP.
+  (`54 entri, 0 beda`), wajib saat menyentuh rute/inti HTTP.
 - **Web (Svelte/TS)**: `pnpm install --frozen-lockfile`, lalu `pnpm run check`,
   `pnpm test`, `pnpm run build`, dan `pnpm run format:check` hijau. TypeScript strict.
 - **Jangan commit** secret, `.env` asli, atau artefak build.
