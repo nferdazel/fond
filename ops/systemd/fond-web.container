@@ -10,6 +10,8 @@
 # oleh script), unit ini boleh tetap hidup di loopback.
 
 [Unit]
+# Same sink as fond-api: a web container that dies is user-visible downtime.
+OnFailure=alert@%N.service
 Description=fond web (static tree, nginx)
 After=network-online.target
 Wants=network-online.target
