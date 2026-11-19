@@ -207,6 +207,11 @@ Commands:
   ./task fmt            Format frontend code with Prettier
   ./task diff <url>     Verify golden harness diff (54 entries) against running API
   ./task ci             Run check + test + build sequentially
+  ./task gate           golden contract + shell syntax + secret scan + check (<= 90 s)
+  ./task gate-full      gate + test + build (the gate before a release)
+  ./task release [major|minor|patch] [--skip-check] [--push]
+                        bump VERSION, run gate-full, commit + annotated tag; never pushes
+                        unless --push is given
   ./task help           Show this help message
 EOF
 }
@@ -228,6 +233,11 @@ case "$cmd" in
   fmt)         cmd_fmt ;;
   diff)        cmd_diff "$@" ;;
   ci)          cmd_ci ;;
+  # Standard CI/CD v2.0: one gate and one release implementation, shared byte-identically with
+  # every other repo. See task.d/gate.sh and task.d/release.sh.
+  gate)        exec sh task.d/gate.sh gate ;;
+  gate-full)   exec sh task.d/gate.sh gate-full ;;
+  release)     exec sh task.d/release.sh "$@" ;;
   help|-h|--help) cmd_help ;;
   *)           die "Unknown command: $cmd. Run './task help' for available commands." ;;
 esac

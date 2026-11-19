@@ -14,6 +14,13 @@ not reconstructed here; the git history is the record for it.
 
 ### Changed
 
+- CI/CD v2.0: one local gate (`./task gate`, `./task gate-full`), one release mechanism
+  (`./task release`, no push without `--push`), the golden contract job renamed to `preflight`
+  and required by every expensive job.
+
+
+### Changed
+
 - Repository documentation moved to the shared standard: the README is reordered to the twelve
   sections, the link to a README that does not exist is dropped, and this file plus
   `CODE_OF_CONDUCT.md` are added.
