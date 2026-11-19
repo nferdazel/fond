@@ -209,7 +209,7 @@ Commands:
   ./task ci             Run check + test + build sequentially
   ./task gate           golden contract + shell syntax + secret scan + check (<= 90 s)
   ./task gate-full      gate + test + build (the gate before a release)
-  ./task release [major|minor|patch] [--skip-check] [--push]
+  ./task release [major|minor|patch] [--skip-check] [--push] [--current]
                         bump VERSION, run gate-full, commit + annotated tag; never pushes
                         unless --push is given
   ./task help           Show this help message
