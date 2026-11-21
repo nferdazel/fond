@@ -1,9 +1,23 @@
 # Harness golden capture + diff
 
 Harness ini adalah **lapisan verifikasi L2** (lihat `NIM_PLAN.local.md` §4): ambil
-respons app Java untuk semua endpoint, simpan sebagai *golden*, lalu bandingkan
-dengan respons binary Nim. Tujuannya: porting punya acceptance test otomatis —
-bukan "kelihatannya benar".
+respons app untuk semua endpoint, simpan sebagai *golden*, lalu bandingkan
+dengan respons binary yang sedang jalan. Tujuannya: porting punya acceptance test
+otomatis — bukan "kelihatannya benar".
+
+**Sumber golden sekarang binary Nim**, bukan app Java: app Java dihapus saat
+cutover 2026-10-13, jadi golden berfungsi sebagai baseline regresi. Entri yang
+menyimpang karena **seed** (bukan bentuk respons) diperbarui dengan capture ulang
+terhadap binary sekarang di DB kosong — jangan disunting tangan.
+
+Dua jebakan yang dulu membuat gate ini tidak mungkin lulus:
+
+- Seed monitor bergerak mengikuti migrasi (`V12`/`V14` rename dan hapus baris).
+  Kalau migrasi baru mengubah seed lagi, capture ulang — diff akan gagal keras
+  dengan `body beda` di `monitors_*`, bukan diam-diam lulus.
+- `server_status` memuat daftar `FOND_SERVER_SERVICES`. Golden mengikuti **nilai
+  bawaan kode**; bila env itu diisi berbeda saat diff, hasilnya beda dan itu
+  memang informasi (konfigurasi deploy berbeda dari bawaan), bukan golden basi.
 
 ```
 tests/harness/   skrip
@@ -42,31 +56,34 @@ baris request hanya informasi (diff menjalankan ulang `run_sequence` sendiri).
 ## Prasyarat
 
 - `curl`, `jq` (fallback `python3` kalau `jq` tidak ada).
-- App Java jalan di port alt dengan **DB uji `fond_nim`** — **JANGAN** DB produksi
-  (`fond`) dan **JANGAN** kredensial produksi. Lihat "Menjalankan app Java" di bawah.
+- App jalan di port alt dengan **DB uji** (`fond_baru`) — **JANGAN** DB produksi
+  (`fond`) dan **JANGAN** kredensial produksi. Lihat "Menjalankan app" di bawah.
 - DB target **KOSONG/fresh**: `capture.sh`/`diff.sh` mem-bootstrap owner pertama
-  dan seed sendiri. Urutan seed menghasilkan id deterministik (1,2,...).
+  dan seed sendiri. Urutan seed menghasilkan id deterministik (1,2,...). Dijalankan
+  dua kali di DB yang sama, seed gagal keras (`409`) — memang, bukan lulus diam-diam.
 
-## Menjalankan app Java (di VPS, container terpisah)
+## Menjalankan app (di VPS, container terpisah)
 
-Contoh perintah (sudah dipakai untuk capture ini). Ganti `<DB_PASSWORD>` dengan
-nilai `DB_PASSWORD` dari `/srv/qouver/apps/fond/env/fond-api.env` — **jangan**
-salin token Telegram (biar notifier no-op).
+Contoh perintah untuk binary Nim: DB uji dari nol, scheduler mati, lalu app di
+port alt. Ganti `<DB_PASSWORD>` dengan nilai `DB_PASSWORD` dari
+`/srv/qouver/apps/fond/env/fond-api.env` — **jangan** salin token Telegram
+(biar notifier no-op).
 
 ```sh
 # DB uji: buat dari nol
-podman exec qouver-postgres psql -U qouver -c "DROP DATABASE IF EXISTS fond_nim;"
-podman exec qouver-postgres psql -U qouver -c "CREATE DATABASE fond_nim OWNER fond_app;"
+podman exec qouver-postgres psql -U qouver -c "DROP DATABASE IF EXISTS fond_baru;"
+podman exec qouver-postgres psql -U qouver -c "CREATE DATABASE fond_baru OWNER fond_app;"
 
 cat > /tmp/harness.env <<EOF
 DB_HOST=qouver-postgres
 DB_PORT=5432
 DB_USER=fond_app
 DB_PASSWORD=<DB_PASSWORD>
-DB_NAME=fond_nim
-QUARKUS_PROFILE=prod
+DB_NAME=fond_baru
+FOND_PROFILE=prod
 FOND_AUTH_COOKIE_SECURE=false
-QUARKUS_SCHEDULER_ENABLED=false
+FOND_SCHEDULER_ENABLED=false
+FOND_MIGRATIONS_DIR=/app/db/migration
 EOF
 
 podman rm -f fond-api-harness 2>/dev/null || true
@@ -80,17 +97,14 @@ Dua env override itu **wajib**, keduanya diverifikasi:
   lewat http curl tidak akan mengirim cookie `Secure` balik. Dengan override,
   `Set-Cookie` jadi `fond_session=<token>;Version=1;Path=/;Max-Age=1209600;HttpOnly;SameSite=Strict`
   (**tanpa** `Secure`) — `capture.sh` memperingatkan bila atribut `Secure` ada.
-- `QUARKUS_SCHEDULER_ENABLED=false` — mematikan scheduler monitor (log:
-  `Simple scheduler is disabled by config property`). Tanpa ini, scheduler
-  mengecek 11 monitor tiap 60 dtk dan mengubah `check_result`/`incident`, sehingga
-  `GET /api/monitors` dan `/incidents` tidak stabil. Kontrak REST monitor tetap
-  ter-capture.
+- `FOND_SCHEDULER_ENABLED=false` — mematikan scheduler monitor (log:
+  `monitor: scheduler dimatikan`). Tanpa ini, scheduler mengecek monitor tiap
+  60 dtk dan mengubah `check_result`/`incident`, sehingga `GET /api/monitors` dan
+  `/incidents` tidak stabil. Kontrak REST monitor tetap ter-capture.
 
-Kalau app jalan di VPS dan skrip dijalankan lokal, buka tunnel:
-
-```sh
-ssh -N -L 8499:127.0.0.1:8499 sachiel@43.133.148.191
-```
+`FOND_SERVER_SERVICES` **tidak** perlu diisi: golden `server_status` mengikuti
+nilai bawaan kode (`fond,sds,cbs,qouver`). Isi env itu hanya bila kamu memang
+ingin membandingkan daftar layanan yang berbeda.
 
 ## Capture
 
@@ -164,7 +178,8 @@ dalam 54 berkas golden** (tiap endpoint bisa punya beberapa status: 200/201/204/
 
 Golden hanya stabil bila dijalankan dari **DB fresh** dengan urutan yang sama:
 
-- id klien=1,2 · project=1,2 · invoice=1,2 · payment=1,2 · monitor push=12 (monitor 1..11 dari migrasi V6/V7).
+- id klien=1,2 · project=1,2 · invoice=1,2 · payment=1,2 · monitor push=16 (13 monitor
+  dari migrasi V6/V7/V12 dengan id 1..16 — ada yang dihapus — lalu seed menambah satu, id 16).
 - Nomor invoice: `INV-<tahun>-<seq>` dengan seq = `MAX(...)+1` (deterministik).
 - Waktu: `createdAt`/`checkedAt` volatile → dinormalisasi.
 
