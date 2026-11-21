@@ -259,6 +259,8 @@ export const en: Dict = {
   'server.down': 'Down',
   'server.live': 'Live',
   'server.reconnecting': 'reconnecting',
+  'server.awaitingFirstCheck': 'Awaiting first check',
+  'server.streamLost': 'Live stream lost',
   'server.statusFailed': 'Host metrics could not be loaded.',
   'server.monitorsFailed': 'Monitors could not be loaded.',
   'server.incidentsFailed': 'Incidents could not be loaded.',

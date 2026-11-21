@@ -425,15 +425,34 @@
 <ErrorBanner message={error} />
 
 {#if loading}
-  <p class="muted">{t('app.loading')}</p>
+  <!-- Same loading shape as /work and /invoice: a rule that draws once, plus the
+       busy flag. Bare "Loading…" reads as a frozen page. -->
+  <div class="loading-state" aria-busy="true">
+    <div class="pulse-bar" aria-hidden="true"></div>
+    <p class="muted">{t('app.loading')}</p>
+  </div>
 {:else if host}
   <div class="page">
-    <!-- The machine line: one sentence, read left to right -->
-    <div class="machine-line" class:stale={isStale} role="status" aria-live="polite">
+    <!-- The machine line: one sentence, read left to right. NOT a live region:
+         staleAge ticks once a second and a polite announcement of "STALE 5s",
+         "STALE 6s" ... drowns every other message on the page. Only the fact
+         that changed is announced, from the hidden line below. -->
+    <div class="machine-line" class:stale={isStale}>
+      <span class="visually-hidden" role="status" aria-live="polite">
+        {#if checkedMonitors.length === 0}
+          {t('server.awaitingFirstCheck')}
+        {:else}
+          {t('server.servicesUp', { up: upCount, total: appMonitors.length })}
+        {/if}
+        {#if isStale}
+          · {t('server.streamLost')}{/if}
+        {#if streamState === 'reconnecting'}
+          · {t('server.reconnecting')}{/if}
+      </span>
       <span class="machine-host">{HOST_LABEL}</span>
       <span class="machine-sep" aria-hidden="true">·</span>
       {#if checkedMonitors.length === 0}
-        <span class="machine-group muted">awaiting first check</span>
+        <span class="machine-group muted">{t('server.awaitingFirstCheck')}</span>
       {:else}
         <span class="machine-group" class:fault={faultCount > 0}
           >{upCount}/{appMonitors.length} up</span
@@ -719,6 +738,36 @@
     flex: 1 1 auto;
     min-height: 0;
     gap: var(--space-3);
+  }
+
+  /* Loading: the same draw-once bar as /work and /invoice, not a loop. A screen
+     that already streams data does not need a second, repeating animation. */
+  .loading-state {
+    padding: var(--space-5) 0;
+  }
+
+  .pulse-bar {
+    height: 3px;
+    width: 6rem;
+    background: var(--accent);
+    margin-bottom: var(--space-2);
+    transform-origin: left;
+    animation: barDraw var(--motion-slow) both;
+  }
+
+  @keyframes barDraw {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pulse-bar {
+      animation: none;
+    }
   }
 
   /* =========================================================================

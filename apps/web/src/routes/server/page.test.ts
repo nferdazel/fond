@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/svelte';
 import ServerPage from './+page.svelte';
+import { cache } from '$lib/cache';
 
 const monitor = (over: Record<string, unknown> = {}) => ({
   id: 1,
@@ -117,5 +118,41 @@ describe('server page', () => {
 
     await waitFor(() => expect(screen.getByText('FAILED')).toBeInTheDocument());
     expect(screen.queryByText('COPIED')).not.toBeInTheDocument();
+  });
+
+  it('announces the machine state once, not the ticking age', async () => {
+    vi.stubGlobal('fetch', stubFetch({ statusFails: false }));
+    render(ServerPage);
+    await waitFor(() => expect(screen.getByText(/^load /)).toBeInTheDocument());
+
+    // One polite region, and it holds the fact that changed, never staleAge:
+    // a live region containing a 1 s clock re-announces for as long as the
+    // stream is down and drowns every other message on the page.
+    const regions = document.querySelectorAll('[aria-live]');
+    expect(regions).toHaveLength(1);
+    expect(regions[0]).toHaveAttribute('role', 'status');
+    expect(regions[0].textContent).toMatch(/services up/);
+    expect(regions[0].textContent).not.toMatch(/\d+s\b/);
+
+    // The visible sentence is not a live region at all.
+    const line = document.querySelector('.machine-line');
+    expect(line).not.toHaveAttribute('role');
+    expect(line).not.toHaveAttribute('aria-live');
+  });
+
+  it('marks the loading state busy instead of printing bare text', async () => {
+    // An earlier test in this file warmed the cache; the loading branch only
+    // renders on a cold boot.
+    cache.clear();
+    // A request that never settles keeps the page in its loading state.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {}))
+    );
+    render(ServerPage);
+    const busy = document.querySelector('[aria-busy="true"]');
+    expect(busy).not.toBeNull();
+    // A rule that draws once is the only motion here; nothing loops.
+    expect(busy!.querySelector('.pulse-bar')).not.toBeNull();
   });
 });
