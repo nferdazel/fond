@@ -36,12 +36,6 @@ proc requireProject(db: Db, projectId: Option[int]) =
   if projectId.isSome and not freelanceRepo.projectExists(db, int64(projectId.get)):
     raiseApi(Http400, "project not found")
 
-proc fitsNumeric(value: Money, precision, scale: int): bool =
-  ## Padanan `InvoiceService.fitsNumeric`: bulatkan ke `scale` dulu (seperti
-  ## Postgres), lalu digit integer tidak boleh melebihi `precision - scale`.
-  let rounded = value.setScale(scale, rmHalfUp)
-  rounded.precision - scaleOf(rounded) <= precision - scale
-
 proc validate(inp: InvoiceInput) =
   ## Satu pesan pertama yang menang. Java menggabung SEMUA pelanggaran `@Valid`
   ## dengan "; " (urutan tak terjamin, `ValidationExceptionMapper`), jadi paritas

@@ -35,6 +35,10 @@ proc validate(inp: PaymentInput) =
   ## pesan bawaan Hibernate Validator.
   if inp.amount.isNone or inp.amount.get.signum <= 0:
     raiseApi(Http400, "amount: must be greater than 0")
+  if not fitsNumeric(inp.amount.get, 14, 2):
+    # `payment.amount` NUMERIC(14,2). Tanpa cek ini nilai 16 digit lolos ke
+    # Postgres, ditolak dengan `numeric field overflow`, dan rutenya menjawab 500.
+    raiseApi(Http400, "invalid data")
   if inp.paidAt.isNone or inp.paidAt.get.len == 0:
     # Jackson meng-coerce string KOSONG (bukan berisi spasi) menjadi null untuk
     # `LocalDate`, jadi `{"paidAt":""}` = tidak diisi → `@NotNull`.
@@ -47,6 +51,10 @@ proc validate(inp: PaymentInput) =
     # Java `@PositiveOrZero`: negatif ditolak. Tanpa cek ini, kurs negatif untuk
     # IDR ditelan `resolveRate` jadi 1 — klien tidak tahu isinya diabaikan.
     raiseApi(Http400, "exchangeRate: must be greater than or equal to 0")
+  if inp.exchangeRate.isSome and not fitsNumeric(inp.exchangeRate.get, 18, 6):
+    # `payment.exchange_rate` NUMERIC(18,6): 13 digit bulat tidak muat, dan
+    # Postgres menolaknya dengan 500 kosong.
+    raiseApi(Http400, "invalid data")
   if inp.payMethod.isSome and javaLen(inp.payMethod.get) > 100:
     raiseApi(Http400, "method: size must be between 0 and 100")
   if inp.note.isSome and javaLen(inp.note.get) > 500:
@@ -56,7 +64,12 @@ proc paymentValues(inp: PaymentInput): (string, Money, Money) =
   ## (currency, rate, amountIdr) dari input — dipakai create & update.
   let currency = if inp.currency.isSome: inp.currency.get else: "IDR"
   let rate = resolveRate(currency, inp.exchangeRate)
-  (currency, rate, toIdr(inp.amount.get, rate))
+  let amountIdr = toIdr(inp.amount.get, rate)
+  if not fitsNumeric(amountIdr, 16, 2):
+    # `payment.amount_idr` NUMERIC(16,2) adalah HASIL KALI amount x kurs, jadi
+    # dua nilai yang masing-masing muat bisa menghasilkan total yang tidak muat.
+    raiseApi(Http400, "invalid data")
+  (currency, rate, amountIdr)
 
 proc list*(db: Db): seq[Payment] =
   pay.findAll(db)

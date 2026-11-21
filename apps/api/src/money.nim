@@ -214,6 +214,20 @@ proc setScale*(m: Money, newScale: int, mode: RoundingMode = rmHalfUp): Money =
       outCoeff = addChecked(q, sign)
   Money(coeff: outCoeff, scale: newScale)
 
+proc fitsNumeric*(value: Money, precision, scale: int): bool =
+  ## true bila nilai muat kolom NUMERIC(precision, scale) — bulatkan ke `scale`
+  ## dulu (seperti Postgres), lalu digit integer tidak boleh melebihi
+  ## `precision - scale`. Padanan `InvoiceService.fitsNumeric`.
+  ##
+  ## Nilai yang terlalu juah untuk dibulatkan (mis. 20 digit) menghasilkan
+  ## `false`, bukan `MoneyError`: pemanggilnya sedang memvalidasi input, jadi
+  ## jawabannya "tidak muat", bukan proses 500.
+  try:
+    let rounded = value.setScale(scale, rmHalfUp)
+    rounded.precision - scaleOf(rounded) <= precision - scale
+  except MoneyError:
+    false
+
 # ── perbandingan ─────────────────────────────────────────────────────────────
 
 proc cmp*(a, b: Money): int =

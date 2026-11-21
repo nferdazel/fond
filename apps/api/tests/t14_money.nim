@@ -157,3 +157,21 @@ suite "bulat-balik teks -> Money -> teks":
     for bad in ["", "abc", "1.2.3", "1,5", "1e3", "-", "."]:
       expect MoneyError:
         discard parseMoney(bad)
+
+suite "fitsNumeric — batas kolom NUMERIC":
+
+  test "nilai muat dan tidak muat":
+    # `project.price` NUMERIC(14,2) / `hours` NUMERIC(8,2).
+    check fitsNumeric(p("999999999999.99"), 14, 2)
+    check not fitsNumeric(p("99999999999999.99"), 14, 2)
+    check fitsNumeric(p("999999.99"), 8, 2)
+    check not fitsNumeric(p("9999999.99"), 8, 2)
+    # Pembulatan ke skala kolom dilakukan dulu, seperti Postgres.
+    check fitsNumeric(p("999999999999.994"), 14, 2)
+
+  test "nilai ekstrem menjawab false, bukan MoneyError":
+    # Pemanggilnya memvalidasi input. Dulu `setScale(6)` di dalam validasi
+    # mengali koefisien 13 digit dengan 10^6, melewati int64, dan rutenya
+    # menjawab 500 untuk kurs 9999999999999.
+    check not fitsNumeric(p("9999999999999"), 18, 6)
+    check fitsNumeric(p("999999999999.999999"), 18, 6)

@@ -30,9 +30,11 @@ proc numberText(o: RawObject, key: string): Option[string] =
   else:
     some(v)
 
-proc moneyText(o: RawObject, key: string, ps: var seq[string]): Option[string] =
+proc moneyText(o: RawObject, key: string, ps: var seq[string],
+    precision, scale: int): Option[string] =
   ## Normalisasi uang lewat `money`; menambah masalah `@PositiveOrZero` bila
-  ## negatif. `none` bila tak ada/null.
+  ## negatif, dan `invalid data` bila nilai tak muat kolom NUMERIC-nya. `none`
+  ## bila tak ada/null.
   let raw = numberText(o, key)
   if raw.isNone:
     return none(string)
@@ -40,6 +42,9 @@ proc moneyText(o: RawObject, key: string, ps: var seq[string]): Option[string] =
     let m = parseMoney(raw.get)
     if m.signum < 0:
       ps.add key & ": must be greater than or equal to 0"
+      return none(string)
+    if not fitsNumeric(m, precision, scale):
+      ps.add "invalid data"
       return none(string)
     some(m.toPlainString())
   except MoneyError:
@@ -92,8 +97,8 @@ proc projectInput(o: RawObject): tuple[inp: ProjectInput, problems: seq[string]]
   if javaLen(name) > 200:
     ps.add "name: size must be between 0 and 200"
   let status = o.strValue("status")
-  let price = moneyText(o, "price", ps)
-  let hours = moneyText(o, "hours", ps)
+  let price = moneyText(o, "price", ps, 14, 2)
+  let hours = moneyText(o, "hours", ps, 8, 2)
   let currency = o.strValue("currency")
   if currency.isSome and currency.get.len != 3:
     ps.add "currency: size must be between 3 and 3"

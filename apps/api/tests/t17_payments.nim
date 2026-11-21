@@ -132,6 +132,31 @@ suite "validasi":
     expectApi(Http400, "note: size must be between 0 and 500"):
       discard paySvc.create(db, inp)
 
+  test "nilai di luar kolom NUMERIC -> 400, bukan 500 dari DB":
+    # payment.amount NUMERIC(14,2), exchange_rate NUMERIC(18,6),
+    # amount_idr NUMERIC(16,2). Sebelumnya semua nilai ini sampai ke Postgres,
+    # ditolak `numeric field overflow`, dan rutenya menjawab 500 kosong.
+    resetSchema(db)
+    let inv = makeInvoice("100000")
+
+    var inp = payInput(inv.id, "99999999999999.99") # 14 digit + 2 desimal
+    expectApi(Http400, "invalid data"):
+      discard paySvc.create(db, inp)
+
+    # Kurs sendiri di luar NUMERIC(18,6): 13 digit bulat tidak muat. Jumlahnya
+    # kecil, jadi yang gagal bukan kolom `amount` maupun `amount_idr`.
+    inp = payInput(inv.id, "0.01", "USD", "9999999999999")
+    expectApi(Http400, "invalid data"):
+      discard paySvc.create(db, inp)
+
+    # amount & kurs masing-masing muat, hasil kalinya tidak (amount_idr 16,2).    inp = payInput(inv.id, "99999999.99", "USD", "100000000")
+    expectApi(Http400, "invalid data"):
+      discard paySvc.create(db, inp)
+
+    # Tepat di batas tetap diterima.
+    inp = payInput(inv.id, "999999999999.99")
+    check paySvc.create(db, inp).id > 0
+
   test "batas yang DITERIMA & tanggal rusak bukan 'must not be null'":
     resetSchema(db)
     let inv = makeInvoice("100000")
