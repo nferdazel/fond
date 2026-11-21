@@ -341,6 +341,50 @@ suite "kontrak HTTP lintas modul":
     check code == 200
     check body.contains("\"status\": \"UP\"")
 
+  test "tanggal project tak sah -> 400, bukan 500 dari Postgres":
+    resetSchema(db)
+    discard bootstrapOwner(db, "harness", "Harness Owner",
+      "harness@example.test", "harness-secret")
+    let session = login(db, "harness", "harness-secret").get.token
+    ensureServer()
+
+    let base = "http://127.0.0.1:" & $TestPort
+    let jsonHdr = newHttpHeaders({"Content-Type": "application/json",
+      "Cookie": cookieName & "=" & session})
+
+    proc buat(kolom, tanggal: string): Future[ReqResult] {.async.} =
+      let klien = await oneRequest(HttpPost, base & "/api/clients",
+        "{\"name\":\"PT " & tanggal & "\"}", jsonHdr)
+      let cid = parseJson(klien.body)["id"].getInt
+      return await oneRequest(HttpPost, base & "/api/projects",
+        "{\"clientId\":" & $cid & ",\"name\":\"P\",\"" & kolom & "\":\"" &
+        tanggal & "\"}", jsonHdr)
+
+    var hasil: seq[tuple[label: string, code: int, body: string]]
+    proc skenario() {.async.} =
+      # Bentuk `YYYY-MM-DD` sah tetapi tanggalnya tidak ada: sebelumnya
+      # diteruskan ke Postgres, yang menolaknya, jadi rute menjawab 500.
+      for (kolom, tanggal) in [("startedAt", "2026-02-30"),
+          ("endedAt", "2026-13-01"), ("startedAt", "0000-00-00")]:
+        let r = await buat(kolom, tanggal)
+        hasil.add (kolom & "=" & tanggal, ord(r.code), r.body)
+      # Tanggal yang benar tetap diterima.
+      let sah = await oneRequest(HttpPost, base & "/api/clients",
+        "{\"name\":\"PT Sah\"}", jsonHdr)
+      let cid = parseJson(sah.body)["id"].getInt
+      let ok = await oneRequest(HttpPost, base & "/api/projects",
+        "{\"clientId\":" & $cid & ",\"name\":\"P\",\"startedAt\":\"2024-02-29\"}",
+        jsonHdr)
+      hasil.add ("startedAt=2024-02-29", ord(ok.code), ok.body)
+
+    waitFor skenario()
+
+    check hasil.len == 4
+    check hasil[0].code == 400
+    check hasil[1].code == 400
+    check hasil[2].code == 400
+    check hasil[3].code == 201
+
   test "A-51: kegagalan DB project -> 500 polos lewat HTTP":
     resetSchema(db)
     discard bootstrapOwner(db, "harness", "Harness Owner",

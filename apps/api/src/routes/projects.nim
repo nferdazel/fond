@@ -6,7 +6,8 @@
 ## `price`/`hours` dibaca sebagai LEKSEM angka dari badan permintaan (lewat
 ## `jsonraw`) lalu dinormalisasi `money.parseMoney` — tidak pernah float (D-03).
 
-import std/[asyncdispatch, httpcore, options, sequtils, strutils, tables, uri]
+import std/[asyncdispatch, httpcore, options, sequtils, strutils, tables, times,
+  uri]
 
 import ../db
 import ../freelance/[jsonraw, service, wire]
@@ -46,7 +47,10 @@ proc moneyText(o: RawObject, key: string, ps: var seq[string]): Option[string] =
     none(string)
 
 proc isIsoDate(s: string): bool =
-  ## Bentuk `YYYY-MM-DD` yang diterima `LocalDate` Jackson.
+  ## Tanggal `YYYY-MM-DD` yang benar-benar ada. Bentuk saja tidak cukup:
+  ## `2026-02-30` lolos bentuk lalu ditolak Postgres, dan rutenya menjawab 500
+  ## padahal itu input tak sah (sama seperti `issuedAt` invoice, yang dijawab
+  ## 400 "must be a valid ISO-8601 date").
   if s.len != 10 or s[4] != '-' or s[7] != '-':
     return false
   for i in 0 ..< 10:
@@ -54,7 +58,11 @@ proc isIsoDate(s: string): bool =
       continue
     if s[i] notin {'0' .. '9'}:
       return false
-  true
+  try:
+    discard parse(s, "yyyy-MM-dd")
+    true
+  except CatchableError:
+    false
 
 proc dateText(o: RawObject, key: string, ps: var seq[string]): Option[string] =
   let v = o.strValue(key)
