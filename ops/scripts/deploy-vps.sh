@@ -273,11 +273,17 @@ if [ "$REF" != "refs/heads/main" ]; then
   exit 0
 fi
 
-# Lock: satu deploy pada satu waktu (mencegah webhook berbalapan)
+# Lock: satu deploy pada satu waktu (mencegah webhook berbalapan). Tunggu sampai
+# 20 menit: push beruntun lebih baik mengantre daripada deploy-nya hilang, tapi
+# tunggunya harus kelihatan di log — dulu pesan gagalnya bilang "tanpa menunggu"
+# padahal `flock -w` menunggu 20 menit tanpa satu baris pun.
 exec 9>"$APP_DIR/.deploy.lock"
-if ! flock -w 1200 9; then
-  log "==> deploy lain sedang berjalan; keluar tanpa menunggu"
-  exit 1
+if ! flock -n 9; then
+  log "==> deploy lain sedang berjalan; menunggu lock sampai 20 menit"
+  if ! flock -w 1200 9; then
+    log "==> ERROR: deploy lain masih berjalan setelah 20 menit; keluar tanpa deploy"
+    exit 1
+  fi
 fi
 
 : "${FOND_GIT_URL:=github-fond:nferdazel/fond.git}"
