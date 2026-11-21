@@ -182,6 +182,27 @@ Golden hanya stabil bila dijalankan dari **DB fresh** dengan urutan yang sama:
   dari migrasi V6/V7/V12 dengan id 1..16 — ada yang dihapus — lalu seed menambah satu, id 16).
 - Nomor invoice: `INV-<tahun>-<seq>` dengan seq = `MAX(...)+1` (deterministik).
 - Waktu: `createdAt`/`checkedAt` volatile → dinormalisasi.
+- `server_status.200` berisi daftar `FOND_SERVER_SERVICES` **bawaan**; jangan
+  menyalakan `skyward` (atau layanan lain) saat menjalankan harness, atau entri
+  tambahan itu muncul sebagai beda yang bukan perubahan kontrak.
+
+## Golden di-capture ulang (2026-11-21)
+
+Golden aslinya capture dari app **Java**, yang sudah dihapus saat cutover
+2026-10-13. Tiga berkas (`monitors_raw.200`, `monitors_statuses.200`,
+`server_status.200`) masih memuat entri yang migrasi kemudian ubah: `V12`
+mengganti nama CBS→KRAN dan menghapus `Qouver WWW`, `V14` menghapus `Skyward`,
+dan `FOND_SERVER_SERVICES` bawaannya tidak menyertakan `skyward`. Akibatnya
+`dibandingkan: 54 entri golden, 0 beda` **tidak mungkin dicapai** di DB fresh,
+sehingga gate kontrak yang didokumentasikan di `CONTRIBUTING.md` dan
+`apps/api/AGENTS.md` §9 diabaikan orang.
+
+Ketiga berkas itu di-capture ulang dari biner Nim ini pada DB fresh dengan
+scheduler mati; 51 berkas lain tidak disentuh dan masih harus sama persis.
+Arti gate-nya sekarang: **regresi terhadap perilaku Nim yang berlaku**, bukan
+lagi parity terhadap Java untuk dua endpoint monitor dan satu endpoint server
+(keduanya sudah lama berbeda karena migrasi).
+
 
 ## Bukti harness bisa gagal
 
