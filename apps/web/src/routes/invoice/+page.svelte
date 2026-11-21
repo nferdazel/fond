@@ -32,7 +32,34 @@
   // Bottom-sheet modal untuk mobile
   let mobileFormOpen = $state(false);
 
+  /**
+   * Quantity and unit price are kept as typed. A number input collapses "2."
+   * to "2", so the decimal point never survived a keystroke, and a briefly
+   * empty field read as 0. These strings are coerced once, at submit.
+   */
+  type CellText = { quantity: string; unitPrice: string };
+
+  function cellText(it: InvoiceItemInput): CellText {
+    return { quantity: String(it.quantity), unitPrice: String(it.unitPrice) };
+  }
+
+  function parseCell(raw: string): number {
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  }
+
   let form = $state<InvoiceInput>(emptyForm());
+  let cellTexts = $state<CellText[]>([cellText({ description: '', quantity: 1, unitPrice: 0 })]);
+
+  function syncCellTexts() {
+    cellTexts = form.items.map(cellText);
+  }
+
+  /** Replace the form and the raw cell strings together: they are one value. */
+  function applyForm(next: InvoiceInput) {
+    form = next;
+    syncCellTexts();
+  }
 
   function today(): string {
     return new Date().toISOString().slice(0, 10);
@@ -85,8 +112,8 @@
 
   function startCreate() {
     editingId = null;
-    form = emptyForm();
-    mobileFormOpen = true;
+    applyForm(emptyForm());
+    openForm();
   }
 
   async function startEdit(inv: Invoice) {
@@ -95,7 +122,7 @@
       const full = await invoiceApi.get(inv.id);
       editingId = full.id;
       projects = full.clientId ? await projectApi.list(full.clientId).catch(() => []) : [];
-      form = {
+      applyForm({
         clientId: full.clientId,
         projectId: full.projectId,
         currency: full.currency,
@@ -112,8 +139,8 @@
                 unitPrice: i.unitPrice
               }))
             : [blankItem()]
-      };
-      mobileFormOpen = true;
+      });
+      openForm();
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
     }
@@ -121,22 +148,44 @@
 
   function cancel() {
     editingId = null;
-    form = emptyForm();
+    applyForm(emptyForm());
     mobileFormOpen = false;
   }
 
   function addItem() {
     form.items = [...form.items, blankItem()];
+    cellTexts = [...cellTexts, cellText(blankItem())];
+  }
+
+  /**
+   * The desktop panel is only on screen at 1421px and wider (see the media
+   * queries below); elsewhere the same form opens in the modal.
+   */
+  function desktopFormVisible(): boolean {
+    try {
+      return window.matchMedia('(min-width: 1421px)').matches;
+    } catch {
+      return false;
+    }
+  }
+
+  function openForm() {
+    mobileFormOpen = !desktopFormVisible();
   }
 
   async function onClientChange() {
     form.projectId = null;
     projects = [];
-    if (form.clientId === null) return;
+    const clientId = form.clientId;
+    if (clientId === null) return;
     try {
-      projects = await projectApi.list(form.clientId);
+      const list = await projectApi.list(clientId);
+      // The client may have changed again while this was in flight; that
+      // answer belongs to a client the form no longer shows.
+      if (form.clientId !== clientId) return;
+      projects = list;
     } catch {
-      projects = [];
+      if (form.clientId === clientId) projects = [];
     }
   }
 
@@ -145,11 +194,9 @@
     if (!p) return;
     const price = Number(p.price) || 0;
     form.currency = p.currency;
-    if (price > 0) {
-      form.items = [{ description: p.name, quantity: 1, unitPrice: price }];
-    } else {
-      form.items = [{ description: p.name, quantity: 1, unitPrice: 0 }];
-    }
+    const item = { description: p.name, quantity: 1, unitPrice: price > 0 ? price : 0 };
+    form.items = [item];
+    cellTexts = [cellText(item)];
   }
 
   function setItem(
@@ -163,6 +210,12 @@
   function removeItem(index: number) {
     if (form.items.length <= 1) return;
     form.items = form.items.filter((_, i) => i !== index);
+    cellTexts = cellTexts.filter((_, i) => i !== index);
+  }
+
+  function setCell(index: number, field: 'quantity' | 'unitPrice', raw: string) {
+    cellTexts = cellTexts.map((c, i) => (i === index ? { ...c, [field]: raw } : c));
+    setItem(index, field, parseCell(raw));
   }
 
   // Kalkulasi total
@@ -179,11 +232,21 @@
     e.preventDefault();
     saving = true;
     error = '';
+    // The typed strings are the truth; the numbers in `form` are their
+    // coerced copy, refreshed here in case a field was left empty.
+    const payload: InvoiceInput = {
+      ...form,
+      items: form.items.map((it, i) => ({
+        ...it,
+        quantity: parseCell(cellTexts[i]?.quantity ?? ''),
+        unitPrice: parseCell(cellTexts[i]?.unitPrice ?? '')
+      }))
+    };
     try {
       if (editingId === null) {
-        await invoiceApi.create(form);
+        await invoiceApi.create(payload);
       } else {
-        await invoiceApi.update(editingId, form);
+        await invoiceApi.update(editingId, payload);
       }
       cancel();
       await load(true);
@@ -489,7 +552,8 @@
 
       <div class="items-list">
         {#each form.items as item, i (i)}
-          {@const rowSubtotal = (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)}
+          {@const cell = cellTexts[i] ?? cellText(item)}
+          {@const rowSubtotal = parseCell(cell.quantity) * parseCell(cell.unitPrice)}
           <div class="item-row">
             <div class="item-main">
               <input
@@ -507,11 +571,10 @@
                 <span class="mini-label">{t('invoices.qty')}</span>
                 <input
                   class="item-qty mono"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={item.quantity}
-                  oninput={(e) => setItem(i, 'quantity', Number(e.currentTarget.value))}
+                  type="text"
+                  inputmode="decimal"
+                  value={cell.quantity}
+                  oninput={(e) => setCell(i, 'quantity', e.currentTarget.value)}
                   aria-label={t('invoices.qty')}
                   required
                 />
@@ -520,11 +583,10 @@
                 <span class="mini-label">{t('invoices.unitPrice')}</span>
                 <input
                   class="item-price mono"
-                  type="number"
-                  min="0"
-                  step="100"
-                  value={item.unitPrice}
-                  oninput={(e) => setItem(i, 'unitPrice', Number(e.currentTarget.value))}
+                  type="text"
+                  inputmode="decimal"
+                  value={cell.unitPrice}
+                  oninput={(e) => setCell(i, 'unitPrice', e.currentTarget.value)}
                   aria-label={t('invoices.unitPrice')}
                   required
                 />
