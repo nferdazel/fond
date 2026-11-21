@@ -20,6 +20,8 @@ class AuthStore {
   needsBootstrap = $state(false);
   /** Penanda sesi berakhir di tengah pemakaian (untuk pesan di halaman login). */
   expired = $state(false);
+  /** The first session check failed without an answer (timeout, offline). */
+  bootFailed = $state(false);
 
   /** Panggil sekali di root layout: redirect otomatis saat server balas 401. */
   init() {
@@ -49,6 +51,7 @@ class AuthStore {
     if (!this.user) {
       this.ready = false;
     }
+    this.bootFailed = false;
     try {
       this.user = await api<CurrentUser>('/auth/me', { skipAuthRedirect: true });
       this.expired = false;
@@ -70,6 +73,9 @@ class AuthStore {
         } catch {
           this.needsBootstrap = false;
         }
+      } else if (e instanceof ApiError && e.status === 0) {
+        // No answer at all: the boot screen names it instead of a blank app.
+        this.bootFailed = true;
       } else if (!this.user) {
         this.user = null;
       }

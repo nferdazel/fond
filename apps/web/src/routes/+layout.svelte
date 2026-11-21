@@ -49,6 +49,9 @@
   $effect(() => {
     const path = page.url.pathname;
     if (!auth.ready) return;
+    // A boot that never got an answer keeps the retry screen, not /login:
+    // redirecting there would claim the session is over when it is unknown.
+    if (auth.bootFailed && !auth.user) return;
     const onLogin = path === '/login';
     if (!auth.user && !onLogin) goto('/login');
     else if (auth.user && onLogin) goto('/');
@@ -93,6 +96,14 @@
 
 {#if !auth.ready}
   <div class="boot band-label">{t('app.loading')}</div>
+{:else if auth.bootFailed && !auth.user}
+  <main class="guest">
+    <div class="boot-fail">
+      <p class="boot-fail-title">{t('app.bootFailed')}</p>
+      <p class="boot-fail-body">{t('app.bootFailedBody')}</p>
+      <button type="button" onclick={() => auth.load()}>{t('common.reload')}</button>
+    </div>
+  </main>
 {:else if isLoginPage && !auth.user}
   <main class="guest">
     {@render children()}
@@ -197,6 +208,27 @@
 <style>
   .boot {
     padding: var(--space-6);
+    color: var(--text-muted);
+  }
+
+  .boot-fail {
+    max-width: 32rem;
+    margin: 15vh auto 0;
+    padding: 0 var(--space-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .boot-fail-title {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--fs-data);
+    color: var(--text);
+  }
+
+  .boot-fail-body {
+    margin: 0;
     color: var(--text-muted);
   }
 

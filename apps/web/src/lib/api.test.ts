@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { ApiError, api, setUnauthorizedHandler } from './api';
+import { ApiError, api, setUnauthorizedHandler, REQUEST_TIMEOUT_MS } from './api';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -54,5 +54,35 @@ describe('api', () => {
     );
     await expect(api('/auth/me', { skipAuthRedirect: true })).rejects.toBeInstanceOf(ApiError);
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('turns a timeout into status 0 instead of hanging', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new DOMException('timed out', 'TimeoutError');
+      })
+    );
+    await expect(api('/x')).rejects.toMatchObject({
+      status: 0,
+      message: `The server did not answer within ${REQUEST_TIMEOUT_MS / 1000}s.`
+    });
+  });
+
+  it('turns a network failure into status 0', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      })
+    );
+    await expect(api('/x')).rejects.toMatchObject({ status: 0 });
+  });
+
+  it('passes a timeout signal to fetch', async () => {
+    const spy = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{}'));
+    vi.stubGlobal('fetch', spy);
+    await api('/x');
+    expect(spy.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
   });
 });

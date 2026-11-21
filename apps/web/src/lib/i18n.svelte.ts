@@ -10,6 +10,8 @@ type Dict = Record<string, string>;
 /** English catalog. The app ships exactly one. */
 export const en: Dict = {
   'app.loading': 'Loading…',
+  'app.bootFailed': 'The API did not answer.',
+  'app.bootFailedBody': 'The session could not be checked. Nothing was lost; try again.',
   'nav.overview': 'Overview',
   'nav.clients': 'Clients',
   'nav.projects': 'Projects',
