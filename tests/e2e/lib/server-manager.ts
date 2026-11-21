@@ -5,6 +5,8 @@ import { existsSync } from 'node:fs';
 export interface ServerInstance {
   url: string;
   port: number;
+  /** True only when this process spawned the binary, so only then may it stop it. */
+  managed: boolean;
   stop: () => Promise<void>;
 }
 
@@ -29,6 +31,7 @@ export async function ensureServer(customUrl?: string): Promise<ServerInstance> 
     return {
       url: customUrl.replace(/\/+$/, ''),
       port: Number(new URL(customUrl).port) || 80,
+      managed: false,
       stop: async () => {},
     };
   }
@@ -38,12 +41,15 @@ export async function ensureServer(customUrl?: string): Promise<ServerInstance> 
   const baseUrl = `http://127.0.0.1:${port}`;
 
   if (await isPortInUse(port)) {
-    console.log(`[ServerManager] Port ${port} is already in use. Assuming server is running.`);
-    return {
-      url: baseUrl,
-      port,
-      stop: async () => {},
-    };
+    // Silently reusing whatever listens here was how a run could test a binary
+    // from an older commit against a database it never reset: green, and about
+    // the wrong code. An existing server is only acceptable when it was named
+    // explicitly with --url.
+    throw new Error(
+      `[ServerManager] Something already answers on 127.0.0.1:${port}. ` +
+        'A leftover server would be tested instead of the current build. ' +
+        'Stop it, set TEST_PORT, or pass --url to test a server you manage yourself.',
+    );
   }
 
   console.log(`[ServerManager] Starting fond-api on port ${port}...`);
@@ -134,12 +140,21 @@ export async function ensureServer(customUrl?: string): Promise<ServerInstance> 
   return {
     url: baseUrl,
     port,
+    managed: true,
     stop: async () => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
       console.log('[ServerManager] Shutting down managed fond-api...');
+      const exited = new Promise<void>((resolveExit) => child.once('exit', () => resolveExit()));
       child.kill('SIGTERM');
-      await new Promise((r) => setTimeout(r, 500));
-      if (!child.killed) {
+      // `child.killed` only reports that a signal was sent, so waiting for the
+      // exit event is what actually proves the port is free again.
+      const stopped = await Promise.race([
+        exited.then(() => true),
+        new Promise<boolean>((r) => setTimeout(() => r(false), 3000)),
+      ]);
+      if (!stopped) {
         child.kill('SIGKILL');
+        await exited;
       }
     },
   };

@@ -75,7 +75,8 @@ async function main() {
           durationMs: Math.round(performance.now() - start),
           error: err.stack || err.message,
         });
-        throw err;
+        // Keep going: one failing journey must not hide the state of the other
+        // three, or a gate run reports one bug per attempt.
       }
     }
 
@@ -98,7 +99,8 @@ async function main() {
           durationMs: Math.round(performance.now() - start),
           error: err.stack || err.message,
         });
-        throw err;
+        // Keep going: one failing journey must not hide the state of the other
+        // three, or a gate run reports one bug per attempt.
       }
     }
 
@@ -121,7 +123,8 @@ async function main() {
           durationMs: Math.round(performance.now() - start),
           error: err.stack || err.message,
         });
-        throw err;
+        // Keep going: one failing journey must not hide the state of the other
+        // three, or a gate run reports one bug per attempt.
       }
     }
 
@@ -144,14 +147,15 @@ async function main() {
           durationMs: Math.round(performance.now() - start),
           error: err.stack || err.message,
         });
-        throw err;
+        // Keep going: one failing journey must not hide the state of the other
+        // three, or a gate run reports one bug per attempt.
       }
     }
   } catch (err: any) {
     console.error('\n❌ E2E TEST RUNNER ENCOUNTERED AN ERROR:');
     console.error(err);
   } finally {
-    if (serverInstance && serverInstance.isManaged) {
+    if (serverInstance && serverInstance.managed) {
       await serverInstance.stop();
     }
   }
