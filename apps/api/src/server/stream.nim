@@ -23,7 +23,7 @@ import ../http
 import ../log
 import status
 
-const sendTimeoutMs = 5000
+const sendTimeoutMs* = 5000
   ## Batas tunggu kirim satu event sebelum klien dianggap macet (parity Java).
 const maxSubscribers* = 64
   ## Batas langganan SSE. Tiap langganan menahan satu slot `koneksiAktif`

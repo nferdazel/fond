@@ -11,7 +11,8 @@
 ## Ini juga berlaku untuk soket server — lihat catatan di `src/http.nim`.
 ## offline: no database, no network
 
-import std/[asyncdispatch, asyncnet, json, net, strutils, unittest]
+import std/[asyncdispatch, asyncnet, json, nativesockets, net, posix, strutils,
+  times, unittest]
 
 import ../src/config
 import ../src/http
@@ -43,6 +44,21 @@ proc bukaKlien(): Future[AsyncSocket] {.async.} =
     "Accept: text/event-stream\r\n\r\n")
   sock
 
+proc bukaKlienPasif(): Future[AsyncSocket] {.async.} =
+  ## Klien yang TIDAK pernah membaca balasan. Buffer terimanya dikecilkan
+  ## sebelum `connect`, supaya buffer kirim server penuh setelah beberapa
+  ## bingkai saja — tanpa itu, autotuning TCP bisa menyerap megabyte dan
+  ## pengujian eviksi butuh ribuan putaran.
+  let sock = newAsyncSocket(buffered = false)
+  try:
+    sock.getFd().setSockOptInt(int(SOL_SOCKET), int(SO_RCVBUF), 2048)
+  except CatchableError:
+    discard # batas ukur hanya mempercepat; eviksi tetap diuji tanpanya
+  await sock.connect("127.0.0.1", Port(TestPort))
+  await sock.send("GET /api/server/stream HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+    "Accept: text/event-stream\r\n\r\n")
+  sock
+
 proc testCfg(): Config =
   var host, port, user, password: string
   testDbEnv(host, port, user, password)
@@ -56,7 +72,144 @@ proc testCfg(): Config =
     # jaringan luar (path itu tidak terdaftar -> 404, dan itu tidak masalah).
     serverServices: "stub=http://127.0.0.1:" & $TestPort & "/api/ping")
 
+var serverSiap = false
+proc pastikanServer() =
+  ## Server dinyalakan SEKALI per proses: `start()` tidak pernah selesai, dan
+  ## memanggilnya dua kali mengikat port yang sama -> EADDRINUSE. Test eviksi
+  ## ditaruh paling awal di suite karena ia menyiarkan putaran sendiri; kalau
+  ## `startStreamer` dari test lain sudah jalan, publisher latar itu ikut
+  ## mengisi buffer dan pengukuran jadi tidak bisa dipertanggungjawabkan.
+  if not serverSiap:
+    serverSiap = true
+    asyncCheck start(TestPort)
+
 suite "stream SSE":
+  test "klien yang berhenti membaca dibuang lewat batas waktu kirim, tanpa menahan klien lain":
+    ## Beda dengan test berikutnya: soket klien di sini TETAP TERBUKA dan hanya
+    ## berhenti membaca. Satu-satunya jalan keluarnya `sendTimeoutMs` di
+    ## `server/stream.nim`: `kirim` menyerah, `broadcastOnce` memanggil
+    ## `removeSubscriber`. Hapus jalur itu dan klien macet menempati slot
+    ## `koneksiAktif` selamanya.
+    ##
+    ## Urutan sengaja begini: tiga klien macet didaftarkan LEBIH DULU, klien yang
+    ## membaca terakhir. Pada kode lama (`await kirim` di dalam loop) klien
+    ## terakhir itu baru menerima bingkai setelah 3 x 5 dtk = 15 dtk. Sekarang
+    ## semua kiriman dimulai bersamaan, jadi bingkainya tiba hampir seketika
+    ## meski putaran itu baru berakhir 5 dtk kemudian. Itu yang diperiksa: ada
+    ## bingkai yang tiba di jendela awal putaran yang macet.
+    ##
+    ## Test ini sengaja TIDAK memakai `startStreamer`: putaran disiarkan manual
+    ## supaya tidak ada publisher latar dari test lain yang ikut mengisi buffer.
+    get("/api/server/stream", proc (ctx: Ctx) {.async, gcsafe.} =
+      await handleStream(ctx))
+
+    let cfg = testCfg()
+    const
+      maksPutaran = 6000
+      batasLambat = 4000 # ms; putaran yang lebih lambat dari ini = kena timeout
+
+    var
+      terdaftar = -1
+      totalPutaran = 0
+      sisaSubscriber = -1
+      jumlahDibuang = 0
+      durasiLambat = 0.0
+      bingkaiAwalPutaranLambat = false
+      maksCelah = 0.0
+
+    proc skenario() {.async.} =
+      pastikanServer()
+      await sleepAsync(200)
+
+      var macet: seq[AsyncSocket]
+      for _ in 0 ..< 3:
+        macet.add(await bukaKlienPasif())
+      let normal = await bukaKlien()
+
+      var tunggu = 0
+      while subscriberCount() < 4 and tunggu < 100:
+        await sleepAsync(50)
+        inc tunggu
+      terdaftar = subscriberCount()
+
+      # Pembaca klien sehat: catat kapan tiap bingkai tiba.
+      var
+        kedatangan: seq[float] = @[]
+        bacaSelesai = false
+      proc baca() {.async.} =
+        try:
+          while not bacaSelesai:
+            let fut = normal.recv(8192)
+            if not await withTimeout(fut, 5000):
+              continue
+            let d = fut.read()
+            if d.len == 0:
+              break
+            let sekarang = epochTime()
+            for _ in 0 ..< d.count("event: metrics"):
+              kedatangan.add sekarang
+        except CatchableError:
+          discard
+      asyncCheck baca()
+
+      # Isi buffer kirim server sampai klien macet kena batas waktu. Jeda kecil
+      # memberi pembaca klien sehat waktu menguras, jadi yang macet benar-benar
+      # hanya tiga klien pasif.
+      var
+        putaran = 0
+        awalLambat = 0.0
+        batasWaktu = epochTime() + 60.0
+      while subscriberCount() > 1 and putaran < maksPutaran and
+          epochTime() < batasWaktu:
+        let mulai = epochTime()
+        discard await broadcastOnce(cfg)
+        let durasi = epochTime() - mulai
+        inc putaran
+        if durasi * 1000.0 >= batasLambat.float and awalLambat == 0.0:
+          awalLambat = mulai
+          durasiLambat = durasi
+        await sleepAsync(2)
+      totalPutaran = putaran
+      sisaSubscriber = subscriberCount()
+      jumlahDibuang = terdaftar - sisaSubscriber
+
+      # Bingkai klien sehat tiba di detik-detik awal putaran yang macet.
+      if awalLambat > 0.0:
+        for a in kedatangan:
+          if a > awalLambat and a < awalLambat + 2.0:
+            bingkaiAwalPutaranLambat = true
+      # Celah antar-bingkai terbesar: harus jauh di bawah 3 x timeout.
+      var sebelumnya = 0.0
+      for a in kedatangan:
+        if sebelumnya > 0.0 and a - sebelumnya > maksCelah:
+          maksCelah = a - sebelumnya
+        sebelumnya = a
+
+      bacaSelesai = true
+      for s in macet:
+        if not s.isClosed:
+          s.close()
+      if not normal.isClosed:
+        normal.close()
+
+    let selesai = waitFor withTimeout(skenario(), 180000)
+    check selesai
+    check terdaftar == 4
+
+    # Buffer benar-benar penuh: loop berhenti karena klien macet dibuang, bukan
+    # karena kehabisan putaran. Kalau OS menyerap semuanya, test gagal terang.
+    check totalPutaran < maksPutaran
+    # Ada putaran yang memang menghabiskan waktu sebesar batas kirim.
+    check durasiLambat * 1000.0 >= batasLambat.float
+    check durasiLambat * 1000.0 <= sendTimeoutMs.float + 3000.0
+    # Klien macet pergi, klien yang membaca tinggal.
+    check jumlahDibuang >= 1
+    check sisaSubscriber == 1
+    # Bukti "tidak menahan yang lain": bingkai tetap tiba di awal putaran macet,
+    # dan celah antar-bingkai tidak pernah mendekati 3 x 5 dtk.
+    check bingkaiAwalPutaranLambat
+    check maksCelah < 10.0
+
   test "dua klien menerima event 'metrics' berisi host/services/at":
     get("/api/server/stream", proc (ctx: Ctx) {.async, gcsafe.} =
       await handleStream(ctx))
@@ -69,7 +222,7 @@ suite "stream SSE":
       saatPutus = -1
 
     proc skenario() {.async.} =
-      asyncCheck start(TestPort)
+      pastikanServer()
       await sleepAsync(200)
       startStreamer(testCfg())
 
