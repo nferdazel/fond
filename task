@@ -98,13 +98,31 @@ test_db_names() {
 # apps/api/tests/helpers.nim: unix socket /tmp:15433, fond_app) and expect each
 # database to exist already. Creating them is what turns "green on my machine"
 # into a suite anyone can run from a clean checkout.
-ensure_test_dbs() {
-  if [ -n "${FOND_TEST_PSQL:-}" ]; then
-    PSQL="$FOND_TEST_PSQL"
-  else
-    have psql || die "psql is not in PATH; set FOND_TEST_PSQL to a psql prefix that already includes -d postgres (e.g. 'docker exec -i pg18 psql -U postgres')"
-    PSQL="psql -h ${DB_HOST:-/tmp} -p ${DB_PORT:-15433} -U ${DB_USER:-fond_app} -d postgres"
+# How to reach Postgres for the tooling below.
+#
+# `psql` is not on PATH on every dev machine: on this laptop Postgres lives in
+# the `pg18` container, and the suite used to die at `have psql ||` while the
+# e2e harness quietly fell back to `docker exec`. Two answers to one question is
+# how "green on my machine" survives. Both call sites now ask here.
+#
+# $1 = explicit override (FOND_TEST_PSQL / FOND_HARNESS_PSQL) — used verbatim, it
+#      already carries its own flags and -d postgres.
+# $2 $3 $4 = host, port, user for a local client.
+psql_cmd() {
+  if [ -n "$1" ]; then printf '%s' "$1"; return 0; fi
+  if have psql; then printf 'psql -h %s -p %s -U %s -d postgres' "$2" "$3" "$4"; return 0; fi
+  if have docker && docker exec -i pg18 psql -U postgres -t -c 'select 1' >/dev/null 2>&1; then
+    printf 'docker exec -i pg18 psql -U postgres'
+    return 0
   fi
+  printf 'no way to reach Postgres: psql is not in PATH and the pg18 container is not running.\n' >&2
+  printf "Set FOND_TEST_PSQL / FOND_HARNESS_PSQL to a client that already includes -d postgres.\n" >&2
+  return 1
+}
+
+ensure_test_dbs() {
+  PSQL=$(psql_cmd "${FOND_TEST_PSQL:-}" "${DB_HOST:-/tmp}" "${DB_PORT:-15433}" "${DB_USER:-fond_app}") \
+    || die "could not find a Postgres client"
   info "creating missing test databases..."
   for name in $(test_db_names); do
     PGPASSWORD="${DB_PASSWORD:-fond_app}" $PSQL -v ON_ERROR_STOP=1 -q -t \
@@ -266,12 +284,8 @@ cmd_diff_fresh() {
   HDB_PORT="${FOND_HARNESS_DB_PORT:-15433}"
   HPORT="${FOND_HARNESS_PORT:-8098}"
 
-  if [ -n "${FOND_HARNESS_PSQL:-}" ]; then
-    PSQL="$FOND_HARNESS_PSQL"
-  else
-    have psql || die "psql is not in PATH; set FOND_HARNESS_PSQL to a psql prefix that already includes -d postgres (e.g. 'docker exec -i pg18 psql -U postgres')"
-    PSQL="psql -h $HDB_HOST -p $HDB_PORT -U $HDB_USER -d postgres"
-  fi
+  PSQL=$(psql_cmd "${FOND_HARNESS_PSQL:-}" "$HDB_HOST" "$HDB_PORT" "$HDB_USER") \
+    || die "could not find a Postgres client"
 
   log "diff --fresh (reset $HDB_NAME, app on :$HPORT)"
   info "reset via: $PSQL"
