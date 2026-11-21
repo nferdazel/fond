@@ -54,7 +54,12 @@ proc registerRoutes*(db: Db = nil) =
   get("/q/health/live", liveHandler)
 
   get("/q/health/ready", proc (ctx: Ctx) {.async, gcsafe.} =
-    let hidup = db != nil and db.ping()
+    # Satu `SELECT 1` bisa gagal sesaat (pool penuh, statement timeout sekali).
+    # Ini endpoint yang dipantau alat uptime, jadi satu kegagalan sesaat tidak
+    # boleh dilaporkan sebagai container tidak sehat: percobaan kedua, baru DOWN.
+    var hidup = db != nil and db.ping()
+    if not hidup and db != nil:
+      hidup = db.ping()
     if hidup:
       await ctx.req.respond(Http200, readyBody, healthHeaders())
     else:
