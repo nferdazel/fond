@@ -286,7 +286,11 @@ def make_sandbox(sandbox: Path) -> None:
 
     bare = sandbox / "origin.git"
     seed = sandbox / "seed"
-    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+    # `-b main` on the bare repo too: without it the bare HEAD follows
+    # init.defaultBranch, which is unset on a GitHub runner, so it points at
+    # refs/heads/master while the seed pushes main. The clone then checks out
+    # nothing and every case that reads a revision fails (7 red checks).
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
     subprocess.run(["git", "init", "-q", "-b", "main", str(seed)], check=True)
     git(seed, "config", "user.name", "deploy-hook-test")
     git(seed, "config", "user.email", "deploy-hook-test@example.invalid")
