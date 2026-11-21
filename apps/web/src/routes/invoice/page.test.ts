@@ -53,6 +53,35 @@ describe('invoice line items', () => {
     await waitFor(() => expect(price.value).toBe('1000.50'));
   });
 
+  it('names the invoice form once when the dialog is open', async () => {
+    // Below 1421px the panel is hidden and the same form opens in the dialog.
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: false,
+      media: q,
+      addEventListener() {},
+      removeEventListener() {}
+    }));
+    const { container } = render(InvoicePage);
+
+    const triggers = await screen.findAllByRole('button', { name: /New invoice/ });
+    triggers[0].click();
+
+    const dialog = await waitFor(() => {
+      const el = container.querySelector('[role="dialog"]');
+      expect(el).toBeInTheDocument();
+      return el as HTMLElement;
+    });
+
+    // The dialog header names the form. A second heading stacked inside the
+    // form body is the bug: it reads as two forms, and a screen reader
+    // announces the title twice.
+    const headings = Array.from(dialog.querySelectorAll('h1, h2, h3')).map((h) =>
+      h.textContent?.trim()
+    );
+    expect(headings).toEqual(['New invoice']);
+    expect(dialog.querySelector('form.invoice-form .form-head')).not.toBeInTheDocument();
+  });
+
   it('does not open the modal while the desktop panel is on screen', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({
       matches: true, // 1421px and wider: the aside already holds the form

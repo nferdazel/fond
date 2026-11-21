@@ -747,7 +747,12 @@
 
   @media (max-width: 560px) {
     .hero-figure {
-      /* Below the hero column the figure is bound by the phone width. */
+      /* Below the hero column the figure is bound by the phone width. The 3rem
+         floor of the base clamp is wider than the column once the amount runs
+         past ten characters, and a min that beats the max wins, so the fit
+         formula never applied on a phone. Lower the floor here and let the
+         column decide; the coefficient leaves a few px for the currency mark. */
+      font-size: clamp(1.75rem, calc(140cqw / var(--digits, 10)), var(--fs-figure));
       letter-spacing: var(--tracking-display);
     }
 
