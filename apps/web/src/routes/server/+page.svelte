@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ApiError } from '$lib/api';
   import { serverApi } from '$lib/serverApi';
   import type { StreamState } from '$lib/serverApi';
   import { monitorApi } from '$lib/monitors';
@@ -121,21 +120,28 @@
       loading = true;
     }
     error = '';
-    try {
-      const [st, mons, incs] = await Promise.all([
-        serverApi.status(),
-        monitorApi.list(),
-        monitorApi.incidents()
-      ]);
-      services = st.services;
-      applyMetrics(st.host);
-      monitors = mons;
-      incidents = incs;
-    } catch (e) {
-      error = e instanceof ApiError ? e.message : t('auth.error');
-    } finally {
-      loading = false;
+    // Each call owns its own failure: one 500 must not blank the other two
+    // sections, and it must not leave the page on Loading… either.
+    const [st, mons, incs] = await Promise.allSettled([
+      serverApi.status(),
+      monitorApi.list(),
+      monitorApi.incidents()
+    ]);
+    if (st.status === 'fulfilled') {
+      services = st.value.services;
+      applyMetrics(st.value.host);
     }
+    if (mons.status === 'fulfilled') monitors = mons.value;
+    if (incs.status === 'fulfilled') incidents = incs.value;
+    error =
+      st.status === 'rejected'
+        ? t('server.statusFailed')
+        : mons.status === 'rejected'
+          ? t('server.monitorsFailed')
+          : incs.status === 'rejected'
+            ? t('server.incidentsFailed')
+            : '';
+    loading = false;
   }
 
   let closeStream: (() => void) | null = null;
@@ -670,7 +676,7 @@
     </div>
   </div>
 {:else}
-  <p class="muted">{t('app.loading')}</p>
+  <p class="muted">{error ? t('server.noStatus') : t('app.loading')}</p>
 {/if}
 
 <style>
