@@ -206,7 +206,7 @@ rollback_web() {
 # menyebut keadaan itu sehat). live tetap dicoba sebagai bukti bahwa prosesnya mendengarkan,
 # supaya pesan gagal bisa menyebut mana dari keduanya yang merah.
 wait_healthy() {
-  local ready=0 live=0
+  local ready=0 live=0 want="" running=""
   for _ in $(seq 1 15); do
     if curl -fsS --max-time 3 http://127.0.0.1:8099/q/health/ready >/dev/null 2>&1; then
       ready=1
@@ -218,7 +218,20 @@ wait_healthy() {
     sleep 2
   done
   if [ "$ready" -eq 1 ]; then
-    log "==> fond-api healthy (ready: DB reachable)"
+    # ready 200 membuktikan ADA yang mendengarkan di 8099, bukan SIAPA. Restart
+    # yang gagal meninggalkan container lama, dan container lama juga menjawab 200.
+    # Jadi cocokkan image container yang hidup dengan image yang barusan ditag
+    # :local. Versi web sudah memeriksa revisinya sejak 2026-11-16
+    # (wait_healthy_web); separuh API belum, dan itu lubang yang sama.
+    want="$(podman image inspect -f '{{.Id}}' localhost/fond-api:local 2>/dev/null || true)"
+    running="$(podman container inspect -f '{{.Image}}' fond-api 2>/dev/null || true)"
+    if [ -z "$want" ] || [ "$running" != "$want" ]; then
+      log "==> ERROR: fond-api menjawab ready tetapi container berjalan dengan image '${running:-<kosong>}', bukan :local '${want:-<kosong>}'; auto-rollback dan hentikan deploy"
+      rollback
+      ops_post deploy.fail error 1 "$(ms_since_start)"
+      exit 1
+    fi
+    log "==> fond-api healthy (ready: DB reachable, image ${want:7:12} sama dengan :local)"
   else
     log "==> ERROR: healthcheck gagal ref=$REF commit=${NEW_REV:-unknown} exit=1 durasi=$(ms_since_start)ms (live=$live ready=$ready); auto-rollback dan hentikan deploy"
     rollback

@@ -87,6 +87,14 @@ JEOF
         esac ;;
     esac
     ;;
+  container)
+    # A4: the health gate compares the running container's image with :local.
+    # STUB_RUNNING_IMAGE lets a case report the old image — the state a restart
+    # that silently failed leaves behind.
+    case "$2" in
+      inspect) printf '%s\\n' "${{STUB_RUNNING_IMAGE:-$index}}" ;;
+    esac
+    ;;
   inspect)
     case "$*" in
       *org.opencontainers.image.revision*) printf '%s' "$rev" ;;
@@ -737,12 +745,53 @@ def case_missing_image(base: Path) -> list:
     expect_no_token_leak(sandbox, proc, fails, "missing image")
     return fails
 
+def case_wrong_running_image(base: Path) -> list:
+    """A4: ready 200 is not proof that the new image is what answers.
+
+    The podman stub reports a different running image ID, which is the state a
+    restart that silently kept the old container leaves behind. Web has checked
+    its revision since 2026-11-16; the API half checked nothing.
+    """
+    fails = []
+    sandbox = base / "wrongimage"
+    make_sandbox(sandbox)
+
+    health, web_health = serve_health(sandbox)
+    OpsHandler.posts = []
+    ops = serve(OpsHandler, 0)
+    ops_url = f"http://127.0.0.1:{ops.server_address[1]}"
+    try:
+        proc = run_deploy(
+            sandbox, "refs/heads/main", ops_url,
+            extra_env={"STUB_RUNNING_IMAGE": "sha256:" + "3" * 64},
+        )
+        posts = list(OpsHandler.posts)
+    finally:
+        ops.shutdown()
+        web_health.shutdown()
+        health.shutdown()
+
+    print(f"   wrong running image: exit={proc.returncode} kinds={kinds(posts)}")
+    record("main + container still on the old image", "refs/heads/main", proc.returncode, posts,
+           count_drops(proc.stdout), "200")
+    expect(proc.returncode == 1, f"wrong image: exit {proc.returncode} != 1", fails)
+    expect(kinds(posts) == ["deploy.start", "deploy.fail"], f"wrong image: kinds {kinds(posts)}", fails)
+    expect("bukan :local" in proc.stdout, "wrong image: failure line does not name the mismatch", fails)
+    expect(
+        not (sandbox / ".deployed_rev").exists(),
+        "wrong image: .deployed_rev advanced while the old container served",
+        fails,
+    )
+    expect_no_token_leak(sandbox, proc, fails, "wrong image")
+    return fails
+
 CASES = (
     ("refs/heads/main + health 200 -> deploy.start, deploy.ok", case_main_ok),
     ("refs/heads/main + health 500 -> deploy.fail, exit 1", case_health_fail),
     ("refs/heads/main + ready 503 (DB down) -> deploy.fail, exit 1", case_db_down),
     ("refs/heads/main + unreadable pre-deploy dump -> abort before restart", case_dump_fails),
     ("refs/heads/main + image never published -> deploy.fail, no state write", case_missing_image),
+    ("refs/heads/main + container on the old image -> deploy.fail, exit 1", case_wrong_running_image),
     ("refs/tags/v0.1.26 -> no post, exit 0", case_tag_push),
     ("FOND_OPS_URL unreachable -> exit 0, one drop line", case_unreachable),
 )
