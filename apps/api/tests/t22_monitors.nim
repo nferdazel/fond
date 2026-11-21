@@ -155,6 +155,19 @@ suite "monitor service":
     check m.kind == "http"
     check m.intervalSec == 60     # <= 0 -> 60
 
+  test "create: nama kembar -> 409 nama, bukan pesan unique lain":
+    resetSchema(db)
+    discard msvc.create(db, msvc.MonitorInput(name: "kembar", url: "http://a"))
+    # Nama yang sama memicu indeks `monitor_name_key` → 409 yang memang tentang
+    # nama. Tabrakan pada indeks lain (mis. push_heartbeat.token) tidak boleh
+    # memakai pesan ini; itu diuji lewat pemeriksaan nama constraint.
+    try:
+      discard msvc.create(db, msvc.MonitorInput(name: "kembar", url: "http://b"))
+      check false
+    except msvc.ApiError as e:
+      check e.status == 409
+      check e.msg == "monitor name is already taken"
+
   test "delete & setActive id hilang -> 404":
     resetSchema(db)
     try:

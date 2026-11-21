@@ -78,7 +78,11 @@ proc create*(db: Db, input: MonitorInput): Monitor =
       id = repository.create(db, input.name.strip, input.url.strip, kind,
         intervalSec)
     except DbError as e:
-      if e.msg.contains("duplicate key") or e.msg.contains("unique") or e.msg.contains("monitor_name_key"):
+      # Hanya tabrakan pada indeks NAMA yang berarti "nama sudah dipakai".
+      # Dulu setiap pesan "unique"/"duplicate key" dipetakan ke 409 yang sama,
+      # jadi tabrakan `push_heartbeat.token` (unik juga) menjawab pesan yang
+      # salah dan menyesatkan saat investigasi.
+      if e.msg.contains("monitor_name_key"):
         raise apiError(409, "monitor name is already taken")
       raise e
     if kind == "push":
