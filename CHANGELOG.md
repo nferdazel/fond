@@ -12,6 +12,41 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+### Fixed
+
+- API: a dead pooled connection is retried once instead of answering 500; a date
+  Postgres cannot store and an amount no NUMERIC column can hold answer 400;
+  a `Defect` answers 500 instead of taking the process down, and a client
+  disconnect is no longer logged as a handler failure; `PORT`/`DB_PORT` outside
+  1..65535 are refused at boot.
+- Web: every API call has a 15s timeout and a dead boot says so; the metrics
+  stream reconnects after a 502 or a 401 instead of staying closed; one failed
+  server call no longer blanks the page; invoice fractions survive typing and
+  each currency totals on its own line; timers and probes stop while the tab is
+  hidden; a failed logout is swallowed.
+- Ops: the deploy health gate reads `/q/health/ready`, so a container that
+  cannot reach its database is not called healthy; a deploy whose image never
+  arrives fails instead of recording a revision that was never installed; the
+  pre-migration dump aborts the deploy when it cannot be validated; `fond-api`
+  starts after its database.
+
+### Changed
+
+- Performance: bcrypt runs off the event loop (maximum ping during a login
+  77.1 ms -> 11.8 ms).
+- Accessibility: input and button boundaries meet WCAG 1.4.11, the machine state
+  is announced instead of a ticking stale age, the skip link lands on a visible
+  focus ring, and touch targets are no longer 28 px.
+- Release: `./task release` stamps the manifest with a sed BSD/macOS honours.
+
+### Added
+
+- Tests: `withTx`'s no-`await` rule is enforced by `t01_source_rules`, the
+  online test list is derived from `tests/`, the e2e runner stops the server it
+  started, and a stuck SSE client is evicted without holding the others.
+- CI: `contract` and `api-db` and `e2e` jobs now sit behind the `Gate` job;
+  images are published and signed from `refs/heads/main` only.
+
 ## [0.1.0] - 2026-11-20
 
 ### Changed
