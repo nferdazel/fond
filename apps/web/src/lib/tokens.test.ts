@@ -43,7 +43,9 @@ describe('design tokens: control boundaries', () => {
   it('light: --control-line clears 3:1 on every surface a control sits on', () => {
     const line = token(':root', '--control-line');
     for (const surface of ['--surface', '--surface-2', '--canvas']) {
-      expect(ratio(line, token(':root', surface)), `${line} on ${surface}`).toBeGreaterThanOrEqual(3);
+      expect(ratio(line, token(':root', surface)), `${line} on ${surface}`).toBeGreaterThanOrEqual(
+        3
+      );
     }
   });
 
