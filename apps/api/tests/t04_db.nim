@@ -125,6 +125,35 @@ suite "db.nim (N04)":
       require row.isSome
       check row.get.intv("n") == i
 
+suite "koneksi diputus server (DB restart)":
+  test "SELECT pertama setelah koneksi mati diulang, bukan 500":
+    ## Pool membuang koneksi yang statusnya rusak, tapi pemanggil sudah menerima
+    ## DbError dari percobaan pertama. Setelah Postgres restart, request pertama
+    ## dulu menjawab 500 selagi request berikutnya normal.
+    let lain = openDb(testCfg("fond_dev"))
+    defer: lain.close()
+    let pid = lain.queryOne("SELECT pg_backend_pid() AS p").get.intv("p")
+    # Putuskan HANYA koneksi milik `lain`, bukan koneksi test lain.
+    discard db.queryOne("SELECT pg_terminate_backend(?::int) AS ok", arg(pid))
+
+    var hasil = 0
+    try:
+      hasil = lain.queryOne("SELECT 41 + 1 AS n").get.intv("n")
+    except dbmod.DbError:
+      check false # retry tidak terjadi
+    check hasil == 42
+
+  test "kegagalan kueri biasa TIDAK diulang":
+    ## Retry hanya untuk koneksi mati. Kueri yang salah tetap satu DbError,
+    ## supaya tidak ada SELECT yang diam-diam dijalankan dua kali.
+    var kali = 0
+    for i in 0 ..< 2:
+      try:
+        discard db.queryOne("SELECT * FROM tabel_yang_tidak_ada")
+      except dbmod.DbError:
+        inc kali
+    check kali == 2
+
 # --- A-19: statement_timeout ------------------------------------------------
 suite "statement_timeout":
   test "terpasang di tiap koneksi pool; kueri menggantung jadi DbError":

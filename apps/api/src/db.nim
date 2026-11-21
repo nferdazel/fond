@@ -240,9 +240,8 @@ proc execRaw*(db: Db, sql: string): int =
       raise newException(DbError, msg)
     pqclear(res)
 
-proc queryRows*(db: Db, sql: string, args: varargs[Arg]): Rows =
-  ## Jalankan SELECT; kembalikan semua baris sebagai string.
-  let sqlText = dollarize(sql)
+proc queryRowsOnce(db: Db, sql, sqlText: string,
+    args: varargs[Arg]): Rows =
   let params = toParams(args)
   defer:
     freeParams(params)
@@ -268,6 +267,35 @@ proc queryRows*(db: Db, sql: string, args: varargs[Arg]): Rows =
           row.cells[name] = Cell(isNull: false, text: $pqgetvalue(res, r, c))
       result.add row
     pqclear(res)
+
+proc koneksiMati(msg: string): bool =
+  ## Apakah pesan libpq berarti "koneksi ini sudah tidak bisa dipakai"? Hanya
+  ## dua bentuk ini yang muncul saat server restart atau socket ditutup; kegagalan
+  ## kueri biasa (constraint, timeout, sintaks) TIDAK termasuk, jadi tidak ada
+  ## kueri yang dijalankan dua kali tanpa alasan.
+  msg.contains("server closed the connection unexpectedly") or
+    msg.contains("Connection reset by peer") or
+    msg.contains("could not receive data from server")
+
+proc queryRows*(db: Db, sql: string, args: varargs[Arg]): Rows =
+  ## Jalankan SELECT; kembalikan semua baris sebagai string.
+  ##
+  ## Baca diulang SEKALI bila koneksi ternyata sudah mati (Postgres restart):
+  ## `releaseConn` membuang koneksi rusak, tapi pemanggilnya sudah menerima
+  ## DbError dari percobaan pertama — satu request pertama setelah restart
+  ## menjawab 500 padahal request berikutnya normal. Percobaan kedua memakai
+  ## koneksi baru dari pool. `exec`/`execRaw` TIDAK diulang: menulis ulang
+  ## perintah yang mungkin sudah sempat dijalankan adalah risiko data ganda,
+  ## sedangkan SELECT aman.
+  let sqlText = dollarize(sql)
+  let percobaan = 2
+  for i in 0 ..< percobaan:
+    try:
+      return queryRowsOnce(db, sql, sqlText, args)
+    except DbError as e:
+      if i + 1 < percobaan and koneksiMati(e.msg):
+        continue
+      raise
 
 proc queryOne*(db: Db, sql: string, args: varargs[Arg]): Option[Row] =
   ## Baris pertama kueri, atau `none` bila hasilnya kosong.
