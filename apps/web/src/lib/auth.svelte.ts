@@ -10,6 +10,22 @@ export type CurrentUser = {
 const USER_STORAGE_KEY = 'fond.user';
 
 /**
+ * A stored profile is user data, not a promise: an old or hand-edited entry
+ * must be dropped, not handed to the shell (`displayName.charAt(0)`).
+ */
+function parseStoredUser(raw: string): CurrentUser | null {
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (!v || typeof v !== 'object') return null;
+    const { username, displayName, role } = v as Record<string, unknown>;
+    if (typeof username !== 'string' || typeof displayName !== 'string') return null;
+    return { username, displayName, role: typeof role === 'string' ? role : '' };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * State autentikasi global (Svelte 5 runes).
  *
  * `ready` = sudah selesai cek sesi awal; guard menunggu ini sebelum redirect.
@@ -28,8 +44,13 @@ class AuthStore {
     try {
       const stored = localStorage.getItem(USER_STORAGE_KEY);
       if (stored) {
-        this.user = JSON.parse(stored);
-        this.ready = true;
+        const parsed = parseStoredUser(stored);
+        if (parsed) {
+          this.user = parsed;
+          this.ready = true;
+        } else {
+          localStorage.removeItem(USER_STORAGE_KEY);
+        }
       }
     } catch {
       // abaikan bila localStorage tidak tersedia

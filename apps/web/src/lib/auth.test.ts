@@ -30,3 +30,32 @@ describe('auth.logout', () => {
     expect(localStorage.getItem('fond.user')).toBeNull();
   });
 });
+
+describe('auth.init', () => {
+  afterEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('drops a stored profile that has no displayName', () => {
+    localStorage.setItem('fond.user', '{"username":"owner"}');
+    auth.init();
+    expect(auth.user).toBeNull();
+    expect(localStorage.getItem('fond.user')).toBeNull();
+  });
+
+  it('drops stored JSON that is not an object', () => {
+    localStorage.setItem('fond.user', '"owner"');
+    auth.init();
+    expect(auth.user).toBeNull();
+  });
+
+  it('keeps a well-formed stored profile', () => {
+    localStorage.setItem(
+      'fond.user',
+      JSON.stringify({ username: 'owner', displayName: 'Owner', role: 'owner' })
+    );
+    auth.init();
+    expect(auth.user?.displayName).toBe('Owner');
+  });
+});
