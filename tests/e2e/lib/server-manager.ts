@@ -85,19 +85,21 @@ export async function ensureServer(customUrl?: string): Promise<ServerInstance> 
   }
 
   const migrationsDir = resolve(rootDir, 'apps/api/db/migration');
+  // Names come from apps/api/src/config.nim, not from memory: the harness used
+  // to set DB_PASS/FOND_PORT/JWT_SECRET, none of which config reads, so the
+  // binary silently fell back to PORT=8099 and the password sentinel. It only
+  // worked on the default port against a trust-auth database.
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     DB_HOST: process.env.DB_HOST || '127.0.0.1',
     DB_PORT: process.env.DB_PORT || '5432',
     DB_NAME: process.env.DB_NAME || 'fond_e2e',
     DB_USER: process.env.DB_USER || 'fond_app',
-    DB_PASS: process.env.DB_PASS || 'fond_app',
-    FOND_PORT: String(port),
-    FOND_BIND: '127.0.0.1',
+    DB_PASSWORD: process.env.DB_PASSWORD || 'fond_app',
+    PORT: String(port),
     FOND_MIGRATIONS_DIR: migrationsDir,
     FOND_PROFILE: 'dev',
     FOND_SCHEDULER_ENABLED: 'true',
-    JWT_SECRET: process.env.JWT_SECRET || 'e2e-integration-test-secret-32-chars-long!!',
   };
 
   const child = spawn(binPath, [], {
