@@ -476,6 +476,17 @@ proc handleRequest*(req: Request) {.async, gcsafe.} =
       await salinan.respond(Http500, "", newHttpHeaders())
     except CatchableError:
       discard
+  except Defect as e:
+    # `except CatchableError` TIDAK menangkap Defect (`IndexDefect`,
+    # `RangeDefect`, `NilAccessDefect`). Di proses PID-1 tanpa supervisor tiap
+    # container, satu defect dari input pengguna berarti API mati sampai
+    # restart — jadi defect di sini juga dijawab 500 dan dicatat, bukan
+    # dilepas. Test t02 membuktikan proses tetap melayani permintaan berikutnya.
+    try:
+      log.error("permintaan gagal (defect): " & $e.name & ": " & e.msg)
+      await salinan.respond(Http500, "", newHttpHeaders())
+    except CatchableError:
+      discard
 
 # ---------------------------------------------------------------------------
 # Membaca permintaan dari soket

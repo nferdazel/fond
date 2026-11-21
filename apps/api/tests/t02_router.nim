@@ -29,6 +29,12 @@ proc boomHandler(ctx: Ctx): Future[void] {.async, gcsafe.} =
   ## bukan hanya satu permintaan).
   raise newException(ValueError, "boom internal")
 
+proc defectHandler(ctx: Ctx): Future[void] {.async, gcsafe.} =
+  ## Handler yang melempar `Defect` (bukan `CatchableError`): jalur yang dulu
+  ## mematikan proses meski pelindung `handleRequest` ada.
+  var kosong: seq[int]
+  discard kosong[0]
+
 proc hapusHandler(ctx: Ctx): Future[void] {.async, gcsafe.} =
   ## 204 tanpa badan: dipakai mengunci aturan "tanpa Content-Length" (RFC 7230).
   await ctx.req.respond(Http204, "", newHttpHeaders())
@@ -37,6 +43,7 @@ proc registerTestRoutes() =
   get("/api/ping", pingHandler)
   get("/api/clients/{id}", clientHandler)
   get("/api/boom", boomHandler)
+  get("/api/defect", defectHandler)
   delete("/api/hapus", hapusHandler)
 
 var serverDimulai = false
@@ -279,6 +286,15 @@ suite "router (integrasi)":
     # Pelindung proses (AGENTS §8 #4): handler melempar, jawabannya 500 — dan
     # permintaan setelahnya tetap dilayani normal, bukan proses mati.
     check kodeStatus(kirimMentah("GET /api/boom HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+      "Connection: close\r\n\r\n")) == "500"
+    check kodeStatus(kirimMentah("GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+      "Connection: close\r\n\r\n")) == "200"
+
+  test "handler yang melempar Defect juga 500, proses tetap hidup":
+    ## `except CatchableError` tidak menangkap `IndexDefect`: dulu satu handler
+    ## seperti ini mematikan seluruh API (proses PID 1, tanpa supervisor).
+    pastikanServer()
+    check kodeStatus(kirimMentah("GET /api/defect HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
       "Connection: close\r\n\r\n")) == "500"
     check kodeStatus(kirimMentah("GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
       "Connection: close\r\n\r\n")) == "200"
