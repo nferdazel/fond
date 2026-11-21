@@ -385,6 +385,9 @@ jobs:
 
       # Tags are built here, not inline, because `:main` has to move only when
       # the ref really is main. A feature-branch push used to overwrite it.
+      # Publishing is main-only too (see `push:` below): a branch push used to
+      # add a real GHCR version, and `retention.yml` keeps only the 10 newest,
+      # so branch churn could evict the sha-<7> a delayed main deploy waits for.
       - name: Tags
         id: tags
         shell: bash
@@ -402,7 +405,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -416,7 +419,7 @@ jobs:
           context: .
           file: apps/web/Dockerfile
           platforms: linux/amd64
-          push: ${{ github.event_name == 'push' }}
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           # Baked into /healthz, which the deploy script reads back.
           build-args: |
             GIT_REV=${{ github.sha }}
@@ -427,11 +430,11 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Install cosign
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
 
       - name: Sign the digest
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: cosign sign --yes "ghcr.io/nferdazel/fond-web@${DIGEST}"
@@ -465,7 +468,7 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -480,7 +483,9 @@ jobs:
           context: apps/api
           file: apps/api/Dockerfile
           platforms: linux/amd64
-          push: ${{ github.event_name == 'push' }}
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          # `:main` only leaves the runner on a main push (see `push:` above), so
+          # it cannot follow a feature branch the way it used to.
           tags: |
             ghcr.io/nferdazel/fond-api:sha-${{ steps.short.outputs.sha7 }}
             ghcr.io/nferdazel/fond-api:main
@@ -490,11 +495,11 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Install cosign
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
 
       - name: Sign the digest
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: cosign sign --yes "ghcr.io/nferdazel/fond-api@${DIGEST}"
