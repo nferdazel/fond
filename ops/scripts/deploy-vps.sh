@@ -198,19 +198,29 @@ rollback_web() {
 }
 
 # Tunggu fond-api sehat; bila tidak, hentikan deploy (exit 1) — jangan "sukses" palsu.
+#
+# Yang diuji `/q/health/ready`, bukan `/q/health/live`: live adalah string statis yang
+# tidak menyentuh apa pun, jadi container yang mendengarkan 8099 sambil kehilangan DB
+# lolos gate. ready menjalankan `SELECT 1` dan menjawab 503 bila Postgres tidak terjangkau
+# (2026-11-21: setelah reboot, fond-api crash dengan "gagal koneksi PostgreSQL" — gate lama
+# menyebut keadaan itu sehat). live tetap dicoba sebagai bukti bahwa prosesnya mendengarkan,
+# supaya pesan gagal bisa menyebut mana dari keduanya yang merah.
 wait_healthy() {
-  local healthy=0
+  local ready=0 live=0
   for _ in $(seq 1 15); do
-    if curl -fsS --max-time 3 http://127.0.0.1:8099/q/health/live >/dev/null 2>&1; then
-      healthy=1
+    if curl -fsS --max-time 3 http://127.0.0.1:8099/q/health/ready >/dev/null 2>&1; then
+      ready=1
       break
+    fi
+    if curl -fsS --max-time 3 http://127.0.0.1:8099/q/health/live >/dev/null 2>&1; then
+      live=1
     fi
     sleep 2
   done
-  if [ "$healthy" -eq 1 ]; then
-    log "==> fond-api healthy"
+  if [ "$ready" -eq 1 ]; then
+    log "==> fond-api healthy (ready: DB reachable)"
   else
-    log "==> ERROR: healthcheck gagal ref=$REF commit=${NEW_REV:-unknown} exit=1 durasi=$(ms_since_start)ms; auto-rollback dan hentikan deploy"
+    log "==> ERROR: healthcheck gagal ref=$REF commit=${NEW_REV:-unknown} exit=1 durasi=$(ms_since_start)ms (live=$live ready=$ready); auto-rollback dan hentikan deploy"
     rollback
     ops_post deploy.fail error 1 "$(ms_since_start)"
     exit 1
