@@ -455,6 +455,17 @@ proc dispatch(req: Request) {.async, gcsafe.} =
     # (dikonfirmasi terhadap respons Java asli lewat harness golden N06)
     await req.respond(Http404, "", newHttpHeaders())
 
+proc klienPutus(e: ref CatchableError): bool =
+  ## Kegagalan kirim karena klien menutup koneksi (EPIPE/ECONNRESET). Itu bukan
+  ## kerusakan server: dulu jalur ini mencatat ERROR "permintaan gagal" dan
+  ## mencoba `respond(500)` ke soket yang sudah mati, sehingga log penuh galat
+  ## yang tidak bisa dibedakan dari crash handler sungguhan.
+  if e == nil:
+    return false
+  let teks = ($e.name & " " & e.msg).toLowerAscii
+  "broken pipe" in teks or "connection reset" in teks or
+    "connection closed" in teks or "epipe" in teks or "econnreset" in teks
+
 proc handleRequest*(req: Request) {.async, gcsafe.} =
   ## Pembungkus tahan-crash: exception yang lolos dari filter/handler TIDAK boleh
   ## mematikan proses. Versi Java menjawab 500 untuk exception tak terduga dan
@@ -471,6 +482,11 @@ proc handleRequest*(req: Request) {.async, gcsafe.} =
   try:
     await dispatch(salinan)
   except CatchableError as e:
+    if e.klienPutus:
+      # Klien menutup koneksi lebih dulu: tidak ada yang bisa dijawab, dan ini
+      # bukan error handler. Satu baris warn, tanpa percobaan 500.
+      log.warn("koneksi ditutup klien saat membalas: " & e.msg)
+      return
     try:
       log.error("permintaan gagal: " & $e.name & ": " & e.msg)
       await salinan.respond(Http500, "", newHttpHeaders())
@@ -690,11 +706,14 @@ proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
     except CatchableError:
       discard
   except CatchableError as e:
-    log.error("koneksi gagal: " & $e.name & ": " & e.msg)
-    try:
-      await kirimKode(client, Http500)
-    except CatchableError:
-      discard
+    if e.klienPutus:
+      log.warn("koneksi ditutup klien saat membaca: " & e.msg)
+    else:
+      log.error("koneksi gagal: " & $e.name & ": " & e.msg)
+      try:
+        await kirimKode(client, Http500)
+      except CatchableError:
+        discard
   finally:
     {.cast(gcsafe).}:
       dec koneksiAktif
