@@ -372,11 +372,23 @@ suite "client IP extraction & proxy terpercaya (routes/auth.nim)":
     let ctx = Ctx(req: Request(headers: h, remoteAddress: "127.0.0.1"))
     check extractClientIp(ctx) == "203.0.113.50"
 
-  test "proxy terpercaya ::1 membaca header X-Forwarded-For":
+  test "proxy terpercaya ::1 membaca hop KANAN X-Forwarded-For":
+    # Entri kanan adalah hop yang ditempel proxy; entri kiri dikirim klien.
     var h = newHttpHeaders()
     h["x-forwarded-for"] = "198.51.100.10, 10.0.0.1"
     let ctx = Ctx(req: Request(headers: h, remoteAddress: "::1"))
-    check extractClientIp(ctx) == "198.51.100.10"
+    check extractClientIp(ctx) == "10.0.0.1"
+
+  test "entri XFF kiriman klien tidak bisa memindahkan bucket login":
+    # Dulu entri paling kiri dipakai, jadi `X-Forwarded-For: 1.2.3.<n>` per
+    # request menghapus batas 20 percobaan/menit dan menumbuhkan tabel bucket.
+    var a = newHttpHeaders()
+    a["x-forwarded-for"] = "1.2.3.4, 127.0.0.1"
+    let ctxA = Ctx(req: Request(headers: a, remoteAddress: "127.0.0.1"))
+    var b = newHttpHeaders()
+    b["x-forwarded-for"] = "5.6.7.8, 127.0.0.1"
+    let ctxB = Ctx(req: Request(headers: b, remoteAddress: "127.0.0.1"))
+    check extractClientIp(ctxA) == extractClientIp(ctxB)
 
   test "koneksi langsung non-proxy mengabaikan spoofed headers":
     var h = newHttpHeaders()
@@ -384,3 +396,14 @@ suite "client IP extraction & proxy terpercaya (routes/auth.nim)":
     h["x-forwarded-for"] = "5.6.7.8"
     let ctx = Ctx(req: Request(headers: h, remoteAddress: "203.0.113.99"))
     check extractClientIp(ctx) == "203.0.113.99"
+
+  test "tabel bucket login tidak tumbuh tanpa batas":
+    ## Dulu prune hanya jalan bila entri KEDALUWARSA, jadi banjir IP yang masih
+    ## hidup menumbuhkan tabel selamanya. Batas keras: tetap di bawah 1024 +
+    ## satu entri baru walau semuanya hidup.
+    for i in 0 ..< 3000:
+      discard bolehCobaLogin("10.1." & $(i div 256) & "." & $(i mod 256))
+    # IP yang belum pernah muncul tetap mendapat jatah penuh: tabelnya memang
+    # dipangkas, bukan sekadar tumbuh lambat.
+    check bolehCobaLogin("172.16.0.1")
+    check jumlahBucketLogin() <= 1024

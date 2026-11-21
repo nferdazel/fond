@@ -12,7 +12,7 @@
 ## Cookie juga di-diff literal oleh harness, jadi bentuknya dikunci di
 ## `auth/cookie.nim` (perhatikan `Version=1` bawaan RESTEasy).
 
-import std/[asyncdispatch, httpcore, json, options, strutils, tables, times]
+import std/[algorithm, asyncdispatch, httpcore, json, options, strutils, tables, times]
 
 import ../auth/[cookie, repository, service]
 import ../config
@@ -34,6 +34,11 @@ var
 proc isTrustedProxy*(ip: string): bool =
   ip == "127.0.0.1" or ip == "::1" or ip == "::ffff:127.0.0.1" or ip == "localhost"
 
+proc jumlahBucketLogin*(): int =
+  ## Jumlah IP yang sedang di-throttle; dipakai test batas memori.
+  {.cast(gcsafe).}:
+    result = loginBuckets.len
+
 proc extractClientIp*(ctx: Ctx): string =
   let remote = ctx.req.remoteAddress()
   let effectiveRemote = if remote.len > 0: remote else: "127.0.0.1"
@@ -42,23 +47,32 @@ proc extractClientIp*(ctx: Ctx): string =
   if isTrustedProxy(effectiveRemote):
     let tbl = ctx.req.headers.table
     if tbl.hasKey("cf-connecting-ip") and tbl["cf-connecting-ip"].len > 0:
+      # Cloudflare MENIMPA header ini di edge, jadi isinya tidak bisa dipalsukan
+      # klien yang lewat Cloudflare.
       let ip = tbl["cf-connecting-ip"][0].strip()
       if ip.len > 0:
         return ip
     if tbl.hasKey("x-forwarded-for") and tbl["x-forwarded-for"].len > 0:
+      # Entri PALING KANAN: itu hop yang ditambahkan proxy terpercaya tepat di
+      # depan kita. Entri paling kiri dikirim klien, jadi memakainya membuat
+      # throttle login (dan tabel bucket-nya) bisa dipalsukan per request —
+      # `X-Forwarded-For: 1.2.3.<n>` menghapus batas 20 percobaan/menit.
       let xff = tbl["x-forwarded-for"][0]
-      let first = xff.split(',')[0].strip()
-      if first.len > 0:
-        return first
+      let hop = xff.split(',')[^1].strip()
+      if hop.len > 0:
+        return hop
 
   return effectiveRemote
 
-proc bolehCobaLogin(ip: string): bool =
+proc bolehCobaLogin*(ip: string): bool =
   ## Throttle fixed-window per-IP (audit 22 Okt 2026).
   ## Mencegah penyerang me-lockout seluruh user lain (DoS).
   {.cast(gcsafe).}:
     let now = epochTime()
-    # Bersihkan bucket yang sudah kedaluwarsa jika tabel tumbuh besar (>1024 IP)
+    # Prune dijalankan setiap kali tabel tumbuh melewati batas, tidak hanya saat
+    # entri kedaluwarsa: entri yang masih hidup pun bisa membanjiri tabel
+    # (banyak IP), dan mempercayai satu header saja dulu membuat tabel ini bisa
+    # ditumbuhkan per request.
     if loginBuckets.len > 1024:
       var toDel: seq[string] = @[]
       for k, v in loginBuckets:
@@ -66,6 +80,17 @@ proc bolehCobaLogin(ip: string): bool =
           toDel.add(k)
       for k in toDel:
         loginBuckets.del(k)
+      # Masih penuh berarti banjirnya nyata: buang seperempatnya, mulai dari
+      # yang reset-nya paling jauh. Batas memori lebih penting daripada
+      # ketepatan throttle untuk IP yang tidak akan mencoba lagi.
+      if loginBuckets.len > 1024:
+        var sisa: seq[tuple[resetAt: float, ip: string]]
+        for k, v in loginBuckets:
+          sisa.add (v.resetAt, k)
+        sisa.sort(proc (a, b: tuple[resetAt: float, ip: string]): int =
+          cmp(a.resetAt, b.resetAt))
+        for i in 0 ..< min(sisa.len div 4, sisa.len):
+          loginBuckets.del(sisa[i].ip)
 
     if not loginBuckets.hasKey(ip):
       loginBuckets[ip] = LoginBucket(count: 1, resetAt: now + loginWindowSec)
