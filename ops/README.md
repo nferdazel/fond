@@ -5,36 +5,46 @@ langkah di bawah adalah ringkasan setup dan referensi operasional.
 
 ## Ringkasan jalur
 
-Satu jalur, mengikuti pola cbs/sds/majadu (build **di VPS**, tanpa registry):
+Satu jalur, sama dengan cbs/sds/majadu: **image dibangun di GitHub, host hanya menarik
+dan memverifikasinya**. Tidak ada build di VPS.
 
 ```
 push main → GitHub webhook → ops/scripts/deploy-vps.sh (di VPS)
+   ├─ ref guard (bukan main = skip), flock
    ├─ git fetch + reset
-   ├─ podman build API (image) → localhost/fond-api:local → restart fond-api →
-   │  /q/health/live
-   ├─ pnpm run build web → swap folder statis ($APP_DIR/web, yang dilayani Caddy)
-   └─ podman pull ghcr.io/nferdazel/fond-web:sha-<7> → localhost/fond-web:local →
-      restart fond-web → /healthz 8094 harus melaporkan rev commit itu
+   ├─ pre-deploy dump DB (fail-closed) bila commit menyentuh apps/api/
+   ├─ podman pull ghcr.io/nferdazel/fond-api:sha-<7> → verifikasi digest + cosign
+   │  → localhost/fond-api:local → restart fond-api → /q/health/ready
+   ├─ podman pull ghcr.io/nferdazel/fond-web:sha-<7> → verifikasi & tag :local
+   │  → ekstrak pohon statis ke $APP_DIR/web → restart fond-web → /healthz 8094
+   └─ simpan revisi yang benar-benar di-deploy ke .deployed_rev
 ```
 
-- **Registry hanya untuk image web** (`ghcr.io/nferdazel/fond-web`). API tetap
-  dibangun di VPS.
-- **Tanpa secrets di VPS**: CI push pakai `GITHUB_TOKEN`, paketnya publik.
-- CI (`.github/workflows/ci.yml`) test + audit + build image, bukan deploy.
+- **Registry untuk kedua image** (`ghcr.io/nferdazel/fond-api`, `.../fond-web`).
+  Host tidak pernah menjalankan `nim c` atau `pnpm build`.
+- **Tag yang disimpan di host hanya `:local` dan `:prev`**, untuk API dan web.
+- CI (`.github/workflows/ci.yml`) test + audit + build & sign image, bukan deploy.
 
 ## Perilaku script
 
 - **Ref wajib, fail-closed.** `deploy-vps.sh <repo> <ref>`. Hanya
   `refs/heads/main` yang dideploy; ref kosong/event lain → `skip` (`exit 0`).
   Manual: `ops/scripts/deploy-vps.sh fond refs/heads/main`.
-- **Health gate.** Setelah restart, script menunggu `/q/health/live` (fond-api).
-  Gagal sehat → `log ERROR` + `exit 1` — jangan "sukses" palsu. Untuk web,
-  gate-nya `/healthz` di `127.0.0.1:8094` dan harus menyebut rev commit yang
-  barusan ditarik (`{"rev":"<sha>","part":"web"}`).
+- **Health gate.** Setelah restart, script menunggu `/q/health/ready` (fond-api):
+  endpoint itu menjalankan `SELECT 1` dan menjawab 503 bila Postgres tidak terjangkau.
+  `/q/health/live` **bukan** gate — isinya string statis, jadi container yang kehilangan
+  DB tetap terlihat sehat olehnya (2026-11-21: fond-api crash "gagal koneksi PostgreSQL"
+  setelah reboot dan gate lama menyebutnya sehat). Pesan gagal menyebut `live=` dan
+  `ready=` sekaligus. Untuk web, gate-nya `/healthz` di `127.0.0.1:8094` dan harus
+  menyebut rev commit yang barusan ditarik (`{"rev":"<sha>","part":"web"}`).
+- **Pre-deploy dump.** `fond.nim` menjalankan `runMigrations` saat start, jadi setiap
+  deploy `apps/api` bisa mengubah skema. Sebelum container disentuh, script menjalankan
+  `scripts/backup-pre-deploy.sh` (fail-closed: script hilang atau dump tidak terbaca =
+  deploy dibatalkan). Dump harian jam 02:00 tidak menutupi deploy sore, dan rollback
+  image `:prev` tidak mengembalikan data. Retensi: 10 dump terbaru.
 - **Pull web fail-closed.** Hanya `manifest unknown` yang dianggap "commit ini
   belum punya image" (job `image-web` belum selesai) — web lama dibiarkan.
-  Registry/auth mati = `exit 1`, bukan sukses palsu. Tag yang disimpan hanya
-  `:local` dan `:prev` untuk API maupun web.
+  Registry/auth mati = `exit 1`, bukan sukses palsu.
 - **Self-update script & unit.** Script menyalin versi terbaru dirinya
   (`scripts/deploy-vps.sh`), helper (`smoke.sh`, `rollback.sh`), dan unit quadlet
   (`fond-api.container`, `fond-web.container`) dari repo, lalu
@@ -49,12 +59,16 @@ push main → GitHub webhook → ops/scripts/deploy-vps.sh (di VPS)
 
 | Berkas | Fungsi |
 |---|---|
-| `deploy-vps.sh` | Deploy API (build image) + web (folder statis + image nginx). Dipanggil webhook. Ref-guard `main`. |
+| `deploy-vps.sh` | Deploy API (pull image) + web (pohon statis + image nginx). Dipanggil webhook. Ref-guard `main`. |
+| `backup-pre-deploy.sh` | Dump `fond` sebelum deploy yang membawa migrasi; fail-closed, retensi 10. |
+| `smoke.sh` | Cek satu endpoint pasca-deploy (default `/q/health/ready`). |
+| `rollback.sh` | Kembalikan API ke `:prev` lalu jalankan `smoke.sh`. |
 | `hook.fond.json.example` | Manifest webhook (placeholder secret; nilai asli hanya di server). |
 | `fond-api.container` | Unit quadlet API. Salin ke `~/.config/containers/systemd/`. |
 | `fond-web.container` | Unit quadlet web nginx (`127.0.0.1:8094`). Ikut disync oleh script. |
 | `env/fond-api.env.example` | Contoh env. Salin ke server, isi nilai, mode 600. |
 | `Caddyfile.fond.example` | Contoh blok Caddy (sumber kebenaran tetap file server). |
+| `tests/test_deploy_hook.py` | Enam kasus untuk `deploy-vps.sh` (ref guard, health gate, dump, ops events), stubbed, tanpa VPS. Jalan di `task.d/gate-full.local.sh` dan CI. |
 
 ## Setup server (ringkas)
 
@@ -98,9 +112,14 @@ Dengan kontainer yang sudah jalan: `podman exec <container> /app/fond ops-token 
 
 ## Health
 
-- API: `GET http://127.0.0.1:8099/q/health/live` (dan `/q/health`).
+- API liveness: `GET http://127.0.0.1:8099/q/health/live` — string statis, hanya
+  membuktikan prosesnya mendengarkan. Bukan bukti DB terjangkau.
+- API readiness: `GET http://127.0.0.1:8099/q/health/ready` — menjalankan `SELECT 1`,
+  503 bila Postgres tidak terjangkau. Ini yang dipakai gate deploy dan `smoke.sh`.
 - Ping: `GET /api/ping`.
 - Web: `https://fond.qouver.com/`.
+- Publik: `https://fond.qouver.com/healthz` (di-rewrite ke `/q/health/live`); `/q/*`
+  lainnya 404 dari luar by design.
 
 ## Verifikasi pasca-build pertama
 
@@ -108,5 +127,6 @@ Dengan kontainer yang sudah jalan: `podman exec <container> /app/fond ops-token 
   `podman run --rm --env-file env/fond-api.env localhost/fond-api:local`, lalu cek
   log `migrasi: N diterapkan` (runner menulis ke `flyway_schema_history`) dan
   `fond-api (nim) listening`.
-- Health: `/q/health/live` harus 200. Kalau proses mati diam-diam, cek log — app
-  Nim mencatat exception tak tertangkap, tidak keluar tanpa jejak.
+- Health: `/q/health/live` 200 dan `/q/health/ready` 200. Kalau proses mati
+  diam-diam, cek log — app Nim mencatat exception tak tertangkap, tidak keluar
+  tanpa jejak. Kalau ready 503, DB-nya yang belum siap, bukan prosesnya.
