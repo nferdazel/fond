@@ -7,6 +7,12 @@ OnFailure=alert@%N.service
 Description=fond API (Nim)
 After=network-online.target
 Wants=network-online.target
+# Boot order (2026-11-21): tanpa ini fond-api start sebelum qouver-postgres dan
+# crash dengan "gagal koneksi PostgreSQL" each reboot (journal 09:19:14, postgres
+# started at 09:19:15). Wants, not Requires: a dead Postgres must not keep the API
+# from starting — the deploy health gate owns that verdict.
+After=qouver-postgres.service
+Wants=qouver-postgres.service
 
 [Container]
 Image=localhost/fond-api:local
