@@ -183,15 +183,27 @@ proc putaran*(db: Db, cfg: Config) {.async, gcsafe.} =
     log.error("monitor: gagal memuat daftar monitor: " & e.msg)
     return
 
+  # Probe jaringan dijalankan BERSAMAAN, pencatatan tetap berurutan: `withTx`
+  # memakai satu koneksi transaksi milik seluruh proses (lihat AGENTS §8 #7),
+  # jadi dua penulisan serentak akan menulis ke koneksi yang sama. Dengan 12
+  # monitor dan timeout 15 dtk, putaran serial bisa mencapai menit dan
+  # deteksi DOWN tertunda jauh melewati interval 60 dtk.
+  var probe: seq[Future[HasilProbe]]
+  for m in monitors:
+    if m.kind != "push":
+      probe.add (if m.kind == "tcp": probeTcp(m.url) else: probeHttp(m.url))
+
+  var idx = 0
   for m in monitors:
     try:
       let outcome =
         if m.kind == "push":
           cekPush(db, m, cfg.monitorFailThreshold)
         else:
-          let hasil =
-            if m.kind == "tcp": await probeTcp(m.url)
-            else: await probeHttp(m.url)
+          let fut = probe[idx]
+          inc idx # sebelum `await`: kalau probe ini melempar, monitor berikutnya
+                   # tetap mengambil future-nya sendiri
+          let hasil = await fut
           catatHasil(db, m, hasil, cfg.monitorFailThreshold)
       case outcome.verdict
       of vDown: await notifier.kirimDown(cfg, m, outcome.cause)
