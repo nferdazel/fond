@@ -45,6 +45,7 @@
   let lastRefresh = $state<string>('');
   let clientRtt = $state<number | null>(null);
   let copiedTokenId = $state<number | null>(null);
+  let copyFailed = $state(false);
   let lastSampleAt = $state<number | null>(null);
   let nowTick = $state(Date.now());
   // The clock lives here, not in the shared topbar: on this page uptime,
@@ -201,13 +202,19 @@
     return Math.round(kb / 1024) + ' MB';
   }
 
-  function copyPushToken(id: number, token: string | null) {
+  async function copyPushToken(id: number, token: string | null) {
     if (!token) return;
-    navigator.clipboard?.writeText(token);
-    copiedTokenId = id;
-    setTimeout(() => {
-      if (copiedTokenId === id) copiedTokenId = null;
-    }, 2000);
+    try {
+      await navigator.clipboard.writeText(token);
+      copiedTokenId = id;
+      setTimeout(() => {
+        if (copiedTokenId === id) copiedTokenId = null;
+      }, 2000);
+    } catch {
+      // No clipboard on a non-secure origin: the button must not claim COPIED.
+      copyFailed = true;
+      setTimeout(() => (copyFailed = false), 2000);
+    }
   }
 
   function formatCheckedTime(iso: string | null): string {
@@ -630,10 +637,11 @@
                           type="button"
                           class="action-btn token-btn"
                           class:copied={copiedTokenId === m.id}
+                          class:copy-failed={copyFailed}
                           title={t('server.copyToken')}
                           onclick={() => copyPushToken(m.id, m.pushToken)}
                         >
-                          {copiedTokenId === m.id ? 'COPIED' : 'TOKEN'}
+                          {copiedTokenId === m.id ? 'COPIED' : copyFailed ? 'FAILED' : 'TOKEN'}
                         </button>
                       {:else if m.url.startsWith('http://') || m.url.startsWith('https://')}
                         <a
@@ -1391,6 +1399,11 @@
     border-color: var(--ok);
     color: var(--ok);
     background: var(--ok-soft);
+  }
+
+  .token-btn.copy-failed {
+    border-color: var(--danger);
+    color: var(--danger);
   }
 
   .action-link {

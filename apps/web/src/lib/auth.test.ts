@@ -13,7 +13,9 @@ describe('auth.logout', () => {
   });
 
   it('clears the local session even when the server call fails', async () => {
-    const spy = vi.spyOn(apiModule, 'api').mockRejectedValue(new apiModule.ApiError(502, 'bad gateway'));
+    const spy = vi
+      .spyOn(apiModule, 'api')
+      .mockRejectedValue(new apiModule.ApiError(502, 'bad gateway'));
 
     await expect(auth.logout()).resolves.toBeUndefined();
     expect(auth.user).toBeNull();
