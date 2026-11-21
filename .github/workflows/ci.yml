@@ -45,6 +45,14 @@ jobs:
       - name: "Preflight: ./task gate"
         run: ./task gate --no-hook
 
+      # The deploy-script test (six cases: ref guard, health gate, pre-deploy dump,
+      # ops events) and no gate ever ran it, so it sat red from the day the digest
+      # verification landed. It stubs podman/systemctl/cosign behind PATH and binds
+      # its own listeners, so python3/git/bash from the runner image are enough and
+      # nothing is installed. `task.d/gate-full.local.sh` runs the same file.
+      - name: "Preflight: deploy hook (ops/tests/test_deploy_hook.py)"
+        run: python3 ops/tests/test_deploy_hook.py
+
   api:
     name: "API (Nim: build + test tanpa DB)"
     needs: [preflight]

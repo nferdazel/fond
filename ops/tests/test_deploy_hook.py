@@ -31,12 +31,93 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "ops" / "scripts" / "deploy-vps.sh"
+BACKUP_SCRIPT = ROOT / "ops" / "scripts" / "backup-pre-deploy.sh"
 TOKEN = "test-token-not-a-secret"
 HEALTH_PORT = 8099
+WEB_PORT = 8094
+
+# The deploy script stopped trusting a bare `podman pull` exit code: it resolves the
+# signed multi-arch index digest, compares the image revision label with the payload
+# revision, and only then tags. A stub that exits 0 with no output therefore aborts
+# every case at "tidak menyebut digest image index" — which is what this file did
+# until 2026-11-21. These stubs answer the four questions the script actually asks.
+DIGEST_INDEX = "sha256:" + "1" * 64
+DIGEST_CHILD = "sha256:" + "2" * 64
 
 STUBS = {
-    "podman": """#!/usr/bin/env bash
-echo "stub podman: $*"
+    "podman": f"""#!/usr/bin/env bash
+echo "stub podman: $*" >&2
+rev="${{STUB_IMAGE_REV:-}}"
+# The script cd's into the monorepo before pulling — but not on the very first
+# deploy, where it clones instead. Resolve the revision from whichever tree is
+# there, then compare it the way the script compares the image label.
+if [ -z "$rev" ]; then
+  rev="$(git rev-parse HEAD 2>/dev/null || git -C ./monorepo rev-parse HEAD 2>/dev/null || echo deadbeef)"
+fi
+index="{DIGEST_INDEX}"
+child="{DIGEST_CHILD}"
+case "$1" in
+  pull) exit 0 ;;
+  manifest)
+    # Real `podman manifest inspect` pretty-prints: the script takes the first
+    # "mediaType" line as the top-level one and the digest list from the lines
+    # below. Single-line JSON makes that sed read the child's mediaType as the
+    # index's and the inspection returns nothing.
+    cat <<JEOF
+{{
+    "schemaVersion": 2,
+    "mediaType": "application/vnd.oci.image.index.v1+json",
+    "manifests": [
+        {{
+            "mediaType": "application/vnd.oci.image.manifest.v1+json",
+            "digest": "$child",
+            "size": 1
+        }}
+    ]
+}}
+JEOF
+    ;;
+  image)
+    case "$2" in
+      exists) exit 0 ;;
+      inspect)
+        case "$*" in
+          *RepoDigests*) printf 'ghcr.io/nferdazel/stub@%s\\nlocalhost/stub@%s\\n' "$index" "$index" ;;
+          *) printf '%s\\n' "$index" ;;
+        esac ;;
+    esac
+    ;;
+  inspect)
+    case "$*" in
+      *org.opencontainers.image.revision*) printf '%s' "$rev" ;;
+      *RepoDigests*) printf 'ghcr.io/nferdazel/stub@%s\\nlocalhost/stub@%s\\n' "$index" "$index" ;;
+      *) printf '%s' "$index" ;;
+    esac
+    ;;
+  create) exit 0 ;;
+  cp)
+    # podman cp <ctr>:<path> <dest>/ — write one file so the tree is not empty.
+    mkdir -p "$3" && echo '<html>stub</html>' > "$3/index.html" ;;
+  exec)
+    case "$*" in
+      *pg_dump*)
+        # A few hundred bytes with a table definition, so the pre-deploy validator
+        # accepts it exactly as it accepts a real dump.
+        printf 'PGDMP stub dump\\n'
+        i=0; while [ "$i" -lt 60 ]; do printf 'row %s of the stub dump\\n' "$i"; i=$((i + 1)); done
+        ;;
+      *pg_restore*)
+        cat > /dev/null 2>&1 || true
+        printf '1; 0 0 TABLE public client fond\\n2; 0 0 TABLE DATA public client fond\\n'
+        ;;
+      *psql*) printf '17\\n' ;;
+    esac
+    ;;
+esac
+exit 0
+""",
+    "cosign": """#!/usr/bin/env bash
+echo "stub cosign: $*" >&2
 exit 0
 """,
     "systemctl": """#!/usr/bin/env bash
@@ -96,14 +177,51 @@ class OpsHandler(http.server.BaseHTTPRequestHandler):
 
 
 class HealthHandler(http.server.BaseHTTPRequestHandler):
-    status = 200
+    # D1: `/q/health/live` is a static string, `/q/health/ready` runs `SELECT 1`.
+    # Per-path codes let a case prove which one the deploy gate actually reads.
+    live_status = 200
+    ready_status = 200
 
     def do_GET(self):  # noqa: N802 (http.server API)
-        body = b"ok" if self.status == 200 else b"unhealthy"
-        self.send_response(self.status)
+        code = self.ready_status if self.path.startswith("/q/health/ready") else self.live_status
+        body = b"ok" if code == 200 else b"unhealthy"
+        self.send_response(code)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+class WebHealthHandler(http.server.BaseHTTPRequestHandler):
+    """`/healthz` on 8094, in the shape the deploy script parses.
+
+    The script only calls the deploy a success when the web container names the
+    revision that was just pulled — `{"rev":"<sha>","part":"web"}`. The revision
+    comes from the sandbox's monorepo HEAD, the same value the podman stub puts
+    in the image label.
+    """
+
+    sandbox: Path | None = None
+
+    def do_GET(self):  # noqa: N802 (http.server API)
+        rev = ""
+        if self.sandbox is not None:
+            head = subprocess.run(
+                ["git", "-C", str(self.sandbox / "monorepo"), "rev-parse", "HEAD"],
+                capture_output=True,
+                text=True,
+            )
+            rev = head.stdout.strip() if head.returncode == 0 else ""
+        # No spaces: the script parses `"rev":"<sha>"` with a sed, so the default
+        # `json.dumps` spacing (`"rev": "abc"`) reads as an empty revision.
+        out = json.dumps({"rev": rev, "part": "web"}, separators=(",", ":")).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
 
     def log_message(self, *args):
         pass
@@ -169,7 +287,13 @@ def make_sandbox(sandbox: Path) -> None:
     (seed / "ops" / "scripts").mkdir(parents=True)
     (seed / "apps" / "api" / "Dockerfile").write_text("FROM scratch\n")
     (seed / "apps" / "web" / "package.json").write_text('{"name":"fond-web"}\n')
+    # The deploy script syncs every helper out of the repo and now aborts before
+    # touching a container when the pre-deploy dump script is absent, so the seed
+    # has to carry them the way the real repo does.
     shutil.copy2(deploy, seed / "ops" / "scripts" / "deploy-vps.sh")
+    shutil.copy2(BACKUP_SCRIPT, seed / "ops" / "scripts" / "backup-pre-deploy.sh")
+    (seed / "apps" / "api" / "db" / "migration").mkdir(parents=True, exist_ok=True)
+    (seed / "apps" / "api" / "db" / "migration" / "V1__stub.sql").write_text("select 1;\n")
     git(seed, "add", "-A")
     git(seed, "commit", "-qm", "sandbox seed")
     git(seed, "remote", "add", "origin", str(bare))
@@ -182,6 +306,9 @@ def run_deploy(sandbox: Path, ref: str, ops_url: str | None, timeout: int = 240)
     env["HOME"] = str(sandbox / "home")
     env["FOND_GIT_URL"] = str(sandbox / "origin.git")
     env["FOND_OPS_TOKEN"] = TOKEN
+    # The pre-deploy dump writes under /srv/qouver/backups by default; the sandbox
+    # is the only writable tree here.
+    env["FOND_BACKUP_ROOT"] = str(sandbox / "backups")
     env.pop("FOND_OPS_APP", None)
     if ops_url:
         env["FOND_OPS_URL"] = ops_url
@@ -292,13 +419,21 @@ def expect_no_token_leak(sandbox: Path, proc, fails, label: str):
             fails.append(f"{label}: token variable name echoed in {name}")
 
 
+def serve_health(sandbox: Path, live_status: int = 200, ready_status: int = 200):
+    """The two listeners the deploy script polls: API 8099 and web 8094."""
+    HealthHandler.live_status = live_status
+    HealthHandler.ready_status = ready_status
+    WebHealthHandler.sandbox = sandbox
+    return serve(HealthHandler, HEALTH_PORT), serve(WebHealthHandler, WEB_PORT)
+
+
 def case_main_ok(base: Path) -> list:
     fails = []
     sandbox = base / "ok"
     make_sandbox(sandbox)
     expect_only_paths_changed(sandbox, fails)
 
-    health = serve(HealthHandler, HEALTH_PORT)
+    health, web_health = serve_health(sandbox)
     OpsHandler.posts = []
     ops = serve(OpsHandler, 0)
     ops_url = f"http://127.0.0.1:{ops.server_address[1]}"
@@ -307,6 +442,7 @@ def case_main_ok(base: Path) -> list:
         posts = list(OpsHandler.posts)
     finally:
         ops.shutdown()
+        web_health.shutdown()
         health.shutdown()
 
     print(f"   main ref: exit={proc.returncode} posts={len(posts)} kinds={kinds(posts)}")
@@ -345,8 +481,7 @@ def case_health_fail(base: Path) -> list:
     sandbox = base / "fail"
     make_sandbox(sandbox)
 
-    HealthHandler.status = 500
-    health = serve(HealthHandler, HEALTH_PORT)
+    health, web_health = serve_health(sandbox, ready_status=500)
     OpsHandler.posts = []
     ops = serve(OpsHandler, 0)
     ops_url = f"http://127.0.0.1:{ops.server_address[1]}"
@@ -355,6 +490,7 @@ def case_health_fail(base: Path) -> list:
         posts = list(OpsHandler.posts)
     finally:
         ops.shutdown()
+        web_health.shutdown()
         health.shutdown()
 
     print(f"   health 500: exit={proc.returncode} posts={len(posts)} kinds={kinds(posts)}")
@@ -406,8 +542,8 @@ def case_tag_push(base: Path) -> list:
     sandbox = base / "tag"
     make_sandbox(sandbox)
 
-    HealthHandler.status = 200
-    health = serve(HealthHandler, HEALTH_PORT)
+    # No listeners: the ref guard exits before any probe. Starting them would only
+    # make this case fail on a busy laptop for a reason it does not test.
     OpsHandler.posts = []
     ops = serve(OpsHandler, 0)
     ops_url = f"http://127.0.0.1:{ops.server_address[1]}"
@@ -416,7 +552,6 @@ def case_tag_push(base: Path) -> list:
         posts = list(OpsHandler.posts)
     finally:
         ops.shutdown()
-        health.shutdown()
 
     print(f"   tag push: exit={proc.returncode} posts={len(posts)}")
     record("tag push", "refs/tags/v0.1.26", proc.returncode, posts,
@@ -433,11 +568,11 @@ def case_unreachable(base: Path) -> list:
     sandbox = base / "unreachable"
     make_sandbox(sandbox)
 
-    HealthHandler.status = 200
-    health = serve(HealthHandler, HEALTH_PORT)
+    health, web_health = serve_health(sandbox)
     try:
         proc = run_deploy(sandbox, "refs/heads/main", "http://127.0.0.1:1")
     finally:
+        web_health.shutdown()
         health.shutdown()
 
     print(f"   unreachable stub: exit={proc.returncode}")
@@ -455,9 +590,101 @@ def case_unreachable(base: Path) -> list:
     return fails
 
 
+def case_db_down(base: Path) -> list:
+    """D1: the container listens but cannot reach Postgres.
+
+    `/q/health/live` stays 200 for exactly this state (it is a static string), so
+    the old gate called a database-less API "healthy". This case is the one that
+    would have failed before 2026-11-21.
+    """
+    fails = []
+    sandbox = base / "dbdown"
+    make_sandbox(sandbox)
+
+    health, web_health = serve_health(sandbox, live_status=200, ready_status=503)
+    OpsHandler.posts = []
+    ops = serve(OpsHandler, 0)
+    ops_url = f"http://127.0.0.1:{ops.server_address[1]}"
+    try:
+        proc = run_deploy(sandbox, "refs/heads/main", ops_url)
+        posts = list(OpsHandler.posts)
+    finally:
+        ops.shutdown()
+        web_health.shutdown()
+        health.shutdown()
+
+    print(f"   db down: exit={proc.returncode} kinds={kinds(posts)}")
+    record("main + ready 503, live 200", "refs/heads/main", proc.returncode, posts,
+           count_drops(proc.stdout), "ready=503")
+    expect(proc.returncode == 1, f"db down: exit {proc.returncode} != 1", fails)
+    expect(kinds(posts) == ["deploy.start", "deploy.fail"], f"db down: kinds {kinds(posts)}", fails)
+    log_text = (sandbox / "logs" / "deploy.log").read_text() if (sandbox / "logs" / "deploy.log").exists() else ""
+    expect("live=1 ready=0" in log_text, f"db down: failure line does not name which probe was red: {log_text[-300:]}", fails)
+    expect_no_token_leak(sandbox, proc, fails, "db down")
+    return fails
+
+
+def case_dump_fails(base: Path) -> list:
+    """D2: a deploy that ships a migration must not run when the dump failed.
+
+    The stub answers `pg_restore --list` with a body that has no table definition,
+    which is the validator's "dump tidak lengkap" path. Nothing may be restarted.
+    """
+    fails = []
+    sandbox = base / "dumpfail"
+    make_sandbox(sandbox)
+
+    # Break the validator: the listing comes back with no TABLE lines at all.
+    podman_stub = sandbox / "bin" / "podman"
+    body = podman_stub.read_text().replace(
+        "printf '1; 0 0 TABLE public client fond\\n2; 0 0 TABLE DATA public client fond\\n'",
+        "printf '1; 0 0 SCHEMA public\\n'",
+    )
+    if body == podman_stub.read_text():
+        fails.append("db dump fails: could not patch the pg_restore stub")
+    podman_stub.write_text(body)
+
+    health, web_health = serve_health(sandbox)
+    OpsHandler.posts = []
+    ops = serve(OpsHandler, 0)
+    ops_url = f"http://127.0.0.1:{ops.server_address[1]}"
+    try:
+        proc = run_deploy(sandbox, "refs/heads/main", ops_url)
+        posts = list(OpsHandler.posts)
+    finally:
+        ops.shutdown()
+        web_health.shutdown()
+        health.shutdown()
+
+    print(f"   dump fails: exit={proc.returncode} kinds={kinds(posts)}")
+    record("main + unreadable pre-deploy dump", "refs/heads/main", proc.returncode, posts,
+           count_drops(proc.stdout), "200")
+    expect(proc.returncode == 1, f"dump fails: exit {proc.returncode} != 1", fails)
+    expect("pre-migration dump gagal" in proc.stdout, "dump fails: no abort line", fails)
+    # The whole point: a failed dump stops the deploy before a container is touched.
+    expect(
+        "==> api: pulling" not in proc.stdout,
+        "dump fails: the deploy pulled an image anyway",
+        fails,
+    )
+    expect(
+        "restart fond-api" not in proc.stdout,
+        "dump fails: fond-api was restarted despite the failed dump",
+        fails,
+    )
+    expect(
+        not list((sandbox / "backups" / "pre-deploy").glob("*.dump")),
+        "dump fails: the unreadable dump was left on disk",
+        fails,
+    )
+    return fails
+
+
 CASES = (
     ("refs/heads/main + health 200 -> deploy.start, deploy.ok", case_main_ok),
     ("refs/heads/main + health 500 -> deploy.fail, exit 1", case_health_fail),
+    ("refs/heads/main + ready 503 (DB down) -> deploy.fail, exit 1", case_db_down),
+    ("refs/heads/main + unreadable pre-deploy dump -> abort before restart", case_dump_fails),
     ("refs/tags/v0.1.26 -> no post, exit 0", case_tag_push),
     ("FOND_OPS_URL unreachable -> exit 0, one drop line", case_unreachable),
 )
@@ -546,7 +773,7 @@ def main() -> int:
     if failures:
         print(f"RESULT: FAIL — {len(failures)} failed check(s)")
         return len(failures)
-    print("RESULT: PASS — 4 cases, 0 failed checks")
+    print("RESULT: PASS — {n} cases, 0 failed checks".format(n=len(CASES)))
     return 0
 
 
