@@ -300,7 +300,7 @@ def make_sandbox(sandbox: Path) -> None:
     git(seed, "push", "-q", "origin", "main")
 
 
-def run_deploy(sandbox: Path, ref: str, ops_url: str | None, timeout: int = 240):
+def run_deploy(sandbox: Path, ref: str, ops_url: str | None, timeout: int = 240, extra_env: dict | None = None):
     env = {**os.environ}
     env["PATH"] = f"{sandbox}/bin:" + env.get("PATH", "")
     env["HOME"] = str(sandbox / "home")
@@ -314,6 +314,8 @@ def run_deploy(sandbox: Path, ref: str, ops_url: str | None, timeout: int = 240)
         env["FOND_OPS_URL"] = ops_url
     else:
         env.pop("FOND_OPS_URL", None)
+    for key, value in (extra_env or {}).items():
+        env[key] = value
     return subprocess.run(
         ["bash", str(sandbox / "scripts" / "deploy-vps.sh"), "fond", ref],
         env=env,
@@ -680,11 +682,67 @@ def case_dump_fails(base: Path) -> list:
     return fails
 
 
+def case_missing_image(base: Path) -> list:
+    """A3: a tag that never arrives is a failed deploy, not a quiet success.
+
+    The old script logged "container lama dibiarkan", fell through to
+    "Deployment completed successfully", wrote .deployed_rev and posted
+    deploy.ok — so the next deploy diffed from a revision that was never
+    installed and skipped the change for good.
+    """
+    fails = []
+    sandbox = base / "noimage"
+    make_sandbox(sandbox)
+
+    podman_stub = sandbox / "bin" / "podman"
+    body = podman_stub.read_text().replace(
+        "pull) exit 0 ;;", 'pull) echo "Error: manifest unknown" >&2; exit 1 ;;'
+    )
+    if body == podman_stub.read_text():
+        fails.append("missing image: could not patch the pull stub")
+    podman_stub.write_text(body)
+
+    health, web_health = serve_health(sandbox)
+    OpsHandler.posts = []
+    ops = serve(OpsHandler, 0)
+    ops_url = f"http://127.0.0.1:{ops.server_address[1]}"
+    try:
+        # One attempt: the real window is 45 x 20s, and this case tests the
+        # verdict after it expires, not the wait itself.
+        proc = run_deploy(
+            sandbox, "refs/heads/main", ops_url, extra_env={"IMAGE_WAIT_ATTEMPTS": "1"}
+        )
+        posts = list(OpsHandler.posts)
+    finally:
+        ops.shutdown()
+        web_health.shutdown()
+        health.shutdown()
+
+    print(f"   missing image: exit={proc.returncode} kinds={kinds(posts)}")
+    record("main + image never published", "refs/heads/main", proc.returncode, posts,
+           count_drops(proc.stdout), "200")
+    expect(proc.returncode == 1, f"missing image: exit {proc.returncode} != 1", fails)
+    expect(kinds(posts) == ["deploy.start", "deploy.fail"], f"missing image: kinds {kinds(posts)}", fails)
+    expect(
+        "Deployment completed successfully" not in proc.stdout,
+        "missing image: script claimed a successful deploy",
+        fails,
+    )
+    expect("deploy dibatalkan" in proc.stdout, "missing image: no abort line", fails)
+    expect(
+        not (sandbox / ".deployed_rev").exists(),
+        "missing image: .deployed_rev advanced past a revision that never landed",
+        fails,
+    )
+    expect_no_token_leak(sandbox, proc, fails, "missing image")
+    return fails
+
 CASES = (
     ("refs/heads/main + health 200 -> deploy.start, deploy.ok", case_main_ok),
     ("refs/heads/main + health 500 -> deploy.fail, exit 1", case_health_fail),
     ("refs/heads/main + ready 503 (DB down) -> deploy.fail, exit 1", case_db_down),
     ("refs/heads/main + unreadable pre-deploy dump -> abort before restart", case_dump_fails),
+    ("refs/heads/main + image never published -> deploy.fail, no state write", case_missing_image),
     ("refs/tags/v0.1.26 -> no post, exit 0", case_tag_push),
     ("FOND_OPS_URL unreachable -> exit 0, one drop line", case_unreachable),
 )

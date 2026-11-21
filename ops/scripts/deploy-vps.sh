@@ -416,9 +416,14 @@ if echo "$CHANGED_FILES" | grep -q "^apps/api/" || [ "$IS_FIRST" -eq 1 ]; then
     wait_healthy
   elif [ "$RC" = "1" ]; then
     # Masih tidak ada setelah seluruh jendela tunggu: gate merah, atau commit ini
-    # tidak menghasilkan image API. Keduanya berarti container lama tetap melayani.
-    log "==> api: image $API_IMAGE belum ada di registry setelah menunggu ${IMAGE_WAIT_ATTEMPTS} x 20s, container lama dibiarkan: $(tail -1 "$PULL_OUT")"
+    # tidak menghasilkan image API. Container lama tetap melayani, tetapi ini BUKAN
+    # deploy sukses: kalau .deployed_rev ditulis di sini, deploy berikutnya
+    # membandingkan dari revisi yang tidak pernah terpasang dan melewatkan
+    # perubahan commit ini untuk selamanya.
+    log "==> ERROR: api: image $API_IMAGE belum ada di registry setelah menunggu ${IMAGE_WAIT_ATTEMPTS} x 20s — deploy dibatalkan, container lama tetap melayani: $(tail -1 "$PULL_OUT")"
     rm -f "$PULL_OUT"
+    ops_post deploy.fail error 1 "$(ms_since_start)"
+    exit 1
   else
     TAIL_OUT="$(tail -3 "$PULL_OUT" 2>/dev/null || true)"
     rm -f "$PULL_OUT"
@@ -497,9 +502,11 @@ if echo "$CHANGED_FILES" | grep -q "^apps/web/" || [ "$IS_FIRST" -eq 1 ]; then
       || log "WARNING: restart fond-web returned non-zero; unit may be crash-looping, checking the health gate anyway"
     wait_healthy_web "$NEW_REV"
   elif [ "$RC" = "1" ]; then
-    # Masih tidak ada setelah seluruh jendela tunggu: gate merah, atau commit ini
-    # tidak menghasilkan image web. Web lama tetap melayani.
-    log "==> web: image $WEB_IMAGE belum ada di registry setelah menunggu ${IMAGE_WAIT_ATTEMPTS} x 20s, web lama dibiarkan: $(tail -1 "$PULL_LOG")"
+    # Sama seperti API di atas: image yang tidak pernah datang bukan deploy sukses.
+    # Web lama tetap melayani, dan .deployed_rev tidak boleh maju.
+    log "==> ERROR: web: image $WEB_IMAGE belum ada di registry setelah menunggu ${IMAGE_WAIT_ATTEMPTS} x 20s — deploy dibatalkan, web lama tetap melayani: $(tail -1 "$PULL_LOG")"
+    ops_post deploy.fail error 1 "$(ms_since_start)"
+    exit 1
   else
     log "==> ERROR: pull web image gagal (registry/auth), deploy dihentikan: $(tail -1 "$PULL_LOG")"
     ops_post deploy.fail error 1 "$(ms_since_start)"
