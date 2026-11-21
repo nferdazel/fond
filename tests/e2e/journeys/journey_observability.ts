@@ -134,16 +134,35 @@ export async function runJourneyObservability(client: TestHttpClient): Promise<v
   assertEqual(heartbeatRes.status, 200, 'Valid heartbeat push must return 200');
   assertEqual(heartbeatRes.data?.ok, true, 'Heartbeat response ok: true');
 
-  // 5. Monitor Status Update Verification
-  console.log('-> [4.7] Verifying monitor health status retrieval...');
+  const heartbeatAgain = await client.post(
+    'Heartbeat push repeated',
+    `/api/monitor-heartbeat/${pushToken}`,
+    undefined,
+    { sendCookie: false },
+  );
+  assertEqual(heartbeatAgain.status, 200, 'A repeated heartbeat stays 200 (idempotent)');
+
+  // 5. Monitor state after a heartbeat
+  //    `up`/`checkedAt` come from the newest `check_result`, which the scheduler
+  //    round writes; a heartbeat only touches `push_heartbeat.last_seen_at`. So
+  //    the honest assertion here is that the API does not invent state: a monitor
+  //    with no recorded check reports null/unknown. Derivation is covered by
+  //    t24_scheduler, not by this journey.
+  console.log('-> [4.7] Verifying a heartbeat does not fabricate check state...');
   const updatedMonitors = await client.get('Get monitors after heartbeat', '/api/monitors');
   assertEqual(updatedMonitors.status, 200, 'Monitors status after heartbeat');
-  
+
   const ourMonitor = updatedMonitors.data.find((m: any) => m.id === monitorId);
   assert(ourMonitor !== undefined, 'Created monitor present in monitors list');
-  console.log(`   Monitor State: up=${ourMonitor.up}, checkedAt=${ourMonitor.checkedAt}, statusCode=${ourMonitor.statusCode}`);
   assertEqual(ourMonitor.active, true, 'Monitor active should be true');
-  assert(ourMonitor.up === null || typeof ourMonitor.up === 'boolean', 'Monitor up is valid state');
+  assertEqual(ourMonitor.up, null, 'A heartbeat alone must not set up');
+  assertEqual(ourMonitor.checkedAt, null, 'A heartbeat alone must not set checkedAt');
+  assertEqual(ourMonitor.uptime24h, -1, 'No checks recorded means uptime is unknown (-1)');
+  assertEqual(
+    ourMonitor.pushToken,
+    pushToken,
+    'The push token is stable across reads (heartbeat did not rotate it)',
+  );
 
   // 6. Monitor Active Toggle & Deletion
   console.log('-> [4.8] Deactivating monitor probe (active: false)...');
