@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ApiError } from '$lib/api';
   import { serverApi } from '$lib/serverApi';
+  import type { StreamState } from '$lib/serverApi';
   import { monitorApi } from '$lib/monitors';
   import type { MonitorStatus, Incident } from '$lib/monitors';
   import { t, i18n } from '$lib/i18n.svelte';
@@ -40,7 +41,8 @@
   let incidents = $state<Incident[]>(cachedIncidents ?? []);
   let loading = $state(!cachedStatus && !cachedMonitors);
   let error = $state('');
-  let live = $state(false);
+  let streamState = $state<StreamState>('reconnecting');
+  const live = $derived(streamState === 'live');
   let lastRefresh = $state<string>('');
   let clientRtt = $state<number | null>(null);
   let copiedTokenId = $state<number | null>(null);
@@ -175,9 +177,8 @@
       (m) => {
         services = m.services;
         applyMetrics(m.host);
-        live = true;
       },
-      () => (live = false)
+      (s) => (streamState = s)
     );
     return () => {
       clearInterval(timeTimer);
@@ -411,6 +412,10 @@
         <span class="machine-stale">STALE {staleAge}s</span>
       {:else}
         <span class="machine-group clock">{lastRefresh || '—'}{tzLabel ? ` ${tzLabel}` : ''}</span>
+      {/if}
+      {#if streamState === 'reconnecting'}
+        <span class="machine-divider" aria-hidden="true">|</span>
+        <span class="machine-group reconnecting">{t('server.reconnecting')}</span>
       {/if}
       <span
         class="machine-clock"
@@ -750,6 +755,12 @@
     color: var(--danger);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+
+  /* Waiting for the next attempt is not an alarm: muted, no danger colour. */
+  .machine-group.reconnecting {
+    color: var(--text-muted);
+    font-style: italic;
   }
 
   /* =========================================================================

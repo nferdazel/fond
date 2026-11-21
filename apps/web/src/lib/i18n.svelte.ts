@@ -257,6 +257,7 @@ export const en: Dict = {
   'server.up': 'Up',
   'server.down': 'Down',
   'server.live': 'Live',
+  'server.reconnecting': 'reconnecting',
   'server.disconnected': 'Disconnected',
   'server.updated': 'updated',
   'server.logsTitle': 'Deploy logs',
