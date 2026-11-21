@@ -119,8 +119,8 @@ jobs:
           path: ~/.nimble
           key: nimble-${{ runner.os }}-2.4.0-${{ hashFiles('apps/api/fond.nimble') }}
 
-      - name: "Runtime libs (libpq-dev)"
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libpq-dev
+      - name: "Runtime libs (libpq-dev, postgresql-client)"
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libpq-dev postgresql-client
 
       - name: "Build"
         run: |
