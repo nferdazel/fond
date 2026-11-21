@@ -477,18 +477,23 @@
     if (editingId !== null) cancel();
   }}
 >
-  {@render invoiceFormSnippet()}
+  {@render invoiceFormSnippet(true)}
 </Modal>
 
-{#snippet invoiceFormSnippet()}
+{#snippet invoiceFormSnippet(inModal = false)}
   <form onsubmit={submit} class="invoice-form">
-    <div class="form-head">
-      <h2>
-        {editingId === null
-          ? t('billing.new')
-          : `${t('billing.edit')} ${invoices.find((i) => i.id === editingId)?.number ?? ''}`}
-      </h2>
-    </div>
+    <!-- Inside the modal the dialog already names the form; a second identical
+         heading stacked under it reads as two forms. The panel has no title of
+         its own, so it keeps this one. -->
+    {#if !inModal}
+      <div class="form-head">
+        <h2>
+          {editingId === null
+            ? t('billing.new')
+            : `${t('billing.edit')} ${invoices.find((i) => i.id === editingId)?.number ?? ''}`}
+        </h2>
+      </div>
+    {/if}
 
     <FormField label={t('invoices.client')}>
       <select bind:value={form.clientId} onchange={onClientChange} required>
@@ -591,7 +596,7 @@
                   required
                 />
               </div>
-              <div class="item-total-preview mono" aria-label={t('invoices.lineTotal')}>
+              <div class="item-total-preview mono">
                 <span class="mini-label">{t('invoices.lineTotal')}</span>
                 <span class="calc-val">{money(rowSubtotal, form.currency)}</span>
               </div>
@@ -630,8 +635,9 @@
       <textarea bind:value={form.notes} rows="2"></textarea>
     </FormField>
 
-    <!-- AUTO-CALCULATING TAX & TOTALS SUMMARY -->
-    <div class="totals-ledger" aria-label={t('invoices.summaryTitle')}>
+    <!-- AUTO-CALCULATING TAX & TOTALS SUMMARY. role="group" because an
+         aria-label on a bare div is ignored by every screen reader. -->
+    <div class="totals-ledger" role="group" aria-label={t('invoices.summaryTitle')}>
       <div class="summary-line">
         <span class="summary-k">{t('invoices.subtotal')}</span>
         <span class="summary-v mono">{money(previewSubtotal, form.currency)}</span>
