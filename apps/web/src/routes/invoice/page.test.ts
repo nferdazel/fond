@@ -63,9 +63,7 @@ describe('invoice line items', () => {
     const buttons = await screen.findAllByText('New invoice');
     const create = buttons[0];
     create.click();
-    await waitFor(() =>
-      expect(container.querySelectorAll('form.invoice-form')).toHaveLength(1)
-    );
+    await waitFor(() => expect(container.querySelectorAll('form.invoice-form')).toHaveLength(1));
     expect(container.querySelector('[role="dialog"]')).not.toBeInTheDocument();
   });
 });

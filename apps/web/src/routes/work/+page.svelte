@@ -89,11 +89,20 @@
       } else {
         await projectApi.remove(d.id);
       }
-      await load(true);
-      toast.show(t('common.deleted'));
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
+      return;
     }
+    // The row is gone on the server now; a failed reload below must not bring
+    // it back as a clickable ghost that answers 404.
+    if (d.kind === 'client') {
+      clients = clients.filter((c) => c.id !== d.id);
+      projects = projects.filter((p) => p.clientId !== d.id);
+    } else {
+      projects = projects.filter((p) => p.id !== d.id);
+    }
+    toast.show(t('common.deleted'));
+    await load(true);
   }
 
   // "1 project" / "3 projects": the plural key already existed, only the
