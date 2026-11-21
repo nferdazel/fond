@@ -12,6 +12,8 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-21
+
 ### Fixed
 
 - API: a dead pooled connection is retried once instead of answering 500; a date
