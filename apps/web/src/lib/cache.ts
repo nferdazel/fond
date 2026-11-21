@@ -18,6 +18,12 @@ export const cache = {
   delete(key: string): void {
     store.delete(key);
   },
+  /** Drop every key that starts with `prefix` (e.g. one list and its variants). */
+  deletePrefix(prefix: string): void {
+    for (const key of store.keys()) {
+      if (key.startsWith(prefix)) store.delete(key);
+    }
+  },
   clear(): void {
     store.clear();
   }

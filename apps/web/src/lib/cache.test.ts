@@ -30,4 +30,16 @@ describe('cache', () => {
     expect(cache.get('a')).toBeUndefined();
     expect(cache.get('b')).toBeUndefined();
   });
+
+  it('deletes every key under a prefix without touching its neighbours', () => {
+    cache.set('projects:list:all', []);
+    cache.set('projects:list:7', []);
+    cache.set('projects:list:9', []);
+    cache.set('projects-other', 1);
+    cache.deletePrefix('projects:list:');
+    expect(cache.get('projects:list:all')).toBeUndefined();
+    expect(cache.get('projects:list:7')).toBeUndefined();
+    expect(cache.get('projects:list:9')).toBeUndefined();
+    expect(cache.get('projects-other')).toBe(1);
+  });
 });
