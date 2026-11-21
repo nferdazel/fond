@@ -174,11 +174,34 @@
       }).format(now);
     };
     tick();
-    const timeTimer = setInterval(tick, 30_000);
 
-    const rttTimer = setInterval(measureClientRtt, 12000);
-    // Keeps the stale age honest without any animation running.
-    const clockTimer = setInterval(() => (nowTick = Date.now()), 1000);
+    // A background tab has no viewer: stop the clock, the probe and the
+    // formatter instead of waking the CPU and hitting /api/ping all day.
+    let timers: ReturnType<typeof setInterval>[] = [];
+    const startTimers = () => {
+      if (timers.length > 0) return;
+      timers = [
+        setInterval(tick, 30_000),
+        setInterval(measureClientRtt, 12_000),
+        // Keeps the stale age honest without any animation running.
+        setInterval(() => (nowTick = Date.now()), 1000)
+      ];
+    };
+    const stopTimers = () => {
+      timers.forEach(clearInterval);
+      timers = [];
+    };
+    const onVisibility = () => {
+      if (document.hidden) stopTimers();
+      else {
+        tick();
+        nowTick = Date.now();
+        measureClientRtt();
+        startTimers();
+      }
+    };
+    if (!document.hidden) startTimers();
+    document.addEventListener('visibilitychange', onVisibility);
 
     closeStream = serverApi.openStream(
       (m) => {
@@ -188,10 +211,10 @@
       (s) => (streamState = s)
     );
     return () => {
-      clearInterval(timeTimer);
-      clearInterval(rttTimer);
-      clearInterval(clockTimer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      stopTimers();
       closeStream?.();
+      closeStream = null;
     };
   });
 

@@ -76,6 +76,31 @@ describe('server page', () => {
     ).toBeInTheDocument();
   });
 
+  it('stops the clock, the probe and the formatter while the tab is hidden', async () => {
+    vi.stubGlobal('fetch', stubFetch({ statusFails: false }));
+    render(ServerPage);
+    await waitFor(() => expect(screen.getByText(/^load /)).toBeInTheDocument());
+
+    const pingCalls = () =>
+      (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter((c) =>
+        String(c[0]).endsWith('/api/ping')
+      ).length;
+    const before = pingCalls();
+
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    vi.useFakeTimers();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(pingCalls()).toBe(before);
+
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(pingCalls()).toBeGreaterThan(before);
+    vi.useRealTimers();
+  });
+
   it('does not claim COPIED when the clipboard is refused', async () => {
     vi.stubGlobal(
       'fetch',
