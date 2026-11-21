@@ -107,6 +107,10 @@ proc verifyPassword*(plain, stored: string): bool =
 #
 # Jadi hash/verify bisa dijalankan di worker thread. Hasilnya tetap fungsi murni
 # (tidak menyentuh DB), jadi tidak ada yang perlu dipindah selain komputasinya.
+#
+# `std/threadpool` resmi ditandai deprecated (saran: malebolgia/taskpools/weave),
+# tapi ketiganya dependency baru dan aturan repo ini menolak itu tanpa alasan
+# kuat. Satu antrean pekerjaan seukuran ini cukup dengan pool bawaan stdlib.
 
 import std/[asyncdispatch, threadpool]
 
