@@ -9,7 +9,7 @@
 ## `?` (sepola jOOQ), `?` diterjemahkan ke `$n` — nilai tetap dikirim di luar
 ## teks SQL, jadi tidak ada interpolasi.
 
-import std/[options, strutils, tables]
+import std/[options, os, strutils, tables]
 
 import db_connector/postgres
 
@@ -43,6 +43,11 @@ const
     ## Parity `quarkus.datasource.jdbc.max-size=5` versi Java.
   maxSqlInError = 200
     ## SQL yang disertakan di pesan error dipotong sepanjang ini.
+  connectTimeoutSec* = 5
+    ## Batas `pqsetdbLogin`. libpq bawaannya 0 = tanpa batas, jadi DB yang
+    ## routable tapi tidak menjawab membekukan SELURUH proses (kueri libpq
+    ## sinkron di event loop) sampai SYN-retry OS habis. Env pemanggil yang
+    ## sudah mengisi `PGCONNECT_TIMEOUT` tetap dihormati.
 
 # ---------------------------------------------------------------------------
 # Arg
@@ -70,6 +75,10 @@ proc describe(res: PPGresult, sql: string): string =
   result = "kueri DB gagal: " & pgMsg & " | sql: " & shortSql
 
 proc connectDb(cfg: Config): PPGconn =
+  # libpq membaca PGCONNECT_TIMEOUT dari environment, bukan argumen; set sekali
+  # bila pemanggil belum menentukan batasnya sendiri.
+  if getEnv("PGCONNECT_TIMEOUT", "").len == 0:
+    putEnv("PGCONNECT_TIMEOUT", $connectTimeoutSec)
   let portStr = $cfg.dbPort
   let conn = pqsetdbLogin(cfg.dbHost.cstring, portStr.cstring, nil, nil,
     cfg.dbName.cstring, cfg.dbUser.cstring, cfg.dbPassword.cstring)

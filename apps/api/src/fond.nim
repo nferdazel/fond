@@ -49,11 +49,14 @@ proc main() {.async.} =
     quit(runCollectCommand(loadConfig(collectorMode = true)))
 
   let cfg = loadConfig()
-  let conn = openDb(cfg)
 
-  # Dipasang sebelum apa pun berjalan: stop saat migrasi juga harus bersih.
+  # Dipasang SEBELUM koneksi DB: `pqsetdbLogin` sinkron dan dulu bisa menahan
+  # proses tanpa batas, sedangkan SIGTERM ke PID 1 diabaikan kernel tanpa
+  # handler — `podman stop` lalu berakhir SIGKILL (137) alih-alih shutdown bersih.
   discard signal(SIGTERM, mintaBerhenti)
   discard signal(SIGINT, mintaBerhenti)
+
+  let conn = openDb(cfg)
 
   ping.registerRoutes()
   health.registerRoutes(conn)

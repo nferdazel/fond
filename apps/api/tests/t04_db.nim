@@ -6,7 +6,7 @@
 ## Test membuat schema-nya sendiri (`nm_test`) dan menghapusnya di akhir —
 ## tidak menyentuh tabel lain di database yang sama.
 
-import std/[options, unittest]
+import std/[options, strutils, times, unittest]
 
 import ../src/config
 import ../src/db as dbmod
@@ -146,6 +146,26 @@ suite "statement_timeout":
       kena = true
     check kena
     discard db.execRaw("SET statement_timeout = '30s'")
+
+# --- A-19: statement_timeout ------------------------------------------------
+suite "koneksi mati":
+  test "openDb ke port tertutup gagal berbatas waktu dengan pesan jelas":
+    ## Tanpa `PGCONNECT_TIMEOUT`, `pqsetdbLogin` sinkron bisa menahan seluruh
+    ## proses sampai SYN-retry OS habis. Port 1 di localhost menolak seketika,
+    ## jadi ini menguji jalur error-nya; batas waktunya menjaga test sendiri
+    ## (kalau timeout env-nya hilang, test ini menggantung, bukan lulus).
+    var cfg = testCfg("fond_dev")
+    cfg.dbPort = 1
+    let mulai = epochTime()
+    var pesan = ""
+    try:
+      openDb(cfg).close()
+    except dbmod.DbError as e:
+      pesan = e.msg
+    let detik = epochTime() - mulai
+    check pesan.contains("gagal koneksi PostgreSQL")
+    check pesan.contains(":1/fond_dev")
+    check detik < 15.0
 
 # --- teardown --------------------------------------------------------------
 discard db.exec("DROP SCHEMA " & testSchema & " CASCADE")
