@@ -87,6 +87,20 @@ suite "config":
     expect ConfigError:
       discard loadConfig()
 
+  test "PORT/DB_PORT di luar 1..65535 -> ConfigError":
+    # `Port(99999)` dipotong modulo 65536, jadi tanpa cek ini app mengikat port
+    # 34463 sambil log menyebut 99999.
+    putEnv("DB_PASSWORD", "p")
+    for salah in ["0", "65536", "99999", "-1"]:
+      putEnv("PORT", salah)
+      expect ConfigError:
+        discard loadConfig()
+      putEnv("DB_PORT", salah)
+      expect ConfigError:
+        discard loadConfig()
+      delEnv("PORT")
+      delEnv("DB_PORT")
+
   test "envBool tak sah -> ConfigError":
     putEnv("DB_PASSWORD", "p")
     putEnv("FOND_AUTH_COOKIE_SECURE", "mungkin")

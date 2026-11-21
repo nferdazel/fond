@@ -113,8 +113,16 @@ proc loadConfig*(collectorMode = false): Config =
 
   result.profile = profile
   result.port = envInt("PORT", 8099)
+  if result.port < 1 or result.port > 65535:
+    # `Port(x)` Nim memotong modulo 65536 (99999 -> 34463), jadi PORT yang salah
+    # dulu mengikat port lain sambil log tetap menyebut nilai aslinya.
+    raise newException(ConfigError,
+      "PORT harus 1..65535, dapat: " & $result.port)
   result.dbHost = getEnv("DB_HOST", "127.0.0.1")
   result.dbPort = envInt("DB_PORT", 5432)
+  if result.dbPort < 1 or result.dbPort > 65535:
+    raise newException(ConfigError,
+      "DB_PORT harus 1..65535, dapat: " & $result.dbPort)
   result.dbName = getEnv("DB_NAME", "fond")
   result.dbUser = getEnv("DB_USER", "fond_app")
   result.dbPassword = getEnv("DB_PASSWORD", passwordSentinel)
