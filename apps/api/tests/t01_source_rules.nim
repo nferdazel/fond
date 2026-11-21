@@ -15,7 +15,7 @@
 ## Offline: reads files only, no database, no network.
 ## offline: no database, no network
 
-import std/[os, re, strutils, unittest]
+import std/[os, strutils, unittest]
 
 proc repoRoot(): string =
   ## Works from `apps/api` and from the repository root, like helpers.nim.
@@ -28,7 +28,23 @@ proc repoRoot(): string =
     d = parentDir(d)
   quit "could not locate apps/api/src from " & getCurrentDir()
 
-let withTxStart = re"""^\s*(?:db\.)?withTx\b.*:\s*$"""
+# no std/re here on purpose: that module links PCRE 1, which Ubuntu 24.04 no
+# longer ships, so the test binary died with "could not load: libpcre.so" on
+# the runner while passing on a laptop that still has it.
+proc opensTxBlock(line: string): bool =
+  ## `withTx ...:` and `db.withTx ...:`, the two shapes the codebase uses.
+  var body = line.strip
+  if body.startsWith("db."):
+    body = body[3 .. ^1]
+  if not body.startsWith("withTx"):
+    return false
+  # The regex this replaced ended the name at a word boundary, so
+  # `withTxFoo` is a different proc and must not open a block.
+  if body.len > "withTx".len:
+    let next = body["withTx".len]
+    if next in {'a' .. 'z', 'A' .. 'Z', '0' .. '9', '_'}:
+      return false
+  body.endsWith(":")
 
 type Violation = object
   file: string
@@ -40,7 +56,7 @@ proc violationsIn(path, rel: string): seq[Violation] =
   var i = 0
   while i < lines.len:
     let head = lines[i]
-    if head.strip.len > 0 and head.strip[0] != '#' and head.find(withTxStart) >= 0:
+    if head.strip.len > 0 and head.strip[0] != '#' and opensTxBlock(head):
       let baseIndent = head.len - head.strip.len
       var j = i + 1
       while j < lines.len:
