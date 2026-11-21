@@ -28,7 +28,9 @@ detail container, dan hanya read-only.
 Webhook memicu `ops/scripts/deploy-vps.sh` hanya untuk `ref = refs/heads/main`
 (fail-closed; ref lain = skip). Hook `fond` memakai `payload-hmac-sha256` dengan
 header `X-Hub-Signature-256`; secret hanya ada di server. Deploy diakhiri health
-gate (`/q/health/live`), gagal sehat membuat deploy berhenti, bukan "sukses" palsu.
+gate (`/q/health/ready`, yang menjalankan `SELECT 1`), gagal sehat membuat deploy
+berhenti, bukan "sukses palsu". Deploy yang membawa migrasi juga men-dump DB dulu
+dan dibatalkan bila dump tidak terbaca.
 
 ## Pelaporan
 
