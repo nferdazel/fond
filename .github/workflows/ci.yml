@@ -274,7 +274,7 @@ jobs:
           DB_HOST: 127.0.0.1
           DB_PORT: "5432"
           DB_USER: fond_app
-          DB_PASS: fond_app
+          DB_PASSWORD: fond_app
         run: ./task test:e2e
 
   web:
