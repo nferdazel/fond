@@ -206,6 +206,7 @@ export const en: Dict = {
   'server.servicesUp': '{up} of {total} services up',
   'server.monitorsTitle': 'Monitors',
   'server.filterAll': 'All',
+  'server.filterLabel': 'Filter monitors by category',
   'server.filterApi': 'API',
   'server.filterWeb': 'Web',
   'server.filterInfra': 'Infrastructure',

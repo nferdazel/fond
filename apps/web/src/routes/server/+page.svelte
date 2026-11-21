@@ -530,12 +530,12 @@
           </span>
         </div>
 
-        <!-- Precision Segment Filter Tabs -->
-        <div class="filter-tabs" role="tablist" aria-label="Filter monitor category">
+        <!-- Category filter: toggles, not tabs. A tablist would need arrow
+             keys, roving tabindex and a tabpanel; these three only filter. -->
+        <div class="filter-tabs" role="group" aria-label={t('server.filterLabel')}>
           <button
             type="button"
-            role="tab"
-            aria-selected={activeFilter === 'all'}
+            aria-pressed={activeFilter === 'all'}
             class:active={activeFilter === 'all'}
             onclick={() => (activeFilter = 'all')}
           >
@@ -544,8 +544,7 @@
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={activeFilter === 'api'}
+            aria-pressed={activeFilter === 'api'}
             class:active={activeFilter === 'api'}
             onclick={() => (activeFilter = 'api')}
           >
@@ -554,8 +553,7 @@
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={activeFilter === 'web'}
+            aria-pressed={activeFilter === 'web'}
             class:active={activeFilter === 'web'}
             onclick={() => (activeFilter = 'web')}
           >

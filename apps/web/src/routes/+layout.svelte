@@ -92,8 +92,6 @@
 
 <svelte:window onkeydown={menuOpen ? menuTrap.onkeydown : undefined} />
 
-<a class="skip-link" href="#konten">{t('nav.skip')}</a>
-
 {#if !auth.ready}
   <div class="boot band-label">{t('app.loading')}</div>
 {:else if auth.bootFailed && !auth.user}
@@ -111,6 +109,8 @@
   <Toast />
 {:else if auth.user}
   <div class="shell">
+    <a class="skip-link" href="#konten">{t('nav.skip')}</a>
+
     <header class="topbar">
       <a class="wordmark" href="/">fond</a>
 

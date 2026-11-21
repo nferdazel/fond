@@ -4,7 +4,15 @@ import WorkPage from './+page.svelte';
 
 const clients = [{ id: 7, name: 'Qouver', email: null, phone: null, notes: null }];
 const projects = [
-  { id: 3, clientId: 7, name: 'Fond rebuild', price: 0, hours: 0, currency: 'IDR', status: 'active' }
+  {
+    id: 3,
+    clientId: 7,
+    name: 'Fond rebuild',
+    price: 0,
+    hours: 0,
+    currency: 'IDR',
+    status: 'active'
+  }
 ];
 
 /**
@@ -21,7 +29,8 @@ function stubFetch() {
     }
     if (deleted) return new Response(JSON.stringify({ error: 'db down' }), { status: 500 });
     if (url.endsWith('/api/clients')) return new Response(JSON.stringify(clients), { status: 200 });
-    if (url.endsWith('/api/projects')) return new Response(JSON.stringify(projects), { status: 200 });
+    if (url.endsWith('/api/projects'))
+      return new Response(JSON.stringify(projects), { status: 200 });
     return new Response('{}', { status: 200 });
   });
 }
@@ -46,8 +55,9 @@ describe('work page delete', () => {
     remove!.click();
 
     // ConfirmDialog asks first; it is the last "Delete" on screen.
-    const confirm = (await screen.findByRole('alertdialog'))
-      .querySelectorAll('button')[1] as HTMLButtonElement;
+    const confirm = (await screen.findByRole('alertdialog')).querySelectorAll(
+      'button'
+    )[1] as HTMLButtonElement;
     confirm.click();
 
     await waitFor(() => expect(screen.queryByText('Fond rebuild')).not.toBeInTheDocument());
