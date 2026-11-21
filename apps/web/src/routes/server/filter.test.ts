@@ -60,7 +60,9 @@ describe('server page filter', () => {
     expect(all).toHaveAttribute('aria-pressed', 'true');
 
     group.querySelectorAll('button')[1].click();
-    await waitFor(() => expect(group.querySelectorAll('button')[1]).toHaveAttribute('aria-pressed', 'true'));
+    await waitFor(() =>
+      expect(group.querySelectorAll('button')[1]).toHaveAttribute('aria-pressed', 'true')
+    );
     expect(group.querySelectorAll('button')[0]).toHaveAttribute('aria-pressed', 'false');
   });
 });
