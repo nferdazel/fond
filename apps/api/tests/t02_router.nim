@@ -215,6 +215,11 @@ suite "router (integrasi)":
     check kodeStatus(kirimMentah("POST /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
       "Content-Length: 9000000\r\n\r\n")) == "413"
 
+    # Rute publik `auth` punya batas kecil sendiri: badannya beberapa ratus byte,
+    # dan 8 MiB di jalur tanpa sesi berarti alokasi besar sebelum auth berjalan.
+    check kodeStatus(kirimMentah("POST /api/auth/login HTTP/1.1\r\n" &
+      "Host: 127.0.0.1\r\nContent-Length: 5000\r\n\r\n")) == "413"
+
     # Baris permintaan rusak / metode tak dikenal → 400.
     check kodeStatus(kirimMentah("GARBAGE\r\n\r\n")) == "400"
     check kodeStatus(kirimMentah("FOO /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")) == "400"
@@ -315,6 +320,43 @@ suite "router (integrasi)":
     # Setelah penahan ditutup, koneksi berikutnya dilayani normal lagi.
     check kodeStatus(kirimMentah("GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
       "Connection: close\r\n\r\n")) == "200"
+
+  test "jatah badan global: koneksi kedua ditolak 503, bukan OOM (A-18)":
+    ## Tanpa jatah total, `maxBodyBytes` x `maxKoneksiAktif` = ~4 GiB RSS dan
+    ## dapat dicapai tanpa login. Koneksi pertama menahan badannya, koneksi
+    ## kedua harus ditolak walau batas per-request belum dilanggar.
+    pastikanServer()
+    maxBodyBytesInFlight = 1024
+    bacaRequestMs = 3000
+
+    var tahan: AsyncSocket
+    proc bukaPenahan() {.async.} =
+      tahan = newAsyncSocket(buffered = false)
+      await tahan.connect("127.0.0.1", Port(TestPort))
+      await tahan.send("POST /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+        "Content-Length: 900\r\n\r\nA")
+
+    waitFor bukaPenahan() # meminjam 900 dari 1024 byte
+    # Server memproses header secara asinkron; tunggu pinjamannya terpasang.
+    for _ in 0 ..< 40:
+      if bodyBytesInFlight > 0:
+        break
+      waitFor sleepAsync(50)
+    let ditolak = kirimMentah("POST /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\n" &
+      "Content-Length: 500\r\n\r\nA")
+    if not tahan.isClosed:
+      tahan.close()
+    maxBodyBytesInFlight = 32 * 1024 * 1024
+    bacaRequestMs = 10_000
+
+    check kodeStatus(ditolak) == "503"
+    # Pinjamannya kembali saat koneksi penahan ditutup (server memproses close
+    # secara asinkron, jadi tunggu sebentar sebelum memeriksa).
+    for _ in 0 ..< 40:
+      if bodyBytesInFlight == 0:
+        break
+      waitFor sleepAsync(50)
+    check bodyBytesInFlight == 0
 
 suite "non-blocking DNS (dns.nim)":
   test "literal IPv4 & IPv6 langsung selesai tanpa lookup":

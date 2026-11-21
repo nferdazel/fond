@@ -28,8 +28,16 @@ export httpcore
 const
   maxBodyBytes* = 8 * 1024 * 1024
     ## Batas badan request (asynchttpserver memakai 8 MiB, dipertahankan).
+  maxBodyBytesAuth = 4 * 1024
+    ## Batas badan untuk dua rute publik `auth` (login/bootstrap). Badannya
+    ## beberapa ratus byte; 8 MiB di rute tanpa sesi berarti siapa pun bisa
+    ## memaksa alokasi besar sebelum auth berjalan.
   maxHeaderBytes = 64 * 1024
 var
+  maxBodyBytesInFlight* = 32 * 1024 * 1024
+    ## Total byte badan yang boleh ditahan SEMUA koneksi sekaligus. Tanpa ini
+    ## `maxBodyBytes` x `maxKoneksiAktif` = ~4 GiB RSS, dapat dicapai tanpa
+    ## login. Bisa diturunkan test.
   bacaRequestMs* = 10_000
     ## Batas TOTAL untuk membaca kepala + badan satu request (audit A-18). Klien
     ## yang membuka koneksi lalu diam, atau mengirim byte pelan, dulu menahan
@@ -42,6 +50,8 @@ var
     ## test yang menurunkannya.
   koneksiAktif = 0
     ## Jumlah koneksi yang sedang dilayani (lihat `maxKoneksiAktif`).
+  bodyBytesInFlight* = 0
+    ## Byte badan yang sedang ditahan semua koneksi (lihat `maxBodyBytesInFlight`).
 
 type
   Request* = object
@@ -528,6 +538,7 @@ proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
     remoteIp = ""
   var req = Request(client: client, headers: newHttpHeaders(), remoteAddress: remoteIp)
   let mulai = getMonoTime() # batas TOTAL dihitung dari satu titik waktu
+  var dicadangkan = 0  # byte badan yang dipinjam koneksi ini dari jatah global
   try:
     var buf = ""
     var akhirKepala = -1
@@ -608,8 +619,29 @@ proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
       if panjang < 0:
         await kirimKode(client, Http400)
         return
-      if panjang > maxBodyBytes:
+      # Rute publik `auth` tidak butuh badan besar; batas 8 MiB di sana hanya
+      # memberi penyerang tanpa sesi satu alokasi besar sebelum auth berjalan.
+      let jalur = req.url.path.strip(chars = {'/'})
+      let batasBadan =
+        if jalur == "api/auth/login" or jalur == "api/auth/bootstrap":
+          maxBodyBytesAuth
+        else:
+          maxBodyBytes
+      if panjang > batasBadan:
         await kirimKode(client, Http413)
+        return
+      # Jatah total semua koneksi: dicadangkan di sini, dikembalikan di `finally`
+      # `layaniKoneksi`. Tidak ada `await` antara cek dan penambahan, jadi
+      # event loop kooperatif tidak bisa menyelipkan koneksi lain.
+      var terlaluBanyak = false
+      {.cast(gcsafe).}:
+        if bodyBytesInFlight + panjang > maxBodyBytesInFlight:
+          terlaluBanyak = true
+        else:
+          bodyBytesInFlight += panjang
+          dicadangkan = panjang
+      if terlaluBanyak:
+        await kirimKode(client, Http503)
         return
       if badan.len > panjang:
         badan.setLen(panjang)
@@ -655,6 +687,8 @@ proc layaniKoneksi*(client: AsyncSocket) {.async, gcsafe.} =
   finally:
     {.cast(gcsafe).}:
       dec koneksiAktif
+      if dicadangkan > 0:
+        dec bodyBytesInFlight, dicadangkan
     if not client.isClosed:
       client.close()
 
