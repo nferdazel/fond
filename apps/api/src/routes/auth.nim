@@ -167,7 +167,7 @@ proc registerRoutes*(db: Db, cfg: Config) =
       # sekali) — lihat komentar `bolehCobaLogin`.
       await ctx.error(Http429, "too many login attempts")
       return
-    let loggedIn = login(db, username, password)
+    let loggedIn = await loginAsync(db, username, password)
     if loggedIn.isNone:
       await ctx.req.respond(Http401, $(%*{"error": "invalid credentials"}),
         jsonHeaders())
@@ -211,7 +211,7 @@ proc registerRoutes*(db: Db, cfg: Config) =
     if problems.len > 0:
       await badRequest(ctx, problems.join("; "))
       return
-    let created = bootstrapOwner(db, username, displayName, email, password)
+    let created = await bootstrapOwnerAsync(db, username, displayName, email, password)
     if created.isNone:
       await ctx.req.respond(Http409,
         $(%*{"error": "bootstrap already completed"}), jsonHeaders())

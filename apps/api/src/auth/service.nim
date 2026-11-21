@@ -11,7 +11,7 @@
 ##   UI, hanya lewat DB langsung).
 ## - Sesi 14 hari; token mentah hanya dikirim ke klien, di DB hanya hash-nya.
 
-import std/[options, strutils]
+import std/[asyncdispatch, options, strutils]
 
 import ../db
 import ../ops/writer
@@ -56,6 +56,29 @@ proc login*(db: Db, username, password: string): Option[LoginResult] =
   authLogin(user.get.id)
   some(LoginResult(token: token, user: user.get))
 
+proc loginAsync*(db: Db, username, password: string): Future[Option[LoginResult]] {.async.} =
+  ## `login` untuk handler HTTP: bcrypt dijalankan di worker thread, karena satu
+  ## hash ~250 ms di event loop membekukan SSE, scheduler dan request lain.
+  ## Urutan dan aturan tetap sama persis dengan versi sinkron.
+  let record = db.findPasswordByUsername(username)
+  if record.isNone:
+    discard await verifyPasswordAsync(password, dummyHashValue())
+    authFail(username)
+    return none(LoginResult)
+  let rec = record.get
+  let validPassword = await verifyPasswordAsync(password, rec.passwordHash)
+  if not validPassword or not rec.active:
+    authFail(username)
+    return none(LoginResult)
+  let user = db.findById(rec.id)
+  if user.isNone:
+    authFail(username)
+    return none(LoginResult)
+  let token = generateToken()
+  db.createSession(user.get.id, tokenHash(token))
+  authLogin(user.get.id)
+  some(LoginResult(token: token, user: user.get))
+
 proc authenticate*(db: Db, rawToken: string): Option[AuthUser] =
   ## Verifikasi sesi. Token kosong/blank gagal tanpa menyentuh DB.
   if rawToken.len == 0 or rawToken.strip.len == 0:
@@ -68,6 +91,19 @@ proc authenticate*(db: Db, rawToken: string): Option[AuthUser] =
 proc logout*(db: Db, rawToken: string) =
   if rawToken.len > 0 and rawToken.strip.len > 0:
     db.deleteSession(tokenHash(rawToken))
+
+proc bootstrapOwnerAsync*(db: Db, username, displayName, email,
+    password: string): Future[Option[AuthUser]] {.async.} =
+  ## `bootstrapOwner` untuk handler HTTP; alasan offload sama dengan `loginAsync`.
+  if db.countUsers() > 0:
+    return none(AuthUser)
+  let created = db.createOwnerIfNone(username, displayName, email,
+    await hashPasswordAsync(password), "owner")
+  if created.isSome:
+    authRegister(created.get)
+    db.findById(created.get)
+  else:
+    none(AuthUser)
 
 proc needsBootstrap*(db: Db): bool =
   db.countUsers() == 0

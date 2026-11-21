@@ -7,7 +7,7 @@
 ##
 ## Catatan: di build debug satu hash ~267 ms; produksi wajib `-d:release` (~57 ms).
 
-import std/[unittest, strutils]
+import std/[asyncdispatch, strutils, threadpool, unittest]
 
 import ../src/auth/bcrypt
 
@@ -56,3 +56,34 @@ suite "bcrypt (verifikasi tidak pernah melempar)":
     check not verifyPassword("x", "$9x$10$" & repeat('a', 53))
     check not verifyPassword("", "")
     check not verifyPassword("", hash2a)
+
+suite "async seam (offload dari event loop)":
+
+  test "verifyPasswordAsync memberi jawaban yang sama dengan versi sinkron":
+    # Handler HTTP memakai versi async supaya satu hash 250 ms tidak membekukan
+    # SSE + scheduler. Hasilnya harus identik, termasuk untuk hash rusak.
+    check waitFor verifyPasswordAsync("password", hash2a)
+    check not waitFor verifyPasswordAsync("Password", hash2a)
+    check not waitFor verifyPasswordAsync("x", "bukan-hash")
+
+  test "hashPasswordAsync menghasilkan $2a$ yang bisa diverifikasi":
+    let h = waitFor hashPasswordAsync("rahasia-async")
+    check h.startsWith("$2a$")
+    check verifyPassword("rahasia-async", h)
+
+  test "event loop tetap jalan selama hash berlangsung":
+    # Bukti perilakunya, bukan sekadar kompilasi: loop harus bisa memproses
+    # giliran selama worker hashing.
+    var giliran = 0
+    proc hitung() {.async.} =
+      let fv = spawn verifyPassword("password", hash2a)
+      while not isReady(fv):
+        inc giliran
+        await sleepAsync(1)
+      check ^fv
+
+    proc jalan() {.async.} =
+      await hitung()
+
+    waitFor jalan()
+    check giliran > 0

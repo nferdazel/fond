@@ -97,3 +97,30 @@ proc verifyPassword*(plain, stored: string): bool =
     except CatchableError:
       return false
   secureEquals(computed, stored)
+
+# ── async seam (thread offload) ──────────────────────────────────────────────
+#
+# bcrypt dipilih lambat dengan sengaja: ~57 ms per hash di build release, ~250 ms
+# di debug. Proses ini single-thread async, jadi memanggilnya langsung di handler
+# membekukan SSE, scheduler dan SEMUA request lain selama itu — dan biaya itu
+# dibayar penyerang tanpa sesi, cukup dengan mengirim login.
+#
+# Jadi hash/verify bisa dijalankan di worker thread. Hasilnya tetap fungsi murni
+# (tidak menyentuh DB), jadi tidak ada yang perlu dipindah selain komputasinya.
+
+import std/[asyncdispatch, threadpool]
+
+proc verifyPasswordAsync*(plain, stored: string): Future[bool] {.async.} =
+  ## Versi `verifyPassword` yang tidak menahan event loop. Tetap tidak pernah
+  ## melempar: worker mengembalikan `false` untuk hash tak dikenal.
+  let fv = spawn verifyPassword(plain, stored)
+  while not isReady(fv):
+    await sleepAsync(1)
+  result = ^fv
+
+proc hashPasswordAsync*(plain: string, rounds = cost): Future[string] {.async.} =
+  ## Versi `hashPassword` yang tidak menahan event loop (dipakai bootstrap).
+  let fv = spawn hashPassword(plain, rounds)
+  while not isReady(fv):
+    await sleepAsync(1)
+  result = ^fv
