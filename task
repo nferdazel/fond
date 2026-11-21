@@ -133,12 +133,24 @@ ensure_test_dbs() {
   done
 }
 
+# Test files that need no database, named inside the file itself with the marker
+# `## offline: no database, no network`. Deriving it (like test_db_names does
+# for the DB list) means a new offline test joins the suite by existing; the
+# hand-kept list here and the copy in .github/workflows/ci.yml had already
+# drifted apart once.
+offline_test_names() {
+  ( cd "$ROOT/apps/api" && \
+    grep -l '^## offline: no database, no network$' tests/t*.nim ) \
+    | xargs -n1 basename | sed 's/\.nim$//' | sort | tr '\n' ' '
+}
+
 cmd_test_api() {
   mode="${1:-offline}"
   log "test:api ($mode)"
   have nim || die "nim is not installed in PATH"
 
-  OFFLINE_TESTS="t02_router t03_config t03_health t08_bcrypt t14_money t20_server t21_stream"
+  OFFLINE_TESTS=$(offline_test_names)
+  N_OFFLINE=$(echo $OFFLINE_TESTS | wc -w | tr -d ' ')
 
   (
     cd "$ROOT/apps/api"
@@ -150,7 +162,7 @@ cmd_test_api() {
       }
     done
   )
-  ok "7 offline tests passed"
+  ok "$N_OFFLINE offline tests passed"
 
   if [ "$mode" = "--all" ] || [ -n "${FOND_TEST_ALL:-}" ]; then
     log "test:api (database integration tests)"

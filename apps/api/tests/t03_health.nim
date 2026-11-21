@@ -14,6 +14,7 @@
 ##     "checks": [
 ##     ]
 ## }
+## offline: no database, no network
 
 import std/[unittest, asyncdispatch, httpclient, net, strutils]
 

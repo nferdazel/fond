@@ -2,6 +2,7 @@
 ##
 ## Mandiri: tidak butuh database (modul server tidak menyentuh DB) dan tidak
 ## butuh jaringan luar — semua probe diarahkan ke server stub lokal di 127.0.0.1.
+## offline: no database, no network
 
 import std/[asyncdispatch, asyncnet, json, nativesockets, os, strutils, tables,
   unittest]

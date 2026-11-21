@@ -4,6 +4,7 @@
 ##   apps/api/src/test/java/com/qouver/fond/money/MoneyMathTest.java
 ##   apps/api/src/test/java/com/qouver/fond/billing/InvoiceMathTest.java
 ## Nilai harapan disalin apa adanya dari `assertEquals` versi Java.
+## offline: no database, no network
 
 import std/unittest
 

@@ -9,6 +9,7 @@
 ## kembali setelah `size` byte terkumpul (lihat dokumentasi asyncnet), sehingga
 ## pembacaan bingkai SSE yang kecil akan menggantung sampai batas waktu.
 ## Ini juga berlaku untuk soket server — lihat catatan di `src/http.nim`.
+## offline: no database, no network
 
 import std/[asyncdispatch, asyncnet, json, net, strutils, unittest]
 

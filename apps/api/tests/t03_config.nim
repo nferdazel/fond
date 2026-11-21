@@ -1,4 +1,5 @@
 ## Unit test config (N03). Mandiri: `nim c -r tests/t03_config.nim`.
+## offline: no database, no network
 
 import std/[unittest, os]
 

@@ -7,6 +7,7 @@
 ## Catatan: `check` dari std/unittest tidak bisa dipakai di dalam prosedur
 ## `{.async.}` (template `quote`-nya bertabrakan dengan transformasi async),
 ## karena itu hasil request ditampung dulu lalu di-`check` di luar.
+## offline: no database, no network
 
 import std/[unittest, asyncdispatch, asyncnet, httpclient, json, strutils, tables]
 

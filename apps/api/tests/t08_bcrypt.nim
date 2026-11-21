@@ -6,6 +6,7 @@
 ## jangan pernah "memperbaiki" test dengan vektor yang tidak bisa dibuktikan.
 ##
 ## Catatan: di build debug satu hash ~267 ms; produksi wajib `-d:release` (~57 ms).
+## offline: no database, no network
 
 import std/[asyncdispatch, strutils, threadpool, unittest]
 

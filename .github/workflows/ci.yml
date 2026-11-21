@@ -74,7 +74,11 @@ jobs:
         run: |
           nimble install -d -y
           nim c -d:release --hints:off src/fond.nim
-          for t in t02_router t03_config t03_health t08_bcrypt t14_money t20_server t21_stream; do
+          # The same derived list `./task test:api` uses: a file declares itself with
+          # `## offline: no database, no network`. Never hand-keep these names here
+          # as well; the two copies drifted.
+          for f in $(grep -l '^## offline: no database, no network$' tests/t*.nim); do
+            t=$(basename "$f" .nim)
             echo "== $t =="
             nim c -r --hints:off "tests/$t.nim"
           done
