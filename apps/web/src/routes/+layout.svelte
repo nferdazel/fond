@@ -332,7 +332,7 @@
     height: 28px;
     min-height: 28px;
     padding: 0;
-    border: 1px solid var(--line);
+    border: 1px solid var(--control-line);
     border-radius: var(--radius-sm);
     background: var(--surface);
     color: var(--text-muted);
@@ -384,8 +384,11 @@
     padding: var(--space-4) var(--space-6) var(--space-5);
   }
 
+  /* The skip link's own target. No rule here: the global :focus-visible ring is
+     the only marker a keyboard user gets after the jump. */
   .content:focus {
-    outline: none;
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
   }
 
   /* Account menu: a small panel under the avatar. */
@@ -540,6 +543,25 @@
       right: var(--space-4);
       left: var(--space-4);
       width: auto;
+    }
+  }
+
+  /* Both are 28px by design with a mouse, but the theme switch and the account
+     button are the shell's only touch controls, and the account menu is the only
+     way to Logout. A thumb gets 44px. Top level, not nested in the width query:
+     a landscape tablet is coarse and wider than 860px. */
+  @media (pointer: coarse) {
+    .iconbtn,
+    .account,
+    .seg-btn,
+    .menu-logout {
+      min-height: 44px;
+    }
+
+    .iconbtn,
+    .avatar {
+      width: 44px;
+      height: 44px;
     }
   }
 </style>

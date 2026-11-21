@@ -52,7 +52,7 @@
     gap: var(--space-3);
     background: var(--surface);
     color: var(--text);
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--control-line);
     border-left: 2px solid var(--accent);
     border-radius: var(--radius-sm);
     padding: var(--space-2) var(--space-3);

@@ -388,7 +388,7 @@
 
   .dot.unknown {
     background: transparent;
-    border-color: var(--line-strong);
+    border-color: var(--control-line);
   }
 
   .schematic {
@@ -447,7 +447,7 @@
     min-height: 44px;
     padding: 0.45rem 0.6rem;
     background: var(--surface);
-    border: 1px solid var(--line);
+    border: 1px solid var(--control-line);
     border-radius: var(--radius-sm);
     color: var(--text);
     font: inherit;
@@ -459,7 +459,7 @@
   }
 
   .node:hover {
-    border-color: var(--line-strong);
+    border-color: var(--text);
   }
 
   .node:focus-visible {
@@ -537,7 +537,7 @@
     margin-left: auto;
     min-width: 28px;
     min-height: 28px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--control-line);
     background: var(--surface-2);
     color: var(--text-muted);
     border-radius: var(--radius-sm);
@@ -548,7 +548,7 @@
 
   .detail-close:hover {
     color: var(--text);
-    border-color: var(--line-strong);
+    border-color: var(--text);
   }
 
   .facts {
@@ -612,6 +612,14 @@
 
     .nodes {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* The detail panel's close is the only way back on a phone: 28px is a miss. */
+  @media (pointer: coarse) {
+    .detail-close {
+      min-width: 44px;
+      min-height: 44px;
     }
   }
 </style>

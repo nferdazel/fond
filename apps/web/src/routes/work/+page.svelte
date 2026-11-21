@@ -631,7 +631,7 @@
     min-width: 28px;
     min-height: 28px;
     padding: 0 0.35rem;
-    border: 1px solid var(--line);
+    border: 1px solid var(--control-line);
     border-radius: var(--radius-sm);
     background: var(--surface);
     color: var(--text-muted);
@@ -747,6 +747,11 @@
 
   @media (pointer: coarse) {
     .row-hit {
+      min-height: 44px;
+    }
+    /* The only destructive control on a client row; 28px is a miss. */
+    .row-menu > summary {
+      min-width: 44px;
       min-height: 44px;
     }
     .action-btn,

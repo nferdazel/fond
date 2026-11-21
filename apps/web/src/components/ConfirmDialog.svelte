@@ -100,7 +100,7 @@
   .dialog {
     background: var(--surface);
     color: var(--text);
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--control-line);
     border-radius: var(--radius-lg);
     padding: var(--space-5);
     max-width: 25rem;

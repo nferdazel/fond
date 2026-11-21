@@ -19,6 +19,9 @@
   /* Rules */
   --line: #d3d8df;
   --line-strong: #b9c0ca;
+  /* The boundary of a control, not a decorative rule: 3:1 on every surface it
+     can land on (WCAG 1.4.11). --line-strong is 1.8:1 and loses the box. */
+  --control-line: #838b97;
 
   /* One accent, and what it means: this is the thing to look at. */
   --accent: #163ca8;
@@ -90,6 +93,7 @@
 
   --line: #2a3038;
   --line-strong: #3a424d;
+  --control-line: #5f6a7b;
 
   --accent: #7d9bff;
   --accent-contrast: #0f1216;
@@ -260,7 +264,7 @@ textarea {
   padding: 0.5rem 0.625rem;
   color: var(--text);
   background: var(--surface);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-line);
   border-radius: var(--radius-sm);
   transition:
     border-color var(--motion),
@@ -284,7 +288,7 @@ button {
   gap: 0.4rem;
   min-height: 34px;
   padding: 0.4rem 0.75rem;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-line);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
@@ -362,7 +366,7 @@ a.btn-link {
   font-weight: 500;
   color: var(--text);
   text-decoration: none;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-line);
   border-radius: var(--radius-sm);
   background: var(--surface);
   transition:

@@ -71,7 +71,7 @@
   .modal {
     background: var(--surface);
     color: var(--text);
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--control-line);
     border-radius: var(--radius-lg);
     padding: var(--space-5);
     max-width: 30rem;
@@ -112,7 +112,16 @@
 
   .modal-close:hover {
     color: var(--text);
-    border-color: var(--line-strong);
+    border-color: var(--text);
+  }
+
+  /* A 32px close button is a miss on a phone; the sheet has no other way out
+     except the backdrop. */
+  @media (pointer: coarse) {
+    .modal-close {
+      min-width: 44px;
+      min-height: 44px;
+    }
   }
 
   @media (max-width: 640px) {
