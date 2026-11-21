@@ -79,6 +79,66 @@ jobs:
             nim c -r --hints:off "tests/$t.nim"
           done
 
+  # The integration suite: the same 17 files `./task test:api --all` runs. They
+  # never ran in CI either — the `api` job above has no database, and a red
+  # database test only ever showed up on a laptop where someone had made all 19
+  # databases by hand. `./task test:api --all` now creates them itself.
+  api-db:
+    name: "API: database integration (17 files)"
+    needs: [preflight]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/api
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: fond_app
+          POSTGRES_PASSWORD: fond_app
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fond_app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: "Setup Nim 2.4.0"
+        uses: jiro4989/setup-nim-action@08957181dc5baf5f8446497598f798020a03e66a # v2.5.1
+        with:
+          nim-version: '2.4.0'
+
+      - name: "Cache Nimble packages"
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nimble
+          key: nimble-${{ runner.os }}-2.4.0-${{ hashFiles('apps/api/fond.nimble') }}
+
+      - name: "Runtime libs (libpq-dev)"
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libpq-dev
+
+      - name: "Build"
+        run: |
+          nimble install -d -y
+          nim c -d:release --hints:off -o:build/fond src/fond.nim
+
+      # The tests read DB_HOST/DB_PORT/DB_USER/DB_PASSWORD (defaults: unix socket
+      # /tmp:15433, fond_app), so no test source is patched for CI.
+      - name: "Database integration (./task test:api --all)"
+        working-directory: .
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "5432"
+          DB_USER: fond_app
+          DB_PASSWORD: fond_app
+          FOND_TEST_PSQL: psql -h 127.0.0.1 -p 5432 -U fond_app -d postgres
+        run: ./task test:api --all
+
   # The contract gate (54 golden entries) has never run anywhere: `api` above has no
   # database, and nothing else did either, so CONTRIBUTING.md advertised a check
   # nobody executed. This job owns it: a real Postgres, the real binary, the real
@@ -370,12 +430,13 @@ jobs:
   gate:
     name: Gate
     if: always()
-    needs: [preflight, api, web, security, contract]
+    needs: [preflight, api, api-db, web, security, contract]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       R_PREFLIGHT: ${{ needs.preflight.result }}
       R_API: ${{ needs.api.result }}
+      R_API_DB: ${{ needs.api-db.result }}
       R_WEB: ${{ needs.web.result }}
       R_SECURITY: ${{ needs.security.result }}
       R_GOLDEN: ${{ needs.contract.result }}
@@ -384,7 +445,7 @@ jobs:
         shell: bash
         run: |
           fail=0
-          for r in "$R_PREFLIGHT" "$R_API" "$R_WEB" "$R_SECURITY" "$R_GOLDEN"; do
+          for r in "$R_PREFLIGHT" "$R_API" "$R_API_DB" "$R_WEB" "$R_SECURITY" "$R_GOLDEN"; do
             [ "$r" = "success" ] || { echo "required job: $r"; fail=1; }
           done
           exit "$fail"

@@ -16,10 +16,21 @@ import ../src/db
 import ../src/migrate
 from ../src/billing/errors import ApiError
 
+proc testDbEnv*(host, port, user, password: var string) =
+  ## Connection the integration suite uses. Defaults are the dev convention
+  ## (unix socket /tmp:15433, fond_app), and CI overrides them with DB_HOST /
+  ## DB_PORT / DB_USER / DB_PASSWORD instead of patching the test sources.
+  host = getEnv("DB_HOST", "/tmp")
+  port = getEnv("DB_PORT", "15433")
+  user = getEnv("DB_USER", "fond_app")
+  password = getEnv("DB_PASSWORD", "fond_app")
+
 proc testCfg*(dbName: string): Config =
   ## Config test standar; tiap berkas test memakai DB-nya sendiri.
-  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: dbName, dbUser: "fond_app", dbPassword: "fond_app",
+  var host, port, user, password: string
+  testDbEnv(host, port, user, password)
+  Config(profile: "dev", port: 0, dbHost: host, dbPort: parseInt(port),
+    dbName: dbName, dbUser: user, dbPassword: password,
     cookieSecure: false)
 
 proc findMigrationsDir*(): string =

@@ -43,10 +43,12 @@ proc bukaKlien(): Future[AsyncSocket] {.async.} =
   sock
 
 proc testCfg(): Config =
+  var host, port, user, password: string
+  testDbEnv(host, port, user, password)
   ## Khusus berkas ini: `streamSeconds: 1` + layanan uji menunjuk server sendiri —
   ## sengaja TIDAK memakai `helpers.testCfg` yang polos (audit A-44).
-  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_server21", dbUser: "fond_app", dbPassword: "fond_app",
+  Config(profile: "dev", port: 0, dbHost: host, dbPort: parseInt(port),
+    dbName: "fond_server21", dbUser: user, dbPassword: password,
     cookieSecure: false, procDir: "/tidak-ada", hostRoot: "/tidak-ada",
     streamSeconds: 1,
     # Ditujukan ke server test ini sendiri: cukup untuk menguji BENTUK, tanpa

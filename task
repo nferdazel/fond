@@ -94,23 +94,23 @@ test_db_names() {
     | sed -E 's/.*"([a-z0-9_]+)".*/\1/' | sort -u
 }
 
-# The test files connect with a fixed Config (dbHost /tmp, port 15433, user and
-# password fond_app — apps/api/tests/helpers.nim) and expect each database to
-# exist already. Creating them is what turns "green on my machine" into a suite
-# anyone can run from a clean checkout.
+# The tests connect with DB_HOST / DB_PORT / DB_USER / DB_PASSWORD (defaults in
+# apps/api/tests/helpers.nim: unix socket /tmp:15433, fond_app) and expect each
+# database to exist already. Creating them is what turns "green on my machine"
+# into a suite anyone can run from a clean checkout.
 ensure_test_dbs() {
   if [ -n "${FOND_TEST_PSQL:-}" ]; then
     PSQL="$FOND_TEST_PSQL"
   else
     have psql || die "psql is not in PATH; set FOND_TEST_PSQL to a psql prefix that already includes -d postgres (e.g. 'docker exec -i pg18 psql -U postgres')"
-    PSQL="psql -h /tmp -p 15433 -U fond_app -d postgres"
+    PSQL="psql -h ${DB_HOST:-/tmp} -p ${DB_PORT:-15433} -U ${DB_USER:-fond_app} -d postgres"
   fi
   info "creating missing test databases..."
   for name in $(test_db_names); do
-    PGPASSWORD=fond_app $PSQL -v ON_ERROR_STOP=1 -q -t \
+    PGPASSWORD="${DB_PASSWORD:-fond_app}" $PSQL -v ON_ERROR_STOP=1 -q -t \
       -c "SELECT 1 FROM pg_database WHERE datname = '$name'" | grep -q 1 && continue
-    PGPASSWORD=fond_app $PSQL -v ON_ERROR_STOP=1 -q \
-      -c "CREATE DATABASE \"$name\" OWNER fond_app" >/dev/null \
+    PGPASSWORD="${DB_PASSWORD:-fond_app}" $PSQL -v ON_ERROR_STOP=1 -q \
+      -c "CREATE DATABASE \"$name\" OWNER \"${DB_USER:-fond_app}\"" >/dev/null \
       || die "could not create test database $name"
   done
 }

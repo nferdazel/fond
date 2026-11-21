@@ -27,8 +27,10 @@ import ./helpers
 const TestPort = 18772
 
 proc testCfg(): Config =
-  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_monitor23", dbUser: "fond_app", dbPassword: "fond_app",
+  var host, port, user, password: string
+  testDbEnv(host, port, user, password)
+  Config(profile: "dev", port: 0, dbHost: host, dbPort: parseInt(port),
+    dbName: "fond_monitor23", dbUser: user, dbPassword: password,
     cookieSecure: false, monitorFailThreshold: 2)
 
 let db = openDb(testCfg())

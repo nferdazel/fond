@@ -37,8 +37,10 @@ const
                         ## (dulu `stubPort + 1` = 18771 = port server t22)
 
 proc testCfg(telegram = false): Config =
-  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_monitor24", dbUser: "fond_app", dbPassword: "fond_app",
+  var host, port, user, password: string
+  testDbEnv(host, port, user, password)
+  Config(profile: "dev", port: 0, dbHost: host, dbPort: parseInt(port),
+    dbName: "fond_monitor24", dbUser: user, dbPassword: password,
     cookieSecure: false, monitorFailThreshold: 1, schedulerEnabled: true,
     telegramBotToken: (if telegram: "TEST" else: ""),
     telegramChatId: (if telegram: "12345" else: ""))
@@ -393,8 +395,10 @@ suite "scheduler monitor (N24)":
     waitFor kirimUp(testCfg(telegram = true), m)
 
   test "scheduler mati bila FOND_SCHEDULER_ENABLED=false (parity capture golden)":
-    let cfg = Config(profile: "prod", port: 0, dbHost: "/tmp", dbPort: 15433,
-      dbName: "fond_monitor24", dbUser: "fond_app", dbPassword: "fond_app",
+    var host, port, user, password: string
+    testDbEnv(host, port, user, password)
+    let cfg = Config(profile: "prod", port: 0, dbHost: host, dbPort: parseInt(port),
+      dbName: "fond_monitor24", dbUser: user, dbPassword: password,
       cookieSecure: true, schedulerEnabled: false)
     # Saat dimatikan, tidak ada putaran yang boleh berjalan (putaran terakhir
     # tidak bergeser) — inilah yang membuat capture golden tetap deterministik.

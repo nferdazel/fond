@@ -122,11 +122,13 @@ proc procFixture(): string =
       "MemAvailable:    8192000 kB\n")
 
 proc testCfg(): Config =
+  var host, port, user, password: string
+  testDbEnv(host, port, user, password)
   ## Khusus berkas ini: fixture `/proc` + daftar layanan uji — sengaja TIDAK
   ## memakai `helpers.testCfg` yang polos (audit A-44: hanya salinan identik yang
   ## dipindah).
-  Config(profile: "dev", port: 0, dbHost: "/tmp", dbPort: 15433,
-    dbName: "fond_server20", dbUser: "fond_app", dbPassword: "fond_app",
+  Config(profile: "dev", port: 0, dbHost: host, dbPort: parseInt(port),
+    dbName: "fond_server20", dbUser: user, dbPassword: password,
     cookieSecure: false, procDir: procFixture(), hostRoot: "/tidak-ada",
     # Entri "tanpa-tanda-sama" harus dilewati (parity Java).
     serverServices: "stub=http://127.0.0.1:" & $stubPort & "/ok," &
