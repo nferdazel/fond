@@ -282,10 +282,21 @@
 
   function money(n: number, currency: string): string {
     const locale = i18n.intlLocale();
+    // No maximumFractionDigits: the currency decides. Forcing 0 showed
+    // USD 1000.50 as $1,001 while the API and the invoice PDF kept the cents.
+    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(n || 0);
+  }
+
+  /** Digits only: the ledger prints the currency as its own column/label. */
+  function amount(n: number, currency: string): string {
+    const locale = i18n.intlLocale();
+    // Same decimals as the currency itself, minimum and maximum, so a ledger
+    // column lines up ($2,220.00 above $1,000.50) instead of mixing 2220 and 1000.5.
+    const digits = new Intl.NumberFormat(locale, { style: 'currency', currency }).resolvedOptions()
+      .maximumFractionDigits;
     return new Intl.NumberFormat(locale, {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: 0
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits
     }).format(n || 0);
   }
 
@@ -323,7 +334,16 @@
     }
   }
 
-  const totalLedgerSum = $derived(invoices.reduce((sum, inv) => sum + (Number(inv.total) || 0), 0));
+  // A ledger total may only add invoices in one currency. Adding IDR and USD
+  // and printing the sum under an "IDR" label is a money bug, not a nicety.
+  const ledgerTotals = $derived.by(() => {
+    const byCurrency = new Map<string, number>();
+    for (const inv of invoices) {
+      const n = Number(inv.total) || 0;
+      byCurrency.set(inv.currency, (byCurrency.get(inv.currency) ?? 0) + n);
+    }
+    return [...byCurrency.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  });
 </script>
 
 <svelte:head>
@@ -452,8 +472,10 @@
         <!-- The total closes the ledger: the receipt's last line, on the rule. -->
         <div class="ledger-total">
           <span class="visually-hidden">{t('invoices.ledgerTotal')}</span>
-          <span class="total-currency mono">IDR</span>
-          <span class="total-figure mono">{totalLedgerSum.toLocaleString(i18n.intlLocale())}</span>
+          {#each ledgerTotals as [currency, total] (currency)}
+            <span class="total-currency mono">{currency}</span>
+            <span class="total-figure mono">{amount(total, currency)}</span>
+          {/each}
         </div>
         <p class="scroll-hint">{t('common.scrollHint')}</p>
       {/if}
@@ -811,6 +833,7 @@
     margin-top: var(--space-4);
     padding-top: var(--space-3);
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     align-items: baseline;
     gap: var(--space-2);
@@ -858,6 +881,12 @@
     letter-spacing: var(--tracking-heading);
     color: var(--text);
     font-variant-numeric: tabular-nums;
+  }
+
+  /* One currency per closing line; a second currency wraps to its own line
+     instead of sharing one baseline with the first. */
+  .total-currency + .total-figure {
+    margin-right: var(--space-2);
   }
 
   /* Invoice Table Cells */

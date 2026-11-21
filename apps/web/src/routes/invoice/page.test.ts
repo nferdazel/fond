@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/svelte';
 import InvoicePage from './+page.svelte';
+import { cache } from '$lib/cache';
 
 const clients = [{ id: 7, name: 'Qouver', email: null, phone: null, notes: null }];
 
@@ -65,5 +66,59 @@ describe('invoice line items', () => {
     create.click();
     await waitFor(() => expect(container.querySelectorAll('form.invoice-form')).toHaveLength(1));
     expect(container.querySelector('[role="dialog"]')).not.toBeInTheDocument();
+  });
+});
+
+describe('invoice ledger money', () => {
+  const invoices = [
+    { id: 1, currency: 'IDR', total: 1500000, status: 'sent', number: 'INV-1' },
+    { id: 2, currency: 'USD', total: 1000.5, status: 'sent', number: 'INV-2' }
+  ];
+
+  beforeEach(() => {
+    cache.clear();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/api/invoices'))
+          return new Response(JSON.stringify(invoices), { status: 200 });
+        if (url.includes('/api/clients'))
+          return new Response(JSON.stringify(clients), { status: 200 });
+        if (url.includes('/api/payments')) return new Response('[]', { status: 200 });
+        return new Response('{}', { status: 200 });
+      })
+    );
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: false,
+      media: q,
+      addEventListener() {},
+      removeEventListener() {}
+    }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('totals each currency on its own line instead of adding IDR and USD', async () => {
+    const { container } = render(InvoicePage);
+    await waitFor(() => expect(container.querySelector('.ledger-total')).toBeInTheDocument());
+
+    const totals = container.querySelector('.ledger-total')!;
+    const currencies = Array.from(totals.querySelectorAll('.total-currency')).map(
+      (el) => el.textContent
+    );
+    const figures = Array.from(totals.querySelectorAll('.total-figure')).map(
+      (el) => el.textContent
+    );
+
+    // One label per currency, never the old single "IDR" over a mixed sum.
+    expect(currencies).toEqual(['IDR', 'USD']);
+    expect(figures).toHaveLength(2);
+    expect(figures[0]).toMatch(/1,500,000/);
+    // The cents survive: the old formatter printed USD 1000.50 as "1,001".
+    expect(figures[1]).toMatch(/1,000\.50/);
   });
 });

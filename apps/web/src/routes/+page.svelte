@@ -36,11 +36,9 @@
   }
 
   function money(n: number, currency: string): string {
-    return new Intl.NumberFormat(i18n.intlLocale(), {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: 0
-    }).format(n || 0);
+    // The currency decides the decimals (USD 2, IDR 0); forcing 0 showed
+    // USD 1000.50 as $1,001 next to a PDF that kept the cents.
+    return new Intl.NumberFormat(i18n.intlLocale(), { style: 'currency', currency }).format(n || 0);
   }
 
   const openCount = $derived((summary?.invoicesDraft ?? 0) + (summary?.invoicesSent ?? 0));
@@ -71,8 +69,7 @@
     const amount = heroCurrency === 'IDR' ? outstandingIdr : outstandingUsd;
     const parts = new Intl.NumberFormat(i18n.intlLocale(), {
       style: 'currency',
-      currency: heroCurrency,
-      maximumFractionDigits: 0
+      currency: heroCurrency
     }).formatToParts(amount || 0);
     return {
       cur: parts
