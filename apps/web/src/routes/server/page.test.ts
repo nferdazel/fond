@@ -59,6 +59,8 @@ describe('server page', () => {
     );
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
     // A failed host read must not be reported as an empty page.
-    expect(screen.getByText('The server status could not be loaded. Try Reload.')).toBeInTheDocument();
+    expect(
+      screen.getByText('The server status could not be loaded. Try Reload.')
+    ).toBeInTheDocument();
   });
 });

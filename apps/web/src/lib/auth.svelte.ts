@@ -115,6 +115,9 @@ class AuthStore {
   async logout(): Promise<void> {
     try {
       await api('/auth/logout', { method: 'POST', skipAuthRedirect: true });
+    } catch {
+      // Signing out locally is the point; a failed server call must not surface
+      // as an unhandled rejection.
     } finally {
       this.user = null;
       try {
