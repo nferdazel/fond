@@ -84,6 +84,37 @@ cmd_test_web() {
   ok "web tests passed"
 }
 
+# Names every test opens. Derived from the test sources so a new file is covered
+# without editing this script: `testCfg("…")`, `dbName: "…"` and
+# `DbName = "…"` are the three ways a test names its database. Temp directories
+# like `fond_mig_drift` are deliberately not matched.
+test_db_names() {
+  ( cd "$ROOT/apps/api" && \
+    grep -rhoE 'testCfg\("[a-z0-9_]+"\)|dbName: *"[a-z0-9_]+"|DbName = "[a-z0-9_]+"' tests/t*.nim ) \
+    | sed -E 's/.*"([a-z0-9_]+)".*/\1/' | sort -u
+}
+
+# The test files connect with a fixed Config (dbHost /tmp, port 15433, user and
+# password fond_app — apps/api/tests/helpers.nim) and expect each database to
+# exist already. Creating them is what turns "green on my machine" into a suite
+# anyone can run from a clean checkout.
+ensure_test_dbs() {
+  if [ -n "${FOND_TEST_PSQL:-}" ]; then
+    PSQL="$FOND_TEST_PSQL"
+  else
+    have psql || die "psql is not in PATH; set FOND_TEST_PSQL to a psql prefix that already includes -d postgres (e.g. 'docker exec -i pg18 psql -U postgres')"
+    PSQL="psql -h /tmp -p 15433 -U fond_app -d postgres"
+  fi
+  info "creating missing test databases..."
+  for name in $(test_db_names); do
+    PGPASSWORD=fond_app $PSQL -v ON_ERROR_STOP=1 -q -t \
+      -c "SELECT 1 FROM pg_database WHERE datname = '$name'" | grep -q 1 && continue
+    PGPASSWORD=fond_app $PSQL -v ON_ERROR_STOP=1 -q \
+      -c "CREATE DATABASE \"$name\" OWNER fond_app" >/dev/null \
+      || die "could not create test database $name"
+  done
+}
+
 cmd_test_api() {
   mode="${1:-offline}"
   log "test:api ($mode)"
@@ -115,6 +146,13 @@ cmd_test_api() {
       esac
       DB_TESTS="$DB_TESTS $t"
     done
+
+    # Each test file opens its own database and fails on a missing one. Nothing
+    # created them, so --all only ever worked on a machine where someone had made
+    # all 17 by hand; the same trap as the golden gate: a documented suite that
+    # cannot run from a clean checkout. Names come from the test sources, not a list.
+    ensure_test_dbs
+
     (
       cd "$ROOT/apps/api"
       for t in $DB_TESTS; do
