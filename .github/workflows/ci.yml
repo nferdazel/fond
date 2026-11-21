@@ -79,6 +79,64 @@ jobs:
             nim c -r --hints:off "tests/$t.nim"
           done
 
+  # The contract gate (54 golden entries) has never run anywhere: `api` above has no
+  # database, and nothing else did either, so CONTRIBUTING.md advertised a check
+  # nobody executed. This job owns it: a real Postgres, the real binary, the real
+  # `./task diff --fresh` (which resets its own DB and starts its own server).
+  contract:
+    name: "Contract: golden diff (54 entries)"
+    needs: [preflight]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/api
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: fond_app
+          POSTGRES_PASSWORD: fond_app
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fond_app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: "Setup Nim 2.4.0"
+        uses: jiro4989/setup-nim-action@08957181dc5baf5f8446497598f798020a03e66a # v2.5.1
+        with:
+          nim-version: '2.4.0'
+
+      - name: "Cache Nimble packages"
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nimble
+          key: nimble-${{ runner.os }}-2.4.0-${{ hashFiles('apps/api/fond.nimble') }}
+
+      - name: "Runtime libs (libpq-dev, postgresql-client)"
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libpq-dev postgresql-client
+
+      - name: "Build"
+        run: |
+          nimble install -d -y
+          nim c -d:release --hints:off -o:build/fond src/fond.nim
+
+      # The gate owns its own DB reset, so this step only needs a reachable server.
+      - name: "Golden contract (./task diff --fresh)"
+        working-directory: .
+        env:
+          FOND_HARNESS_DB_HOST: 127.0.0.1
+          FOND_HARNESS_DB_PORT: "5432"
+          FOND_HARNESS_DB_USER: fond_app
+          FOND_HARNESS_DB_PASSWORD: fond_app
+        run: ./task diff --fresh
+
   web:
     name: Web (check + build)
     needs: [preflight]
@@ -312,20 +370,21 @@ jobs:
   gate:
     name: Gate
     if: always()
-    needs: [preflight, api, web, security]
+    needs: [preflight, api, web, security, contract]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      R_CONTRACT: ${{ needs.preflight.result }}
+      R_PREFLIGHT: ${{ needs.preflight.result }}
       R_API: ${{ needs.api.result }}
       R_WEB: ${{ needs.web.result }}
       R_SECURITY: ${{ needs.security.result }}
+      R_GOLDEN: ${{ needs.contract.result }}
     steps:
       - name: Require every job to be green
         shell: bash
         run: |
           fail=0
-          for r in "$R_CONTRACT" "$R_API" "$R_WEB" "$R_SECURITY"; do
+          for r in "$R_PREFLIGHT" "$R_API" "$R_WEB" "$R_SECURITY" "$R_GOLDEN"; do
             [ "$r" = "success" ] || { echo "required job: $r"; fail=1; }
           done
           exit "$fail"

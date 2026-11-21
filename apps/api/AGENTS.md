@@ -190,10 +190,20 @@ dan daftar DB/port-nya ada di `README.md` + rencana lokal `NIM_PLAN.local.md` §
 di akar worktree (tidak di-commit).
 
 **Harness golden** — lapis verifikasi kontrak, jalankan setiap kali inti HTTP
-atau rute disentuh:
+atau rute disentuh. Dari akar repo, satu perintah (tidak perlu menyiapkan DB atau env
+manual; perintah ini yang me-reset DB harness dan menyalakan/mematikan binary sendiri):
 
 ```sh
-# app harus dijalankan dengan DB BARU + scheduler MATI
+./task diff --fresh
+```
+
+Perintah tadi memakai `FOND_HARNESS_DB_*` (bawaan cocok dengan `tests/helpers.nim`)
+dan `FOND_HARNESS_PSQL` bila klien `psql` ada di container. Ia juga jalan di CI job
+`contract`, jadi regresi kontrak memerahkan `Gate` sebelum bisa di-push.
+
+Manual, kalau app-nya memang sudah jalan di DB baru + scheduler mati:
+
+```sh
 FOND_SCHEDULER_ENABLED=false PORT=8098 ./build/fond &
 cd tests/harness && ./diff.sh http://127.0.0.1:8098
 ```

@@ -23,7 +23,8 @@ TypeScript**, static adapter.
 - Semua env dibaca di `apps/api/src/config.nim`; kode lain menerima `Config`.
 - Skema beku per perilisan: perubahan hanya lewat file migrasi baru
   `apps/api/db/migration/V<n>__<nama>.sql`. **Jangan menyunting migrasi lama.**
-- Verifikasi kontrak: `apps/api/tests/harness/diff.sh` (target `54 entri, 0 beda`).
+- Verifikasi kontrak: `./task diff --fresh` (target `54 entri, 0 beda`; me-reset DB
+  harness, menyalakan binary, lalu mematikannya lagi — juga jalan di CI job `contract`).
 
 ## 2. Frontend — struktur
 
@@ -83,11 +84,14 @@ pakai Delivery Gate — bukan untuk perubahan sepele.
   - `./task build` → bangun binary backend (`apps/api/build/fond`) & static bundle frontend (`apps/web/build`).
   - `./task fmt` → rapikan format frontend (Prettier).
   - `./task ci` → jalankan gate lengkap (check + test + build) sebelum commit/push.
-  - `./task diff <url>` → verifikasi kontrak golden (DB baru, scheduler mati — target `54 entri, 0 beda`).
+  - `./task diff --fresh` → verifikasi kontrak golden (target `54 entri, 0 beda`). Perintah
+    ini me-reset DB harness dan menyalakan binary sendiri, jadi tidak perlu menyiapkan DB
+    atau env manual; CI menjalankannya di job `contract`.
 - **Verifikasi nyata**, dengan perintah yang benar-benar dijalankan:
   - Backend: `./task test:api` (offline) atau `cd apps/api && nim c src/fond.nim` (butuh
     PostgreSQL lokal bila menjalankan test DB; daftar DB per modul ada di `apps/api/AGENTS.md` §9).
-  - Kontrak: `./task diff <url>` (DB baru, scheduler mati — lihat `apps/api/README.md`).
+  - Kontrak: `./task diff --fresh` (target `54 entri, 0 beda`; reset DB dan binary
+    ditangani perintahnya sendiri — lihat `apps/api/tests/harness/README.md`).
   - Frontend: `./task check:web` & `./task test:web` (atau `npm ci`, `npm run check`, `npm test`, `npm run build`,
     `npm run format:check`).
 - **Jangan commit/push tanpa persetujuan.** Push ke `main` memicu deploy di VPS.

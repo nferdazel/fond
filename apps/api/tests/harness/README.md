@@ -120,6 +120,20 @@ bootstrap owner, login, seed, semua endpoint terjaga, mutasi, heartbeat, logout.
 
 ## Diff (untuk Nim)
 
+Cara yang dipakai sehari-hari dan di CI (dari akar repo) — tidak perlu DB atau env
+manual; perintah ini me-reset DB harness, menyalakan binary, lalu mematikannya:
+
+```sh
+./task diff --fresh
+```
+
+Override `FOND_HARNESS_DB_NAME`, `_DB_USER`, `_DB_PASSWORD`, `_DB_HOST`, `_DB_PORT`,
+`_PORT` bila bawaannya tidak cocok; `FOND_HARNESS_PSQL` bila `psql` harus dijalankan
+lewat container (mis. `docker exec -i pg18 psql -U postgres`) atau dengan superuser
+lain. CI menjalankan perintah yang sama di job `contract`.
+
+Harness mentah, kalau app-nya memang sudah jalan:
+
 ```sh
 # live: replay ke base-url, syarat DB target fresh (skrip bootstrap + seed sendiri)
 tests/harness/diff.sh http://127.0.0.1:8499

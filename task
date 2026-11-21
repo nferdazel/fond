@@ -9,6 +9,7 @@
 #   ./task build       build backend binary & frontend static bundle
 #   ./task fmt         format code (prettier)
 #   ./task diff <url>  run golden verification test harness (e.g. http://127.0.0.1:8098)
+#   ./task diff --fresh  reset the harness DB, start the binary, run the golden diff
 #   ./task ci          all verification gates (check + test + build) required before release
 #   ./task help        show this help message
 #
@@ -182,13 +183,108 @@ cmd_fmt() {
 }
 
 cmd_diff() {
+  fresh=0
+  url=""
+  for arg in "$@"; do
+    case "$arg" in
+      --fresh) fresh=1 ;;
+      -*) die "unknown option for diff: $arg" ;;
+      *) url="$arg" ;;
+    esac
+  done
+
+  if [ "$fresh" -eq 0 ]; then
+    [ -n "$url" ] || die "specify target API URL, e.g.: ./task diff http://127.0.0.1:8098"
+    log "diff harness ($url)"
+    (
+      cd "$ROOT/apps/api/tests/harness"
+      ./diff.sh "$url"
+    )
+    return
+  fi
+
+  cmd_diff_fresh "$url"
+}
+
+# ./task diff --fresh — the contract gate without manual DB surgery.
+#
+# The harness needs a database that is empty on every run (seed fails loudly on a
+# second pass, by design). Doing that by hand was the reason the gate in
+# CONTRIBUTING.md was never run: drop the DB, create it, remember two env vars,
+# start the binary on an alt port, then remember to kill it. This does all of it.
+#
+# Target: FOND_HARNESS_DB_* (defaults match apps/api/tests/helpers.nim).
+# Reset command: `psql` by default, or FOND_HARNESS_PSQL when the client lives
+# somewhere else (a container, a different superuser).
+cmd_diff_fresh() {
   url="${1:-}"
-  [ -n "$url" ] || die "specify target API URL, e.g.: ./task diff http://127.0.0.1:8098"
-  log "diff harness ($url)"
+  have nim || die "nim is not installed in PATH (needed to build the binary)"
+  have curl || die "curl is not installed in PATH"
+
+  HDB_NAME="${FOND_HARNESS_DB_NAME:-fond_baru}"
+  HDB_USER="${FOND_HARNESS_DB_USER:-fond_app}"
+  HDB_PASS="${FOND_HARNESS_DB_PASSWORD:-fond_app}"
+  HDB_HOST="${FOND_HARNESS_DB_HOST:-/tmp}"
+  HDB_PORT="${FOND_HARNESS_DB_PORT:-15433}"
+  HPORT="${FOND_HARNESS_PORT:-8098}"
+
+  if [ -n "${FOND_HARNESS_PSQL:-}" ]; then
+    PSQL="$FOND_HARNESS_PSQL"
+  else
+    have psql || die "psql is not in PATH; set FOND_HARNESS_PSQL to a psql prefix that already includes -d postgres (e.g. 'docker exec -i pg18 psql -U postgres')"
+    PSQL="psql -h $HDB_HOST -p $HDB_PORT -U $HDB_USER -d postgres"
+  fi
+
+  log "diff --fresh (reset $HDB_NAME, app on :$HPORT)"
+  info "reset via: $PSQL"
+
+  # A stale server on the port would make the run compare the wrong binary.
+  if curl -sS -o /dev/null --max-time 2 "http://127.0.0.1:$HPORT/api/ping" 2>/dev/null; then
+    die "something already answers on 127.0.0.1:$HPORT; stop it or set FOND_HARNESS_PORT"
+  fi
+
+  PGPASSWORD="$HDB_PASS" $PSQL -v ON_ERROR_STOP=1 -q \
+    -c "DROP DATABASE IF EXISTS \"$HDB_NAME\" WITH (FORCE)" \
+    -c "CREATE DATABASE \"$HDB_NAME\" OWNER \"$HDB_USER\"" >/dev/null \
+    || die "could not reset database $HDB_NAME (is Postgres reachable at $HDB_HOST:$HDB_PORT?)"
+
+  [ -x "$ROOT/apps/api/build/fond" ] || cmd_build_api
+
+  LOG="$BUILD/diff-fresh-app.log"
   (
-    cd "$ROOT/apps/api/tests/harness"
-    ./diff.sh "$url"
-  )
+    DB_HOST="$HDB_HOST" DB_PORT="$HDB_PORT" DB_USER="$HDB_USER" \
+      DB_PASSWORD="$HDB_PASS" DB_NAME="$HDB_NAME" \
+      PORT="$HPORT" FOND_PROFILE=prod FOND_AUTH_COOKIE_SECURE=false \
+      FOND_SCHEDULER_ENABLED=false \
+      FOND_MIGRATIONS_DIR="$ROOT/apps/api/db/migration" \
+      "$ROOT/apps/api/build/fond" >"$LOG" 2>&1
+  ) &
+  APP_PID=$!
+  trap 'kill "$APP_PID" 2>/dev/null; wait "$APP_PID" 2>/dev/null' EXIT INT TERM
+
+  i=0
+  while [ "$i" -lt 60 ]; do
+    if curl -sS -o /dev/null --max-time 2 "http://127.0.0.1:$HPORT/api/ping" 2>/dev/null; then
+      break
+    fi
+    kill -0 "$APP_PID" 2>/dev/null || { cat "$LOG" >&2; die "app died before it answered on :$HPORT (log: $LOG)"; }
+    i=$((i + 1))
+    sleep 1
+  done
+  [ "$i" -lt 60 ] || { cat "$LOG" >&2; die "app did not answer on :$HPORT within 60s (log: $LOG)"; }
+
+  target="http://127.0.0.1:$HPORT"
+  if [ -n "$url" ]; then
+    target="$url"
+  fi
+
+  ( cd "$ROOT/apps/api/tests/harness" && ./diff.sh "$target" ) && rc=0 || rc=$?
+  kill "$APP_PID" 2>/dev/null
+  wait "$APP_PID" 2>/dev/null
+  trap - EXIT INT TERM
+
+  [ "$rc" -eq 0 ] || die "golden contract diff failed (app log: $LOG)"
+  ok "golden contract intact"
 }
 
 cmd_ci() {
@@ -216,6 +312,7 @@ Commands:
   ./task build:web      Build frontend bundle only
   ./task fmt            Format frontend code with Prettier
   ./task diff <url>     Verify golden harness diff (54 entries) against running API
+  ./task diff --fresh   Reset the harness DB, start the binary, run the golden diff
   ./task ci             Run check + test + build sequentially
   ./task gate           golden contract + shell syntax + secret scan + check (<= 90 s)
   ./task gate-full      gate + test + build (the gate before a release)

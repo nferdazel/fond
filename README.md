@@ -97,11 +97,13 @@ No secret is committed, and no `.env` file belongs in this repository.
 ## Quality gates
 
 CI (`.github/workflows/ci.yml`) runs on every push and pull request: build plus test without a
-database (Nim), `svelte-check`, Prettier, vitest, gitleaks, and the shared golden CI/CD contract
-check. It does not build or deploy.
+database (Nim), `svelte-check`, Prettier, vitest, gitleaks, the shared golden CI/CD contract
+check, and the HTTP contract gate (`./task diff --fresh`, 54 golden entries, against a real
+Postgres service). It does not build or deploy.
 
 Before calling a change done, the run is: `nim c -d:release --hints:off src/fond.nim` in `apps/api`
-plus its test suite, and `pnpm run check`, `pnpm run format:check` and `pnpm run test` in `apps/web`.
+plus its test suite, `./task diff --fresh` when a route or HTTP core changed, and `pnpm run check`,
+`pnpm run format:check` and `pnpm run test` in `apps/web`.
 
 ## Deployment
 
