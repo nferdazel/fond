@@ -120,3 +120,29 @@ suite "stream SSE":
 
     # Klien yang putus dibuang, bukan menumpuk selamanya.
     check saatPutus == 0
+
+  test "langganan di atas batas dijawab 503, bukan menahan slot koneksi":
+    startStreamer(testCfg())
+    var kode = 0
+    proc skenario() {.async.} =
+      # Isi kuota dengan soket yang tidak pernah membaca balasan.
+      var socks = newSeq[AsyncSocket]()
+      for _ in 0 ..< maxSubscribers:
+        socks.add(await bukaKlien())
+      var tunggu = 0
+      while subscriberCount() < maxSubscribers and tunggu < 100:
+        await sleepAsync(50)
+        inc tunggu
+      let lebih = await bukaKlien()
+      let fut = lebih.recv(512)
+      if await withTimeout(fut, 5000):
+        kode = parseInt(fut.read().split("\r\n")[0].split(' ')[1])
+      if not lebih.isClosed:
+        lebih.close()
+      for s in socks:
+        if not s.isClosed:
+          s.close()
+    let selesai = waitFor withTimeout(skenario(), 30000)
+    check selesai
+    check kode == 503
+

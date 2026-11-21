@@ -25,6 +25,11 @@ import status
 
 const sendTimeoutMs = 5000
   ## Batas tunggu kirim satu event sebelum klien dianggap macet (parity Java).
+const maxSubscribers* = 64
+  ## Batas langganan SSE. Tiap langganan menahan satu slot `koneksiAktif`
+  ## (512) sampai publisher menemukan kirim yang gagal, jadi tanpa batas ini
+  ## beberapa lusin klien setengah-terbuka bisa memenuhi kuota koneksi dan
+  ## menolak permintaan biasa dengan 503.
 
 type
   Subscriber = object
@@ -95,9 +100,17 @@ proc broadcastOnce*(cfg: Config): Future[int] {.async.} =
   payload["at"] = %int64(epochTime() * 1000)
 
   let frame = "event: metrics\ndata: " & $payload & "\n\n"
+  # Semua kiriman dimulai bersamaan: dulu `await kirim` di dalam loop membuat
+  # satu klien macet menahan semua yang lain sampai `sendTimeoutMs` (5 dtk),
+  # jadi 10 klien macet = putaran 50 dtk padahal intervalnya 3 dtk.
+  var futs: seq[Future[bool]]
   for sub in daftar:
+    futs.add kirim(sub.sock, frame)
+  # `all(futs)` melempar ulang kegagalan pertama dan melewati sisanya, jadi
+  # setiap future dibaca sendiri; kirimannya sudah berjalan bersamaan.
+  for i, sub in daftar:
     try:
-      if await kirim(sub.sock, frame):
+      if await futs[i]:
         inc result
       else:
         removeSubscriber(sub.id)
@@ -124,6 +137,9 @@ proc handleStream*(ctx: Ctx) {.async, gcsafe.} =
   ## soket begitu handler kembali, jadi kita bertahan sampai publisher membuang
   ## klien ini karena kirim gagal.
   let sock = ctx.req.client
+  if subscriberCount() >= maxSubscribers:
+    await ctx.error(Http503, "too many stream subscribers")
+    return
   await sock.send("HTTP/1.1 200 OK\r\n" &
     "Content-Type: text/event-stream\r\n" &
     "Cache-Control: no-cache\r\n" &
