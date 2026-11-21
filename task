@@ -89,7 +89,7 @@ cmd_test_api() {
   have nim || die "nim is not installed in PATH"
 
   OFFLINE_TESTS="t02_router t03_config t03_health t08_bcrypt t14_money t20_server t21_stream"
-  
+
   (
     cd "$ROOT/apps/api"
     for t in $OFFLINE_TESTS; do
@@ -104,7 +104,16 @@ cmd_test_api() {
 
   if [ "$mode" = "--all" ] || [ -n "${FOND_TEST_ALL:-}" ]; then
     log "test:api (database integration tests)"
-    DB_TESTS="t04_db t05_migrate t09_auth t12_clients t13_projects t16_invoices t17_payments t18_pdf t19_summary t22_monitors t23_heartbeat t24_scheduler t25_http_kontrak t30_ops_writers t32_collector"
+    # Derived from tests/ instead of a hand-kept list: two files (t26_ops_ingest,
+    # t28_ops_retention) had been added and never ran under --all.
+    DB_TESTS=""
+    for f in "$ROOT"/apps/api/tests/t*.nim; do
+      t=$(basename "$f" .nim)
+      case " $OFFLINE_TESTS " in
+        *" $t "*) continue ;;
+      esac
+      DB_TESTS="$DB_TESTS $t"
+    done
     (
       cd "$ROOT/apps/api"
       for t in $DB_TESTS; do
@@ -115,7 +124,8 @@ cmd_test_api() {
         }
       done
     )
-    ok "all database integration tests passed"
+    set -- $DB_TESTS
+    ok "all $# database integration tests passed"
   else
     info "database tests skipped (run './task test:api --all' to include database tests)"
   fi
