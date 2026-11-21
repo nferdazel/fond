@@ -83,7 +83,9 @@ pakai Delivery Gate — bukan untuk perubahan sepele.
   - `./task test` → jalankan test frontend (vitest) + 7 offline test backend. Gunakan `--all` bila Postgres lokal aktif.
   - `./task build` → bangun binary backend (`apps/api/build/fond`) & static bundle frontend (`apps/web/build`).
   - `./task fmt` → rapikan format frontend (Prettier).
-  - `./task ci` → jalankan gate lengkap (check + test + build) sebelum commit/push.
+  - `./task ci` → sama dengan `gate-full`: satu implementasi gate untuk commit/push, termasuk
+    suite DB, kontrak golden, dan e2e saat Postgres lokal terjangkau (kalau tidak, dilewati
+    dengan satu baris yang menyebutnya).
   - `./task diff --fresh` → verifikasi kontrak golden (target `54 entri, 0 beda`). Perintah
     ini me-reset DB harness dan menyalakan binary sendiri, jadi tidak perlu menyiapkan DB
     atau env manual; CI menjalankannya di job `contract`.

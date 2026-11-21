@@ -10,7 +10,8 @@
 #   ./task fmt         format code (prettier)
 #   ./task diff <url>  run golden verification test harness (e.g. http://127.0.0.1:8098)
 #   ./task diff --fresh  reset the harness DB, start the binary, run the golden diff
-#   ./task ci          all verification gates (check + test + build) required before release
+#   ./task ci          the gate before a commit or a release: same as gate-full
+#   ./task db:probe    exit 0 when a reachable Postgres exists (used by gate-full)
 #   ./task help        show this help message
 #
 # Pure POSIX script chosen over Makefile/just/Taskfile: zero new tooling
@@ -352,11 +353,19 @@ cmd_diff_fresh() {
 }
 
 cmd_ci() {
-  log "== RUNNING FULL CI GATE =="
-  cmd_check
-  cmd_test offline
-  cmd_build
-  log "== CI GATE GREEN: READY TO COMMIT / PUSH =="
+  log "== RUNNING FULL CI GATE (one implementation: task.d/gate.sh gate-full) =="
+  exec sh "$ROOT/task.d/gate.sh" gate-full
+}
+
+# Exit 0 only when a Postgres client can actually answer. `task.d/gate-full.local.sh`
+# uses this to decide whether the database suites can run here, instead of guessing
+# from a binary being on PATH and then failing on a machine that never had a server.
+cmd_db_probe() {
+  PSQL=$(psql_cmd "${FOND_TEST_PSQL:-}" "${DB_HOST:-/tmp}" "${DB_PORT:-15433}" "${DB_USER:-fond_app}") \
+    || return 1
+  PGPASSWORD="${DB_PASSWORD:-fond_app}" $PSQL -v ON_ERROR_STOP=1 -q -t -c 'SELECT 1' >/dev/null 2>&1 \
+    || return 1
+  info "Postgres reachable at ${DB_HOST:-/tmp}:${DB_PORT:-15433}"
 }
 
 cmd_help() {
@@ -377,7 +386,8 @@ Commands:
   ./task fmt            Format frontend code with Prettier
   ./task diff <url>     Verify golden harness diff (54 entries) against running API
   ./task diff --fresh   Reset the harness DB, start the binary, run the golden diff
-  ./task ci             Run check + test + build sequentially
+  ./task ci             Same as gate-full: the one gate for a commit or a release
+  ./task db:probe       Exit 0 when a reachable Postgres is available (used by gate-full)
   ./task gate           golden contract + shell syntax + secret scan + check (<= 90 s)
   ./task gate-full      gate + test + build (the gate before a release)
   ./task release [major|minor|patch] [--skip-check] [--push] [--current]
@@ -404,6 +414,7 @@ case "$cmd" in
   fmt)         cmd_fmt ;;
   diff)        cmd_diff "$@" ;;
   ci)          cmd_ci ;;
+  db:probe)    cmd_db_probe ;;
   # Standard CI/CD v2.0: one gate and one release implementation, shared byte-identically with
   # every other repo. See task.d/gate.sh and task.d/release.sh.
   gate)        exec sh task.d/gate.sh gate "$@" ;;
