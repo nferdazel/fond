@@ -318,7 +318,7 @@ if [ -f "$REPO_SCRIPT" ] && ! cmp -s "$REPO_SCRIPT" "$SELF_SCRIPT"; then
 fi
 
 # Sync helper scripts so the server copies do not drift from the repo.
-for helper in smoke.sh rollback.sh; do
+for helper in smoke.sh rollback.sh backup-pre-deploy.sh; do
   SRC="$MONO_DIR/ops/scripts/$helper"
   DST="$APP_DIR/scripts/$helper"
   if [ -f "$SRC" ] && ! cmp -s "$SRC" "$DST"; then
@@ -347,6 +347,26 @@ for unit in fond-api.container fond-web.container; do
     fi
   fi
 done
+
+# ── 0. Pre-deploy dump (fail-closed) ──
+# `fond.nim:75` menjalankan runMigrations saat start, jadi deploy `apps/api` bisa
+# mengubah skema. Dump harian jam 02:00 tidak menutupi deploy sore, dan rollback
+# image `:prev` tidak mengembalikan data. Jadi sebelum menyentuh container:
+# dump dulu, dan bila dump tidak terbaca, jangan deploy.
+# Script disalin dari repo oleh loop helper di atas, jadi tidak mungkin drift.
+if echo "$CHANGED_FILES" | grep -q "^apps/api/" || [ "$IS_FIRST" -eq 1 ]; then
+  PRE_DEPLOY_DUMP="$APP_DIR/scripts/backup-pre-deploy.sh"
+  if [ ! -x "$PRE_DEPLOY_DUMP" ]; then
+    log "==> ERROR: scripts/backup-pre-deploy.sh tidak ada — pre-migration dump wajib, deploy dibatalkan (container lama tidak disentuh)"
+    ops_post deploy.fail error 1 "$(ms_since_start)"
+    exit 1
+  fi
+  if ! "$PRE_DEPLOY_DUMP" "${NEW_REV:0:12}" 2>&1 | tee -a "$LOG"; then
+    log "==> ERROR: pre-migration dump gagal — deploy dibatalkan (container lama tidak disentuh)"
+    ops_post deploy.fail error 1 "$(ms_since_start)"
+    exit 1
+  fi
+fi
 
 # ── 1. API (image dari CI, bukan build di VPS) ──
 if echo "$CHANGED_FILES" | grep -q "^apps/api/" || [ "$IS_FIRST" -eq 1 ]; then
