@@ -189,6 +189,37 @@ suite "kontrak HTTP lintas modul":
     check queryCt == ""
     check queryLen == 0
 
+  test "angka di luar jangkauan long -> 404 polos, bukan 500":
+    # `parseBiggestInt` melempar ValueError untuk angka > int64, dan dulu
+    # ValueError itu lolos keluar `apiTry` (pathId dipanggil sebelum apiTry)
+    # sehingga jawabannya 500. Java `Long.valueOf` → NumberFormatException →
+    # 404 polos, jadi perilaku yang benar sudah ditentukan kontrak.
+    resetSchema(db)
+    discard bootstrapOwner(db, "harness", "Harness Owner",
+      "harness@example.test", "harness-secret")
+    let session = login(db, "harness", "harness-secret").get.token
+    ensureServer()
+
+    let base = "http://127.0.0.1:" & $TestPort
+    let hdr = newHttpHeaders({"Cookie": cookieName & "=" & session})
+    const besar = "99999999999999999999999" # 23 digit, > int64
+    var hasil: seq[tuple[path: string, code: int, ct: string, len: int]]
+
+    proc skenario() {.async.} =
+      for path in ["/api/clients/" & besar, "/api/projects/" & besar,
+          "/api/invoices/" & besar, "/api/projects?clientId=" & besar,
+          "/api/payments?invoiceId=" & besar]:
+        let r = await oneRequest(HttpGet, base & path, "", hdr)
+        hasil.add (path, ord(r.code), r.ct, r.body.len)
+
+    waitFor skenario()
+
+    check hasil.len == 5
+    for h in hasil:
+      check h.code == 404
+      check h.ct == ""
+      check h.len == 0
+
   test "/q/health/ready memeriksa DB (UP dengan koneksi hidup)":
     ensureServer()
 

@@ -126,7 +126,12 @@ proc pathId*(ctx: Ctx, nama = "id"): Option[int64] =
   let teks = ctx.params.getOrDefault(nama)
   if not angkaJavaSah(teks):
     return none(int64)
-  some(parseBiggestInt(teks).int64)
+  try:
+    some(parseBiggestInt(teks).int64)
+  except ValueError:
+    # Lebih dari 19 digit: di luar jangkauan `long` Java, jadi `Long.valueOf`
+    # melempar NumberFormatException → 404 polos, bukan 500.
+    none(int64)
 
 proc queryId*(ctx: Ctx, nama: string): tuple[ada, sah: bool, nilai: int64] =
   ## `@QueryParam("x") Long`: aturan 404-tanpa-badan yang sama seperti
@@ -137,8 +142,11 @@ proc queryId*(ctx: Ctx, nama: string): tuple[ada, sah: bool, nilai: int64] =
     if k == nama:
       result.ada = true
       if angkaJavaSah(v):
-        result.nilai = parseBiggestInt(v).int64
-        result.sah = true
+        try:
+          result.nilai = parseBiggestInt(v).int64
+          result.sah = true
+        except ValueError:
+          discard # di luar jangkauan long: `sah` tetap false → 404 polos
       return
 
 # ---------------------------------------------------------------------------
