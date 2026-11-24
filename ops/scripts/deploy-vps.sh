@@ -108,6 +108,30 @@ verify_signature() {
   done
 }
 
+# ── image retention: :local and :prev, nothing else ─────────────────────────
+# Moving :prev or :local leaves the image they used to name with no tag at all,
+# which `podman images` shows as <none> and nothing ever removes. Three of those
+# had accumulated on qouver1 by 2026-11-24 while the container-retention rule
+# itself still read as satisfied.
+#
+# Deliberately by ID and not by name: a dangling image has lost its name, so a
+# `reference=` filter cannot find it. The caller passes the IDs that were held
+# before the rotation and the two that are held after; anything old that is held
+# by neither is what the rotation just orphaned.
+#
+# `podman image prune -a` is not used: it would take every untagged image on the
+# host, including another app's :prev between its own rotation steps.
+drop_orphaned_image() {
+  local name="$1" old_prev="${2:-}" old_local="${3:-}" new_local="${4:-}" new_prev="${5:-}" id
+  for id in "$old_prev" "$old_local"; do
+    [ -n "$id" ] || continue
+    case "$id" in "$new_local" | "$new_prev") continue ;; esac
+    if podman image exists "$id" 2>/dev/null && podman rmi "$id" >/dev/null 2>&1; then
+      log "==> retensi: image $name tanpa tag ${id:0:12} dihapus (:local/:prev saja)"
+    fi
+  done
+}
+
 # ── ops events (fond observability) ──────────────────────────────────────────
 # deploy.start / deploy.ok / deploy.fail go to fond's ingest endpoint.
 # Best effort by design: an empty FOND_OPS_URL turns the hook off, and a post
@@ -413,12 +437,24 @@ if echo "$CHANGED_FILES" | grep -q "^apps/api/" || [ "$IS_FIRST" -eq 1 ]; then
       ops_post deploy.fail error 1 "$(ms_since_start)"
       exit 1
     fi
-    # Simpan tag image lama untuk auto-rollback bila start/healthcheck gagal
-    if podman image exists localhost/fond-api:local; then
+    # Simpan tag image lama untuk auto-rollback bila start/healthcheck gagal.
+    # Hanya kalau image lama memang BERBEDA: `podman tag X:local X:prev` untuk
+    # image yang sama membuat :prev menunjuk :local, rollback jadi no-op, dan
+    # itulah yang terjadi pada 2026-11-24 ketika dua deploy menyusul revisi yang
+    # sama (deploy kedua dari antrean webhook). :prev harus tetap image yang
+    # benar-benar melayani sebelumnya.
+    API_OLD_LOCAL="$(podman image inspect -f '{{.Id}}' localhost/fond-api:local 2>/dev/null || true)"
+    API_OLD_PREV="$(podman image inspect -f '{{.Id}}' localhost/fond-api:prev 2>/dev/null || true)"
+    if [ -n "$API_OLD_LOCAL" ] && [ "$API_OLD_LOCAL" != "$(podman image inspect -f '{{.Id}}' "$API_DIGEST" 2>/dev/null || true)" ]; then
       podman tag localhost/fond-api:local localhost/fond-api:prev 2>/dev/null || true
     fi
     podman tag "$API_DIGEST" localhost/fond-api:local
     podman rmi "$API_IMAGE" >/dev/null 2>&1 || true
+    # Only :local and :prev may stay in the store; whatever the rotation just
+    # untagged is removed here rather than left as <none> forever.
+    drop_orphaned_image fond-api "$API_OLD_PREV" "$API_OLD_LOCAL" \
+      "$(podman image inspect -f '{{.Id}}' localhost/fond-api:local 2>/dev/null || true)" \
+      "$(podman image inspect -f '{{.Id}}' localhost/fond-api:prev 2>/dev/null || true)"
     log "==> api image pulled, digest ${API_DIGEST##*@} verified and tagged :local (revision $IMAGE_REV)"
     # A container that dies before READY makes `systemctl restart` return non-zero at once; under
     # `set -euo pipefail` that used to abort the deploy before wait_healthy and before rollback, while
@@ -509,11 +545,18 @@ if echo "$CHANGED_FILES" | grep -q "^apps/web/" || [ "$IS_FIRST" -eq 1 ]; then
     log "==> web swapped from $WEB_DIGEST (revision $WEB_REV)"
 
     # ── 2b. Unit fond-web memakai image yang sama ──
-    if podman image exists "$WEB_LOCAL"; then
+    # Same rule as the API above: :prev only moves when the image really changes,
+    # and whatever the rotation untagged is removed.
+    WEB_OLD_LOCAL="$(podman image inspect -f '{{.Id}}' "$WEB_LOCAL" 2>/dev/null || true)"
+    WEB_OLD_PREV="$(podman image inspect -f '{{.Id}}' localhost/fond-web:prev 2>/dev/null || true)"
+    if [ -n "$WEB_OLD_LOCAL" ] && [ "$WEB_OLD_LOCAL" != "$(podman image inspect -f '{{.Id}}' "$WEB_DIGEST" 2>/dev/null || true)" ]; then
       podman tag "$WEB_LOCAL" localhost/fond-web:prev 2>/dev/null || true
     fi
     podman tag "$WEB_DIGEST" "$WEB_LOCAL"
     podman rmi "$WEB_IMAGE" >/dev/null 2>&1 || true
+    drop_orphaned_image fond-web "$WEB_OLD_PREV" "$WEB_OLD_LOCAL" \
+      "$(podman image inspect -f '{{.Id}}' localhost/fond-web:local 2>/dev/null || true)" \
+      "$(podman image inspect -f '{{.Id}}' localhost/fond-web:prev 2>/dev/null || true)"
     log "==> web image: $WEB_IMAGE -> $WEB_LOCAL digest=$(podman image inspect --format '{{.Digest}}' "$WEB_LOCAL" 2>/dev/null || echo unknown)"
     # Same rule as the API restart above: a non-zero restart must not abort before
     # wait_healthy_web, which is the step that decides the outcome.

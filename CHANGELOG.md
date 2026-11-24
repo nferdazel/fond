@@ -14,6 +14,18 @@ not reconstructed here; the git history is the record for it.
 
 ### Fixed
 
+- Deploy retention: `:prev` no longer collapses onto `:local`. A second deploy of
+  the same revision (a queued webhook) ran `podman tag X:local X:prev` while X was
+  already current, so a rollback would have restored the running image and changed
+  nothing. The tag now moves only when the image really differs, and the image the
+  rotation untagged is removed instead of staying as `<none>`. Found on qouver1 on
+  2026-11-24 with `:prev` equal to `:local` on both images and three dangling
+  images; both repaired by hand, and the store now holds `:local` and `:prev` only.
+- API test `t02_router` accepted only `IOError` for a missing domain, so a runner
+  whose resolver hangs instead of answering NXDOMAIN failed it with `TimeoutError`
+  after a second. That turned the v0.2.2 release commit red while the same job was
+  green on the two pushes before it; the contract is that resolution fails and
+  returns no address, not which of the two errors carries the failure.
 - Release workflow: `gh release create` no longer creates a missing tag. It did
   exactly that for v0.1.0, because the tag was never pushed, so the release pointed
   at the head of `main` instead of the release commit and the step still reported
