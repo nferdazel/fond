@@ -12,6 +12,8 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-11-24
+
 ### Fixed
 
 - Pre-deploy backup retention ordered the files it kept by NAME, not by time. A
