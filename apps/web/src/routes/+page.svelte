@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ApiError } from '$lib/api';
   import { summaryApi } from '$lib/summary';
+  import { monitorApi, type MonitorStatus } from '$lib/monitors';
   import { i18n, t } from '$lib/i18n.svelte';
   import type { Summary } from '$lib/types';
   import PageHeader from '$components/PageHeader.svelte';
@@ -10,35 +11,49 @@
 
   const cached = summaryApi.getCached();
   let summary = $state<Summary | null>(cached ?? null);
+  let monitors = $state<MonitorStatus[] | null>(monitorApi.getCached() ?? null);
   let loading = $state(!cached);
   let error = $state('');
+  let readAt = $state<Date | null>(null);
 
   async function load() {
     if (!summary) loading = true;
     error = '';
     try {
       summary = await summaryApi.get();
+      readAt = new Date();
     } catch (e) {
       error = e instanceof ApiError ? e.message : t('auth.error');
     } finally {
       loading = false;
     }
+    // The server row is a courtesy, not the point of the screen: a failure here
+    // leaves the row muted, never red and never a page-level error.
+    try {
+      monitors = await monitorApi.list();
+    } catch {
+      monitors = null;
+    }
   }
 
   onMount(load);
-
-  function idr(n: number): string {
-    return new Intl.NumberFormat(i18n.intlLocale(), {
-      style: 'currency',
-      currency: 'IDR',
-      maximumFractionDigits: 0
-    }).format(n || 0);
-  }
 
   function money(n: number, currency: string): string {
     // The currency decides the decimals (USD 2, IDR 0); forcing 0 showed
     // USD 1000.50 as $1,001 next to a PDF that kept the cents.
     return new Intl.NumberFormat(i18n.intlLocale(), { style: 'currency', currency }).format(n || 0);
+  }
+
+  /** Digits only: the ledger prints the currency as its own small mark. */
+  function amount(n: number, currency: string): string {
+    const digits = new Intl.NumberFormat(i18n.intlLocale(), {
+      style: 'currency',
+      currency
+    }).resolvedOptions().maximumFractionDigits;
+    return new Intl.NumberFormat(i18n.intlLocale(), {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits
+    }).format(n || 0);
   }
 
   const openCount = $derived((summary?.invoicesDraft ?? 0) + (summary?.invoicesSent ?? 0));
@@ -58,9 +73,8 @@
       .reduce((sum, inv) => sum + (Number(inv.total) || 0), 0)
   );
 
-  // Hero speaks one currency. The other one is a small second line, never a
-  // second figure on the same baseline. The currency mark is set small next to
-  // the digits so the digits themselves can be as large as the column allows.
+  // The statement speaks one currency. The other one is a sentence under it,
+  // never a second figure on the same baseline.
   const heroCurrency = $derived(
     (outstandingIdr > 0 && outstandingUsd > 0) || outstandingUsd === 0 ? 'IDR' : 'USD'
   );
@@ -69,7 +83,8 @@
     const amount = heroCurrency === 'IDR' ? outstandingIdr : outstandingUsd;
     const parts = new Intl.NumberFormat(i18n.intlLocale(), {
       style: 'currency',
-      currency: heroCurrency
+      currency: heroCurrency,
+      maximumFractionDigits: heroCurrency === 'IDR' ? 0 : 2
     }).formatToParts(amount || 0);
     return {
       cur: parts
@@ -85,7 +100,7 @@
 
   const heroAlt = $derived.by(() => {
     if (outstandingIdr > 0 && outstandingUsd > 0) {
-      return `+ ${money(outstandingUsd, 'USD')}`;
+      return `${t('overview.plus')} ${money(outstandingUsd, 'USD')}`;
     }
     return '';
   });
@@ -94,749 +109,524 @@
     const s = summary;
     if (!s) return '';
     return [
-      `${openCount} ${t('overview.openInvoices').toLowerCase()}`,
       `${s.invoicesSent} ${t('invstatus.sent').toLowerCase()}`,
       `${s.invoicesDraft} ${t('invstatus.draft').toLowerCase()}`
     ].join(' · ');
   });
 
-  const settledShare = $derived(
-    totalInvoices > 0 ? Math.round(((summary?.invoicesPaid ?? 0) / totalInvoices) * 100) : 0
+  const clientsWithWork = $derived(
+    new Set((summary?.activeProjects ?? []).map((p) => p.clientName)).size
   );
 
-  // The rail's dot carries real volume by area, not diameter: 10px at zero,
-  // 34px at the busiest stage, so the eye reads area the way it reads a number.
-  const AREA_MIN = 100; // 10px diameter
-  const AREA_MAX = 1156; // 34px diameter
-  const railNodes = $derived.by(() => {
-    const s = summary;
-    if (!s) return [];
-    const values = [s.clients, s.activeProjects.length, openCount, s.invoicesPaid];
-    const max = Math.max(...values, 1);
-    return [
-      {
-        key: 'clients',
-        label: t('overview.stageClients'),
-        value: s.clients,
-        href: '/work',
-        note: '',
-        attention: false
-      },
-      {
-        key: 'projects',
-        label: t('overview.stageProjects'),
-        value: s.activeProjects.length,
-        href: '/work',
-        note: '',
-        attention: false
-      },
-      {
-        key: 'invoices',
-        label: t('overview.stageInvoices'),
-        value: openCount,
-        href: '/invoice',
-        note: `${s.invoicesSent} ${t('invstatus.sent').toLowerCase()} · ${s.invoicesDraft} ${t(
-          'invstatus.draft'
-        ).toLowerCase()}`,
-        attention: openCount > 0
-      },
-      {
-        key: 'settled',
-        label: t('overview.stageSettled'),
-        value: s.invoicesPaid,
-        href: '/invoice',
-        note: '',
-        attention: false
-      }
-    ].map((node) => ({
-      ...node,
-      dot: Math.round(Math.sqrt(AREA_MIN + (node.value / max) * (AREA_MAX - AREA_MIN)))
-    }));
+  const projectNote = $derived(
+    (summary?.activeProjects ?? [])
+      .map((p) => `${p.name} ${t('overview.for')} ${p.clientName}`)
+      .join(', ')
+  );
+
+  const totalMonitorCount = $derived(monitors?.length ?? 0);
+  const downMonitors = $derived((monitors ?? []).filter((m) => m.up === false));
+  const serverNote = $derived.by(() => {
+    if (monitors === null) return t('overview.serverUnknown');
+    if (downMonitors.length === 0) return t('overview.serverGreen');
+    return downMonitors.map((m) => m.name).join(', ');
   });
+
+  const today = $derived(
+    new Intl.DateTimeFormat(i18n.intlLocale(), {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric'
+    }).format(readAt ?? new Date())
+  );
+
+  const readLine = $derived(
+    readAt
+      ? `${t('overview.readFrom')} · ${new Intl.DateTimeFormat(i18n.intlLocale(), {
+          hour: '2-digit',
+          minute: '2-digit'
+        }).format(readAt)}`
+      : t('overview.readFrom')
+  );
 </script>
 
 <svelte:head>
   <title>{t('overview.title')} · fond</title>
 </svelte:head>
 
-<PageHeader title={t('overview.title')}>
-  <a class="btn-link" href="/work">{t('nav.work')}</a>
-  <a class="btn-link" href="/invoice">{t('nav.billing')}</a>
+<PageHeader title={t('overview.title')} headline={t('page.overview.headline')}>
+  <div class="aside">
+    <span class="date mono">{today}</span>
+    {#if summary}
+      <span>
+        {summary.clients}
+        {t('clients.title').toLowerCase()}, {summary.activeProjects.length}
+        {t('overview.activeProjects').toLowerCase()}, {openCount}
+        {t('overview.openInvoices').toLowerCase()}.
+      </span>
+    {:else if loading}
+      <span class="muted">{t('app.loading')}</span>
+    {:else}
+      <span class="muted">{t('overview.unavailable')}</span>
+    {/if}
+  </div>
 </PageHeader>
 
 <ErrorBanner message={error} />
 
 {#if loading}
-  <section class="hero" aria-busy="true">
-    <div class="hero-main">
-      <span class="band-label">{t('overview.outstanding')}</span>
-      <div class="hero-skeleton" aria-hidden="true"></div>
-      <p class="hero-note muted">{t('app.loading')}</p>
+  <section class="statement" aria-busy="true">
+    <span class="band-label">{t('overview.outstanding')}</span>
+    <div class="statement-body">
+      <div class="figure-skeleton" aria-hidden="true"></div>
+      <p class="note muted">{t('app.loading')}</p>
     </div>
   </section>
 {:else if error}
-  <section class="hero" aria-label={t('overview.outstanding')}>
-    <div class="hero-main">
-      <span class="band-label">{t('overview.outstanding')}</span>
-      <p class="hero-figure hero-dash mono tabular">—</p>
-      <div class="hero-retry">
+  <section class="statement" aria-label={t('overview.outstanding')}>
+    <span class="band-label">{t('overview.outstanding')}</span>
+    <div class="statement-body">
+      <p class="figure figure-dash">-</p>
+      <p class="note">
         <span class="muted">{t('overview.unavailable')}</span>
-        <button type="button" class="retry-btn" onclick={load}>{t('overview.retry')}</button>
-      </div>
+        <button type="button" onclick={load}>{t('overview.retry')}</button>
+      </p>
     </div>
   </section>
 {:else if summary}
-  <!-- HERO: one number owns the fold, the other KPIs are a scale around it -->
-  <section class="hero" aria-label={t('overview.outstanding')}>
-    <div class="hero-main">
-      <span class="band-label">{t('overview.outstanding')}</span>
-      <p
-        class="hero-figure mono tabular"
-        class:hero-live={openCount > 0}
-        style="--digits: {heroParts.digits.length}"
-      >
-        <span class="hero-cur">{heroParts.cur}</span>
-        {heroParts.digits}
+  <!-- THE STATEMENT: one figure holds the fold -->
+  <section class="statement" aria-label={t('overview.outstanding')}>
+    <span class="band-label">{t('overview.outstanding')}</span>
+    <div class="statement-body">
+      <p class="figure" style="--digits: {heroParts.digits.length}">
+        <span class="figure-cur">{heroParts.cur}</span>{heroParts.digits}
       </p>
-      {#if heroAlt}
-        <p class="hero-alt mono tabular">{heroAlt}</p>
-      {/if}
-      <p class="hero-note">{heroBreakdown}</p>
+      <p class="note">
+        <span>{heroAlt || heroBreakdown}</span>
+        {#if heroAlt && heroBreakdown}
+          <span>{heroBreakdown}</span>
+        {/if}
+      </p>
       {#if totalInvoices === 0}
-        <p class="hero-note">
-          <a href="/invoice">{t('invoices.add')}</a>
-        </p>
+        <p class="note"><a href="/invoice">{t('invoices.add')}</a></p>
       {/if}
     </div>
-
-    <dl class="ledger">
-      <div class="ledger-cell">
-        <dt class="band-label">{t('overview.income')}</dt>
-        <dd class="ledger-val mono tabular">{idr(Number(summary.incomeIdr) || 0)}</dd>
-      </div>
-      <div class="ledger-cell">
-        <dt class="band-label">{t('overview.invoicesPaid')}</dt>
-        <dd class="ledger-val mono tabular">
-          {summary.invoicesPaid}
-          {#if totalInvoices > 0}
-            <span class="ledger-sub"
-              >{settledShare}% {t('overview.stageSettled').toLowerCase()}</span
-            >
-          {/if}
-        </dd>
-      </div>
-      <div class="ledger-cell">
-        <dt class="band-label">{t('overview.activeProjects')}</dt>
-        <dd class="ledger-val mono tabular">{summary.activeProjects.length}</dd>
-      </div>
-      <div class="ledger-cell">
-        <dt class="band-label">{t('overview.projects')}</dt>
-        <dd class="ledger-val mono tabular">
-          {summary.projects}
-          <span class="ledger-sub">{summary.clients} {t('clients.title').toLowerCase()}</span>
-        </dd>
-      </div>
-    </dl>
   </section>
 
-  <!-- RAIL: one typographic line, node size carries volume, drawn once -->
-  <section class="pipeline" aria-label={t('overview.pipeline')}>
-    <div class="rail">
-      <div class="rail-line" aria-hidden="true"></div>
-      {#each railNodes as node, i (node.key)}
-        <a
-          class="rail-stop"
-          class:attention={node.attention}
-          class:settled={node.key === 'settled'}
-          href={node.href}
-        >
-          <span class="stop-label">{node.label}</span>
-          <span class="rail-dot" style="--dot: {node.dot}px; --i: {i}" aria-hidden="true"></span>
-          <span class="stop-num tabular">{node.value}</span>
-          {#if node.note}
-            <span class="stop-note">{node.note}</span>
-          {/if}
-        </a>
-      {/each}
+  <!-- FOUR ROWS: label, value, note. No rule between them. -->
+  <dl class="rows">
+    <div class="row">
+      <dt>{t('overview.income')}</dt>
+      <dd class="row-value">{money(Number(summary.incomeIdr) || 0, 'IDR')}</dd>
+      <dd class="row-note">
+        {summary.invoicesPaid}
+        {t('overview.ofPaid')}
+        {totalInvoices}
+        {t('invoices.title').toLowerCase()}.
+      </dd>
     </div>
-  </section>
+    <div class="row">
+      <dt>{t('overview.activeProjects')}</dt>
+      <dd class="row-value">{summary.activeProjects.length}</dd>
+      <dd class="row-note">{projectNote}</dd>
+    </div>
+    <div class="row">
+      <dt>{t('clients.title')}</dt>
+      <dd class="row-value">{summary.clients}</dd>
+      <dd class="row-note">
+        {clientsWithWork}
+        {t('overview.withWork')}.
+      </dd>
+    </div>
+    <div class="row">
+      <dt>{t('nav.server')}</dt>
+      <dd class="row-value" class:late={downMonitors.length > 0}>
+        {#if monitors === null}
+          -
+        {:else if downMonitors.length > 0}
+          {downMonitors.length} {t('overview.down')}
+        {:else}
+          {t('overview.allUp')}
+        {/if}
+      </dd>
+      <dd class="row-note">
+        {#if monitors === null}
+          {serverNote}
+        {:else}
+          {serverNote} · {totalMonitorCount} {t('server.monitorsTitle').toLowerCase()}
+        {/if}
+      </dd>
+    </div>
+  </dl>
 
-  <!-- LEDGERS: no boxes, a heavy top rule and whitespace do the separating -->
-  <div class="panels">
-    <section class="ledger-panel">
-      <div class="panel-head">
-        <div class="head-title">
-          <h2>{t('overview.activeProjects')}</h2>
-          <span class="count-badge mono">{summary.activeProjects.length}</span>
-        </div>
-        <a class="ledger-link" href="/work">{t('common.open')} →</a>
+  <!-- PAIRS: projects in flight, open invoices -->
+  <div class="pairs">
+    <section class="pair">
+      <div class="pair-head">
+        <h2>{t('overview.projectsInFlight')}</h2>
+        <a href="/work">{t('overview.allProjects')}</a>
       </div>
 
       {#if summary.activeProjects.length === 0}
-        <div class="empty-box">
-          <p class="empty">{t('overview.noActiveProjects')}</p>
-          <a class="btn-link" href="/work">{t('projects.add')}</a>
-        </div>
+        <p class="empty">{t('overview.noActiveProjects')}</p>
+        <p class="empty-action"><a href="/work">{t('projects.add')}</a></p>
       {:else}
-        <div class="ledger-table-wrap">
-          <table class="ledger-table">
-            <thead>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{t('projects.name')}</th>
+              <th scope="col">{t('projects.client')}</th>
+              <th scope="col">{t('projects.status')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each summary.activeProjects as p (p.id)}
               <tr>
-                <th scope="col">{t('projects.name')}</th>
-                <th scope="col">{t('projects.client')}</th>
-                <th scope="col" class="status-col">{t('projects.status')}</th>
+                <td>
+                  {p.name}
+                  <span class="client-line muted">{p.clientName}</span>
+                </td>
+                <td class="muted client-col">{p.clientName}</td>
+                <td><StatusMark status={p.status} /></td>
               </tr>
-            </thead>
-            <tbody>
-              {#each summary.activeProjects as p (p.id)}
-                <tr>
-                  <td class="cell-primary">{p.name}</td>
-                  <td class="cell-secondary">{p.clientName}</td>
-                  <td class="status-col">
-                    <StatusMark status={p.status} />
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-        <p class="scroll-hint">{t('common.scrollHint')}</p>
+            {/each}
+          </tbody>
+        </table>
       {/if}
     </section>
 
-    <section class="ledger-panel">
-      <div class="panel-head">
-        <div class="head-title">
-          <h2>{t('overview.recentLedger')}</h2>
-          <span class="count-badge mono">{summary.openInvoices.length}</span>
-        </div>
-        <a class="ledger-link" href="/invoice">{t('common.open')} →</a>
+    <section class="pair">
+      <div class="pair-head">
+        <h2>{t('overview.openInvoices')}</h2>
+        <a href="/invoice">{t('overview.goToBilling')}</a>
       </div>
 
       {#if summary.openInvoices.length === 0}
-        <div class="empty-box">
-          <p class="empty">{t('overview.noOpenInvoices')}</p>
-          <a class="btn-link" href="/invoice">{t('invoices.add')}</a>
-        </div>
+        <p class="empty">{t('overview.noOpenInvoices')}</p>
+        <p class="empty-action"><a href="/invoice">{t('invoices.add')}</a></p>
       {:else}
-        <div class="ledger-table-wrap">
-          <table class="ledger-table">
-            <thead>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{t('invoices.number')}</th>
+              <th scope="col">{t('invoices.status')}</th>
+              <th scope="col" class="r">{t('invoices.total')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each summary.openInvoices as inv (inv.id)}
               <tr>
-                <th scope="col">{t('invoices.number')}</th>
-                <th scope="col">{t('invoices.client')}</th>
-                <th scope="col" class="status-col">{t('invoices.status')}</th>
-                <th scope="col" class="th-right">{t('invoices.total')}</th>
+                <td class="mono">{inv.number}</td>
+                <td><StatusMark status={inv.status} /></td>
+                <td class="r money">
+                  <span class="cur">{inv.currency}</span>{amount(inv.total, inv.currency)}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {#each summary.openInvoices as inv (inv.id)}
-                <tr>
-                  <td class="cell-primary mono inv-no">{inv.number}</td>
-                  <td class="cell-secondary">{inv.clientName}</td>
-                  <td class="status-col">
-                    <StatusMark status={inv.status} />
-                  </td>
-                  <td class="td-right r-amt cell-amount mono">{money(inv.total, inv.currency)}</td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-        <p class="scroll-hint">{t('common.scrollHint')}</p>
+            {/each}
+          </tbody>
+        </table>
       {/if}
     </section>
   </div>
+
+  <p class="foot">{readLine}</p>
 {:else}
   <p class="muted">{t('overview.unavailable')}</p>
 {/if}
 
 <style>
-  .muted {
-    color: var(--text-muted);
+  /* Assistant pages: the page-header grid supplies the headline and the aside;
+     the body below is the same 12 columns. */
+  .aside {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    line-height: 1.5;
   }
 
-  .mono {
-    font-family: var(--font-mono);
+  .date {
+    color: var(--text);
     font-variant-numeric: tabular-nums;
   }
 
-  /* Hero: the figure is measured against its own column, so it can never be
-     wider than the space it owns (the viewport clamp overflows at 1280). */
-  .hero {
+  /* Statement: label in 1/4, the figure from 4/13. */
+  .statement {
     display: grid;
-    grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
-    gap: var(--space-6);
-    align-items: start;
-    margin-bottom: var(--space-6);
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: var(--grid-gutter);
+    align-items: baseline;
+    margin: 0 0 var(--space-7);
   }
 
-  .hero-main {
+  .statement > .band-label {
+    grid-column: 1 / span 3;
+  }
+
+  .statement-body {
+    grid-column: 4 / span 9;
+    min-width: 0;
+    /* the figure is fitted to its own column, never the viewport */
     container-type: inline-size;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    min-width: 0;
   }
 
-  .hero-figure {
+  .figure {
     margin: 0;
-    /* Fit the digits to the column they own: 10 digits at 1280 resolve to
-       ~5.4rem, and a longer amount simply gets a smaller figure. */
-    font-size: clamp(3rem, calc(148cqw / var(--digits, 10)), var(--fs-figure));
-    font-weight: 800;
-    letter-spacing: var(--tracking-display);
-    line-height: 0.92;
+    font-family: var(--font-serif-display);
+    font-weight: 300;
+    /* 10 digits at 1184 resolve to about 4.5rem; a longer amount simply gets
+       a smaller figure instead of overflowing the column. */
+    font-size: clamp(2.25rem, calc(126cqw / var(--digits, 10)), var(--fs-figure));
+    line-height: 0.96;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums lining-nums;
     color: var(--text);
     white-space: nowrap;
   }
 
-  .hero-cur {
-    font-size: 0.28em;
-    font-weight: 700;
-    letter-spacing: var(--tracking-data);
-    vertical-align: 0.72em;
-  }
-
-  /* No figure to show: a dash, not a full-width rule. */
-  .hero-dash {
-    font-size: var(--fs-figure);
+  .figure-cur {
+    font-size: 0.34em;
     letter-spacing: 0;
+    vertical-align: 0.85em;
     color: var(--text-muted);
+    margin-right: 0.35em;
   }
 
-  /* One of the three accent marks on this screen. */
-  .hero-live {
-    color: var(--accent);
+  .figure-dash {
+    font-size: var(--fs-figure);
+    color: var(--text-muted);
+    letter-spacing: 0;
   }
 
-  .hero-alt {
+  .note {
     margin: 0;
     font-size: var(--fs-data);
     color: var(--text-muted);
-    letter-spacing: var(--tracking-data);
-  }
-
-  .hero-note {
-    margin: 0;
-    font-size: var(--fs-data);
-    color: var(--text-muted);
-    max-width: 30rem;
-  }
-
-  .hero-retry {
+    max-width: 34rem;
     display: flex;
-    align-items: center;
     gap: var(--space-3);
     flex-wrap: wrap;
-    font-size: var(--fs-data);
+    align-items: baseline;
   }
 
-  .retry-btn {
-    min-height: 38px;
-  }
-
-  /* A placeholder at hero height: the layout does not jump when data lands. */
-  .hero-skeleton {
-    height: clamp(3rem, 16cqw, var(--fs-figure));
-    max-width: 26rem;
+  .figure-skeleton {
+    height: clamp(2.25rem, 15cqw, var(--fs-figure));
+    max-width: 24rem;
     background: var(--surface-2);
-    border-radius: 2px;
   }
 
-  .ledger {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-4) var(--space-5);
-    margin: 0;
-    padding-left: var(--space-5);
-    border-left: 1px solid var(--line);
-  }
-
-  .ledger-cell {
+  /* Four rows: label 1/4, value 4/7, note 7/13. */
+  .rows {
+    margin: 0 0 var(--space-8);
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    min-width: 0;
   }
 
-  .ledger-cell dt {
-    margin: 0;
+  .row {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: var(--grid-gutter);
+    align-items: baseline;
+    padding: var(--space-5) 0;
   }
 
-  .ledger-val {
+  .row dt {
+    grid-column: 1 / span 3;
+    font-size: var(--fs-micro);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .row-value {
+    grid-column: 4 / span 3;
     margin: 0;
-    font-size: var(--fs-h2);
-    font-weight: 700;
+    font-size: 1.5rem;
+    font-variant-numeric: tabular-nums;
     letter-spacing: var(--tracking-heading);
     color: var(--text);
   }
 
-  .ledger-sub {
-    display: block;
+  .row-value.late {
+    color: var(--mark);
+  }
+
+  .row-note {
+    grid-column: 7 / span 6;
+    margin: 0;
     font-size: var(--fs-data);
-    font-weight: 500;
     color: var(--text-muted);
-    letter-spacing: 0;
   }
 
-  /* Pipeline: no cards, one rail, dot size = real volume. */
-  .pipeline {
-    border-top: 1px solid var(--line-strong);
-    padding-top: var(--space-4);
-    margin-bottom: var(--space-6);
-  }
-
-  .rail {
-    position: relative;
+  /* Pairs: projects, invoices. Side by side from 960. */
+  .pairs {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-5);
-    padding-top: var(--space-5);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-7);
+    row-gap: var(--space-8);
   }
 
-  /* The rule is drawn once, at the dot row's centre: the label row above it is
-     a fixed 16px and the dot row 40px, so the centre is predictable. */
-  .rail-line {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: calc(var(--space-5) + 36px);
-    height: 2px;
-    background: var(--line);
-    transform-origin: left center;
-    animation: rail-draw 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-
-  .rail-stop {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-    min-height: 44px;
-    text-decoration: none;
-    color: inherit;
-    position: relative;
-    transition: color var(--motion);
-  }
-
-  .rail-stop:hover .stop-num {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-
-  .stop-label {
-    display: block;
-    min-height: 16px;
-    font-size: var(--fs-data);
-    line-height: 16px;
-    color: var(--text-muted);
-  }
-
-  /* The dot row is a fixed 40px band, so a 10px and a 34px dot share one axis. */
-  .rail-dot {
-    display: flex;
-    align-items: center;
-    min-height: 40px;
-  }
-
-  .rail-dot::before {
-    content: '';
-    box-sizing: border-box;
-    width: var(--dot, 10px);
-    height: var(--dot, 10px);
-    border: 2px solid var(--text);
-    border-radius: 50%;
-    /* canvas-filled, so the rule neither crosses the ring nor shows inside it */
-    background: var(--canvas);
-    box-shadow: 0 0 0 3px var(--canvas);
-    animation: rail-dot-in 180ms ease-out both;
-    animation-delay: calc(120ms + var(--i, 0) * 40ms);
-  }
-
-  /* Open work is a ring, the stage that needs attention takes the accent,
-     settled work is filled. One vocabulary, no new colour. */
-  .rail-stop.attention .rail-dot::before {
-    border-color: var(--accent);
-  }
-
-  .rail-stop.settled .rail-dot::before {
-    border-color: var(--text);
-    background: var(--text);
-  }
-
-  .stop-num {
-    margin-top: 8px;
-    font-size: var(--fs-h2);
-    font-weight: 700;
-    line-height: 1.1;
-    letter-spacing: var(--tracking-heading);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .stop-note {
-    margin-top: 2px;
-    font-size: var(--fs-data);
-    color: var(--text-muted);
-  }
-
-  @keyframes rail-draw {
-    from {
-      transform: scaleX(0);
-    }
-    to {
-      transform: scaleX(1);
-    }
-  }
-
-  @keyframes rail-dot-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-
-  /* Ledgers: heavy top rule instead of a bordered card. */
-  .panels {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-6);
-    align-items: start;
-  }
-
-  .ledger-panel {
-    border-top: 2px solid var(--text);
-    padding-top: var(--space-3);
+  .pair {
     min-width: 0;
   }
 
-  .panel-head {
+  .pair-head {
     display: flex;
+    align-items: baseline;
     justify-content: space-between;
-    align-items: baseline;
-    gap: var(--space-3);
-    margin-bottom: var(--space-3);
-    padding-bottom: var(--space-2);
-    border-bottom: 1px solid var(--line);
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
   }
 
-  .head-title {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
+  .pair-head h2 {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    font-size: var(--fs-h2);
+    letter-spacing: var(--tracking-heading);
   }
 
-  .panel-head h2 {
-    font-size: var(--fs-h3);
-    margin: 0;
-    font-weight: 700;
-  }
-
-  .count-badge {
-    font-family: var(--font-mono);
+  .pair-head a {
     font-size: var(--fs-data);
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .ledger-link {
-    font-size: var(--fs-data);
-    font-weight: 600;
     color: var(--text-muted);
     text-decoration: none;
-    transition: color var(--motion);
-  }
-
-  .ledger-link:hover {
-    color: var(--text);
-    text-decoration: underline;
-  }
-
-  .ledger-table-wrap {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
-  }
-
-  .ledger-table {
-    width: 100%;
-    /* Let the table be wider than the panel and scroll, instead of squeezing
-       amounts and invoice numbers until they clip mid-token at 360px. */
-    min-width: max-content;
-    border-collapse: collapse;
-    font-size: var(--fs-body);
-  }
-
-  .ledger-table .th-right,
-  .ledger-table .td-right,
-  .ledger-table .inv-no {
     white-space: nowrap;
   }
 
-  .ledger-table th {
-    text-align: left;
-    padding: 0.45rem 0.5rem;
-    font-size: var(--fs-data);
+  .pair-head a:hover {
+    color: var(--text);
+    text-decoration: underline;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: auto;
+  }
+
+  th {
+    font-size: var(--fs-micro);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    font-weight: 500;
     color: var(--text-muted);
-    letter-spacing: var(--tracking-data);
-    font-weight: 600;
-    border-bottom: 1px solid var(--line);
+    text-align: left;
+    padding: 0 var(--space-3) var(--space-3) 0;
+    white-space: nowrap;
   }
 
-  .ledger-table td {
-    padding: 0.55rem 0.5rem;
-    border-bottom: 1px solid var(--line);
-    vertical-align: middle;
+  td {
+    font-size: var(--fs-body);
+    padding: var(--space-3) var(--space-3) var(--space-3) 0;
+    padding-left: 0;
+    vertical-align: baseline;
+    color: var(--text);
   }
 
-  .ledger-table tr:last-child td {
-    border-bottom: none;
+  th:last-child,
+  td:last-child {
+    padding-right: 0;
   }
 
-  .th-right,
-  .td-right {
+  .r {
     text-align: right;
   }
 
-  .inv-no {
-    color: var(--text);
-    font-size: var(--fs-data);
-  }
-
-  .r-amt {
-    font-weight: 700;
+  .money {
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
-  .empty-box {
-    padding: var(--space-4) var(--space-2);
-    text-align: center;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-3);
+  .cur {
+    font-size: var(--fs-micro);
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    margin-right: 0.45em;
   }
 
   .empty {
-    color: var(--text-muted);
-    font-size: var(--fs-body);
     margin: 0;
-  }
-
-  /* Responsiveness: <900px stack, <560px the rail turns vertical */
-  @media (max-width: 900px) {
-    .hero {
-      grid-template-columns: minmax(0, 1fr);
-      gap: var(--space-5);
-    }
-
-    .ledger {
-      grid-template-columns: 1fr 1fr;
-      padding-left: 0;
-      border-left: none;
-      border-top: 1px solid var(--line);
-      padding-top: var(--space-4);
-    }
-
-    .panels {
-      grid-template-columns: 1fr;
-      gap: var(--space-5);
-    }
-  }
-
-  @media (max-width: 560px) {
-    .hero-figure {
-      /* Below the hero column the figure is bound by the phone width. The 3rem
-         floor of the base clamp is wider than the column once the amount runs
-         past ten characters, and a min that beats the max wins, so the fit
-         formula never applied on a phone. Lower the floor here and let the
-         column decide; the coefficient leaves a few px for the currency mark. */
-      font-size: clamp(1.75rem, calc(140cqw / var(--digits, 10)), var(--fs-figure));
-      letter-spacing: var(--tracking-display);
-    }
-
-    /* Two half-width cells cannot hold an IDR figure at heading size. */
-    .ledger {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    .ledger-val {
-      font-size: var(--fs-h3);
-    }
-
-    .hero-skeleton {
-      height: 3rem;
-    }
-
-    .rail {
-      grid-template-columns: minmax(0, 1fr);
-      gap: var(--space-4);
-      padding-top: 0;
-    }
-
-    .rail-line {
-      left: 7px;
-      right: auto;
-      top: 0;
-      bottom: 0;
-      width: 2px;
-      height: auto;
-      transform-origin: center top;
-      animation-name: rail-draw-y;
-    }
-
-    .rail-stop {
-      padding-left: var(--space-5);
-    }
-
-    /* One vertical axis at 7px; every dot is centred on it whatever its size. */
-    .rail-dot {
-      min-height: 24px;
-      margin-left: calc(7px - var(--space-5));
-    }
-
-    .rail-dot::before {
-      width: clamp(10px, calc(var(--dot, 10px) * 0.7), 24px);
-      height: clamp(10px, calc(var(--dot, 10px) * 0.7), 24px);
-      transform: translateX(-50%);
-    }
-
-    .stop-note {
-      overflow-wrap: anywhere;
-    }
-  }
-
-  @keyframes rail-draw-y {
-    from {
-      transform: scaleY(0);
-    }
-    to {
-      transform: scaleY(1);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .rail-line,
-    .rail-dot {
-      animation: none;
-      transform: none;
-      opacity: 1;
-    }
-  }
-
-  /* The ledgers scroll sideways on a phone; say so instead of letting the
-     total look cut off. */
-  .scroll-hint {
-    display: none;
-    margin: var(--space-2) 0 0;
-    font-size: var(--fs-data);
+    font-size: var(--fs-body);
     color: var(--text-muted);
   }
 
-  @media (max-width: 720px) {
-    .scroll-hint {
+  .empty-action {
+    margin: var(--space-3) 0 0;
+    font-size: var(--fs-body);
+  }
+
+  .foot {
+    margin: var(--space-8) 0 0;
+    font-size: var(--fs-micro);
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+  }
+
+  .client-line {
+    display: none;
+    margin-top: 2px;
+  }
+
+  .muted {
+    color: var(--text-muted);
+  }
+
+  @media (max-width: 959px) {
+    .statement > .band-label {
+      grid-column: 1 / -1;
+      margin-bottom: var(--space-2);
+    }
+
+    .statement-body {
+      grid-column: 1 / -1;
+    }
+
+    /* Label and value share a line on a phone; the note drops below. */
+    .row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: var(--space-4);
+      padding: var(--space-4) 0;
+    }
+
+    .row dt {
+      grid-column: 1;
+    }
+
+    .row-value {
+      grid-column: 2;
+      text-align: right;
+      grid-row: 1;
+      font-size: 1.25rem;
+    }
+
+    .row-note {
+      grid-column: 1 / -1;
+      margin-top: var(--space-1);
+    }
+
+    .pairs {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 559px) {
+    .figure {
+      /* The column is the phone now; let it decide the size. */
+      font-size: clamp(1.875rem, calc(118cqw / var(--digits, 10)), var(--fs-figure));
+    }
+
+    /* The client column folds into the name cell: the table keeps its
+       semantics and no cell is wider than the phone. */
+    .client-col,
+    .pair th:nth-child(2) {
+      display: none;
+    }
+
+    .client-line {
       display: block;
+      font-size: var(--fs-data);
     }
   }
 </style>

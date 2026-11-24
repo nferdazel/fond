@@ -14,6 +14,7 @@
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
   import Modal from '$components/Modal.svelte';
   import StatusMark from '$components/StatusMark.svelte';
+  import { DESKTOP_PANEL } from '$lib/breakpoints';
 
   const cachedInvoices = invoiceApi.getCached();
   const cachedClients = clientApi.getCached();
@@ -163,7 +164,7 @@
    */
   function desktopFormVisible(): boolean {
     try {
-      return window.matchMedia('(min-width: 1421px)').matches;
+      return window.matchMedia(DESKTOP_PANEL).matches;
     } catch {
       return false;
     }
@@ -334,6 +335,13 @@
     }
   }
 
+  // The only filter this screen has: the late ones. It narrows the view, never
+  // the data, so the balance below still closes over every invoice.
+  let onlyLate = $state(false);
+  const visibleInvoices = $derived(onlyLate ? invoices.filter((inv) => inv.overdue) : invoices);
+
+  const currencyCount = $derived(new Set(invoices.map((inv) => inv.currency)).size);
+
   // A ledger total may only add invoices in one currency. Adding IDR and USD
   // and printing the sum under an "IDR" label is a money bug, not a nicety.
   const ledgerTotals = $derived.by(() => {
@@ -350,10 +358,15 @@
   <title>{t('billing.title')} · fond</title>
 </svelte:head>
 
-<PageHeader title={t('billing.title')}>
-  <button class="primary" onclick={startCreate} disabled={clients.length === 0}>
-    + {t('invoices.add')}
-  </button>
+<PageHeader title={t('billing.title')} headline={t('page.billing.headline')}>
+  <div class="aside">
+    <span class="aside-count">
+      {invoices.length}
+      {t('invoices.title').toLowerCase()} · {currencyCount}
+      {t('invoices.currencies')}
+    </span>
+    <span>{t('billing.currencyRule')}</span>
+  </div>
 </PageHeader>
 
 <ErrorBanner message={error} />
@@ -366,14 +379,31 @@
   <!-- INVOICE ACCOUNTING LEDGER TABLE -->
   <section class="ledger-section">
     {#if loading}
-      <div class="loading-state">
-        <div class="pulse-bar" aria-hidden="true"></div>
+      <div class="loading-state" aria-busy="true">
+        <div class="draw-line" aria-hidden="true"></div>
         <p class="muted">{t('app.loading')}</p>
       </div>
     {:else}
-      <div class="ledger-header band-head">
-        <span class="band-label">{t('invoices.title')}</span>
-        <span class="band-figure">{invoices.length}</span>
+      <div class="ledger-header">
+        <h2>{t('invoices.title')}</h2>
+        <div class="ledger-controls">
+          <button
+            type="button"
+            class="filter-btn"
+            aria-pressed={onlyLate}
+            onclick={() => (onlyLate = !onlyLate)}
+          >
+            {onlyLate ? t('invoices.showAll') : t('invoices.onlyLate')}
+          </button>
+          <button
+            type="button"
+            class="new-btn"
+            onclick={startCreate}
+            disabled={clients.length === 0}
+          >
+            + {t('invoices.add')}
+          </button>
+        </div>
       </div>
 
       {#if paymentsWarning}
@@ -382,9 +412,9 @@
 
       <div class="ledger-scroll">
         <DataTable
-          empty={invoices.length === 0}
-          emptyText={t('invoices.empty')}
-          emptyHint={t('invoices.emptyHint')}
+          empty={visibleInvoices.length === 0}
+          emptyText={onlyLate ? t('invoices.noLate') : t('invoices.empty')}
+          emptyHint={onlyLate ? t('invoices.noLateHint') : t('invoices.emptyHint')}
           caption={t('invoices.title')}
         >
           {#snippet emptyAction()}
@@ -403,27 +433,24 @@
               <th>{t('invoices.client')}</th>
               <th class="status-col">{t('invoices.status')}</th>
               <th class="th-right">{t('invoices.total')}</th>
-              <th class="th-right"></th>
+              <th class="th-right"><span class="visually-hidden">{t('common.more')}</span></th>
             </tr>
           {/snippet}
           {#snippet body()}
-            {#each invoices as inv (inv.id)}
+            {#each visibleInvoices as inv (inv.id)}
               <tr class:editing={editingId === inv.id}>
-                <td>
-                  <span class="inv-number mono cell-primary">{inv.number}</span>
-                  {#if inv.projectName}
-                    <span class="inv-project-sub cell-secondary-line" title={inv.projectName}
-                      >{inv.projectName}</span
-                    >
-                  {/if}
+                <td class="cell-number">
+                  <span class="inv-number mono">{inv.number}</span>
                 </td>
-                <td>
-                  <span class="client-name cell-primary" title={inv.clientName}
-                    >{inv.clientName}</span
-                  >
-                  <span class="date-sub mono cell-secondary-line"
-                    >{t('invoices.issued')} {inv.issuedAt}</span
-                  >
+                <td class="cell-client">
+                  <span class="client-name" title={inv.clientName}>{inv.clientName}</span>
+                  <span class="client-sub">
+                    {#if inv.projectName}
+                      {inv.projectName} ·
+                    {/if}
+                    {t('invoices.issued')}
+                    {inv.issuedAt}
+                  </span>
                 </td>
                 <td class="st-cell status-col">
                   <StatusMark status={inv.status} />
@@ -431,9 +458,9 @@
                     <span class="overdue-mark">{t('invoices.overdue')}</span>
                   {/if}
                 </td>
-                <td class="td-right r-amt cell-amount mono">
+                <td class="td-right r-amt">
                   <span class="curr-tag">{inv.currency}</span>
-                  <span class="amt-figure">{inv.total.toLocaleString(i18n.intlLocale())}</span>
+                  <span class="amt-figure">{amount(inv.total, inv.currency)}</span>
                 </td>
                 <td class="table-actions">
                   <a
@@ -468,13 +495,15 @@
           {/snippet}
         </DataTable>
       </div>
-      {#if invoices.length > 0}
-        <!-- The total closes the ledger: the receipt's last line, on the rule. -->
+      {#if visibleInvoices.length > 0}
+        <!-- The balance closes the ledger: one line per currency, never a sum. -->
         <div class="ledger-total">
           <span class="visually-hidden">{t('invoices.ledgerTotal')}</span>
           {#each ledgerTotals as [currency, total] (currency)}
-            <span class="total-currency mono">{currency}</span>
-            <span class="total-figure mono">{amount(total, currency)}</span>
+            <div class="total-line">
+              <span class="total-currency">{currency}</span>
+              <span class="total-figure">{amount(total, currency)}</span>
+            </div>
           {/each}
         </div>
         <p class="scroll-hint">{t('common.scrollHint')}</p>
@@ -666,17 +695,17 @@
       </div>
       {#if (Number(form.taxRate) || 0) > 0}
         <div class="summary-line">
-          <span class="summary-k"
-            >{t('invoices.tax')} ({(Number(form.taxRate) * 100).toFixed(0)}%)</span
-          >
+          <span class="summary-k">
+            {t('invoices.tax')} ({(Number(form.taxRate) * 100).toFixed(0)}%)
+          </span>
           <span class="summary-v mono">{money(previewTax, form.currency)}</span>
         </div>
       {/if}
       {#if form.currency !== 'IDR' && form.exchangeRate && form.exchangeRate > 0}
         <div class="summary-line fx-line">
-          <span class="summary-k"
-            >≈ IDR (kurs {form.exchangeRate.toLocaleString(i18n.intlLocale())})</span
-          >
+          <span class="summary-k">
+            ≈ IDR (kurs {form.exchangeRate.toLocaleString(i18n.intlLocale())})
+          </span>
           <span class="summary-v mono">{money(previewTotal * form.exchangeRate, 'IDR')}</span>
         </div>
       {/if}
@@ -757,217 +786,184 @@
 </Modal>
 
 <style>
+  .aside {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    line-height: 1.5;
+  }
+
+  .aside-count {
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+
   .hint {
     color: var(--text-muted);
-    margin-bottom: var(--space-4);
+    font-size: var(--fs-data);
+    margin: 0 0 var(--space-5);
   }
 
   .muted {
     color: var(--text-muted);
   }
 
-  .mono {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-
+  /* One hairline draws once while the band loads. No shimmer, no skeleton. */
   .loading-state {
     padding: var(--space-5) 0;
   }
 
-  /* Pending request only: composite-only pulse (scaleX + opacity), never width.
-     Sits where the ledger renders so the page does not jump. */
-  .pulse-bar {
-    height: 3px;
-    width: 6rem;
-    background: var(--accent);
-    margin-bottom: var(--space-2);
+  .draw-line {
+    height: 1px;
+    width: 100%;
+    background: var(--text);
     transform-origin: left;
-    animation: barPulse 1s ease-in-out infinite alternate;
+    animation: drawOnce var(--motion-slow) ease-out both;
+    margin-bottom: var(--space-3);
   }
 
-  @keyframes barPulse {
+  @keyframes drawOnce {
     from {
-      opacity: 0.3;
-      transform: scaleX(0.7);
+      transform: scaleX(0.05);
     }
     to {
-      opacity: 1;
       transform: scaleX(1);
     }
   }
 
-  /* Two Column CRUD Layout */
+  /* Table on the left, the form on its own column when there is room. */
   .crud-layout {
     display: grid;
-    grid-template-columns: 1fr 24rem;
-    gap: var(--space-5);
+    grid-template-columns: 1fr 22rem;
+    gap: var(--space-7);
     align-items: start;
+  }
+
+  @media (max-width: 1420px) {
+    .crud-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* Below the wide breakpoint the same form opens in the dialog. */
+    .desktop-form-panel {
+      display: none;
+    }
   }
 
   .ledger-section {
     min-width: 0;
   }
 
+  /* flex-end, not baseline: a baseline sits where the font's ascent puts it,
+     so the fallback face moved this heading 1px against the controls. */
   .ledger-header {
-    margin-bottom: var(--space-3);
-    align-items: baseline;
-  }
-
-  /* The cells set the table's min-content, and at 1440 that floor was 737px
-     inside a 728px track (S6 audit F3), so 9px of the table sat outside the
-     wrapper and the closing rule stopped short of the table edge. Trimming the
-     inline padding to 0.5rem lowers the floor to ~705px, so the table fills
-     the track exactly. Below 720px the table still needs the wrapper. */
-  .ledger-scroll :global(table th),
-  .ledger-scroll :global(table td) {
-    padding-left: 0.5rem;
-    padding-right: 0.5rem;
-  }
-
-  /* The ledger's closing line. The 2px ink rule is a pseudo-element, not a
-     border, because a border cannot be scaled and this rule has to draw once
-     from the left. Rule width == table width at desktop. */
-  .ledger-total {
-    position: relative;
-    margin-top: var(--space-4);
-    padding-top: var(--space-3);
     display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-4);
     flex-wrap: wrap;
-    justify-content: flex-end;
-    align-items: baseline;
-    gap: var(--space-2);
+    margin-bottom: var(--space-4);
   }
 
-  .ledger-total::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 2px;
-    background: var(--text);
-    transform-origin: left;
-    animation: totalDraw var(--motion-slow) both;
-  }
-
-  @keyframes totalDraw {
-    from {
-      transform: scaleX(0);
-    }
-    to {
-      transform: scaleX(1);
-    }
-  }
-
-  /* Must sit after both animated rules: same specificity, so a block placed
-     earlier loses the cascade and never cancels anything. */
-  @media (prefers-reduced-motion: reduce) {
-    .pulse-bar,
-    .ledger-total::before {
-      animation: none;
-    }
-  }
-
-  .total-currency {
-    font-size: var(--fs-data);
-    color: var(--text-muted);
-    letter-spacing: var(--tracking-data);
-  }
-
-  .total-figure {
+  .ledger-header h2 {
+    font-family: var(--font-serif);
+    font-weight: 400;
     font-size: var(--fs-h2);
-    font-weight: 600;
     letter-spacing: var(--tracking-heading);
-    color: var(--text);
-    font-variant-numeric: tabular-nums;
   }
 
-  /* One currency per closing line; a second currency wraps to its own line
-     instead of sharing one baseline with the first. */
-  .total-currency + .total-figure {
-    margin-right: var(--space-2);
+  .ledger-controls {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-5);
+    flex-wrap: wrap;
   }
 
-  /* Invoice Table Cells */
-  .inv-number {
-    font-size: var(--fs-body);
-    font-weight: 700;
-    color: var(--text);
-    display: block;
-    letter-spacing: var(--tracking-heading);
-    /* One line: a wrapped invoice number wastes the sticky column on a phone. */
-    white-space: nowrap;
-  }
-
-  .inv-project-sub {
+  .filter-btn {
     font-size: var(--fs-data);
-    color: var(--text-muted);
-    display: block;
-    max-width: 11rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  /* One line per row: a five-line client name made every invoice 200px tall. */
-  .client-name {
     font-weight: 500;
+    color: var(--text-muted);
+  }
+
+  .filter-btn[aria-pressed='true'] {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+
+  .new-btn {
+    font-size: var(--fs-data);
+    font-weight: 500;
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+
+  .new-btn:hover:not(:disabled) {
+    text-decoration-thickness: 2px;
+  }
+
+  /* The table only scrolls on a phone; at 720 and up it fits. */
+  .ledger-scroll {
+    min-width: 0;
+  }
+
+  .inv-number {
+    font-family: var(--font-mono);
+    font-size: var(--fs-data);
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  .cell-client {
+    min-width: 0;
+  }
+
+  .client-name {
     display: block;
-    max-width: 15rem;
+    max-width: 16rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    font-size: var(--fs-body);
+    color: var(--text);
   }
 
-  .date-sub {
+  .client-sub {
+    display: block;
+    margin-top: 2px;
     font-size: var(--fs-data);
     color: var(--text-muted);
+  }
+
+  /* A date is one token: it wraps as a unit or not at all. */
+  .sub-date {
     white-space: nowrap;
   }
 
-  /* §5: the payments-down line is the only explanation, and it is a line, not
-     a box: box budget on this screen is zero. */
-  .section-warn {
-    margin: 0 0 var(--space-2);
-    padding: 0 0 var(--space-2);
-    border: 0;
-    border-bottom: 1px solid color-mix(in srgb, var(--danger) 30%, var(--line));
-    border-radius: 0;
-    background: none;
-    color: var(--danger);
-    font-size: var(--fs-data);
-  }
-
-  /* Status is a dot plus a word. Only overdue carries terracotta, and it is
-     the only terracotta object in tbody. */
   .st-cell {
     white-space: nowrap;
   }
 
+  /* The one red string on the screen, and it says the word. */
   .overdue-mark {
     display: block;
-    width: fit-content;
-    margin-top: var(--space-1);
-    padding-top: 3px;
-    border-top: 2px solid var(--accent);
-    font-family: var(--font-mono);
+    margin-top: 2px;
     font-size: var(--fs-data);
-    font-weight: 600;
-    letter-spacing: var(--tracking-data);
-    color: var(--accent);
+    font-weight: 500;
+    color: var(--mark);
   }
 
   .r-amt {
-    font-size: var(--fs-body);
-    font-weight: 700;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
 
   .curr-tag {
-    font-size: var(--fs-data);
+    font-size: var(--fs-micro);
+    letter-spacing: 0.08em;
     color: var(--text-muted);
-    margin-right: 0.2rem;
+    margin-right: 0.45em;
   }
 
   .amt-figure {
@@ -982,91 +978,111 @@
   .table-actions {
     white-space: nowrap;
     text-align: right;
-  }
-
-  .action-btn {
-    min-height: 28px;
-    padding: 0.15rem 0.5rem;
     font-size: var(--fs-data);
   }
 
-  .pdf-btn {
-    font-family: var(--font-mono);
-    font-weight: 600;
-    /* Rule 3: terracotta is meaning, not paint. Row actions are ink. */
+  .table-actions .action-btn,
+  .table-actions .pdf-btn {
+    margin-left: var(--space-3);
+    font-size: var(--fs-data);
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+
+  .table-actions .action-btn:hover,
+  .table-actions .pdf-btn:hover {
     color: var(--text);
   }
 
-  /* Rule 3: the only colours on this screen are the overdue mark and a paid
-     status (§2.4). The global button.danger and a green .pay-btn put eight red
-     and seven green controls in tbody, so the action column read as a button
-     wall and the accent budget of two was blown. Intent stays on hover. */
-  .pay-btn,
-  .action-btn.danger {
-    border-color: var(--line);
+  .table-actions .action-btn.danger:hover {
+    color: var(--mark);
+  }
+
+  /* The balance: label left of the figure, right-aligned under the money column. */
+  .ledger-total {
+    margin-top: var(--space-5);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--space-2);
+  }
+
+  .total-line {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-4);
+  }
+
+  .total-currency {
+    font-size: var(--fs-micro);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .total-figure {
+    min-width: 9ch;
+    text-align: right;
+    font-size: 1.625rem;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--tracking-heading);
     color: var(--text);
-    font-weight: 600;
   }
 
-  .pay-btn:hover {
-    border-color: var(--ok);
-    color: var(--ok);
+  .section-warn {
+    margin: 0 0 var(--space-3);
+    color: var(--mark);
+    font-size: var(--fs-data);
   }
 
-  .action-btn.danger:hover {
-    border-color: var(--danger);
-    color: var(--danger);
-  }
-
-  /* Desktop Form Panel: no box, the form head rule is the only separation. */
+  /* ── the form: the same fields, on a line instead of in a box ── */
   .desktop-form-panel {
     padding: 0;
     position: sticky;
-    top: var(--space-4);
+    top: var(--space-5);
   }
 
   .form-head {
-    margin-bottom: var(--space-3);
-    padding-bottom: var(--space-2);
-    border-bottom: 1px solid var(--line);
+    margin-bottom: var(--space-4);
   }
 
   .form-head h2 {
-    font-size: var(--fs-h3);
-    margin: var(--space-1) 0 0;
+    font-family: var(--font-serif);
+    font-weight: 400;
+    font-size: var(--fs-h2);
+    letter-spacing: var(--tracking-heading);
   }
 
   .invoice-form {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-4);
   }
 
   .grid-2 {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-3);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
   }
 
-  /* Tactile Line Items */
   .line-items-fieldset {
     border: 0;
-    border-top: 1px solid var(--line);
-    border-radius: 0;
-    padding: var(--space-3) 0 0;
-    margin: var(--space-2) 0;
-    background: none;
+    padding: 0;
+    margin: 0;
   }
 
   .items-header {
     display: flex;
     justify-content: space-between;
-    align-items: center;
+    align-items: baseline;
     margin-bottom: var(--space-2);
   }
 
   .items-header legend {
-    font-size: var(--fs-data);
+    font-size: var(--fs-micro);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
     padding: 0;
   }
 
@@ -1078,16 +1094,11 @@
   .items-list {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--space-3);
     margin-bottom: var(--space-3);
   }
 
   .item-row {
-    background: none;
-    border: 0;
-    border-bottom: 1px solid var(--line);
-    border-radius: 0;
-    padding: var(--space-2) 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -1100,9 +1111,9 @@
 
   .item-calc-group {
     display: grid;
-    grid-template-columns: 4.5rem 6.5rem 1fr 2rem;
-    gap: var(--space-2);
-    align-items: flex-end;
+    grid-template-columns: 4rem 6rem minmax(0, 1fr) 2rem;
+    gap: var(--space-3);
+    align-items: end;
   }
 
   .field-compact {
@@ -1112,72 +1123,64 @@
   }
 
   .mini-label {
-    font-size: var(--fs-data);
-    letter-spacing: var(--tracking-data);
+    font-size: var(--fs-micro);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     color: var(--text-muted);
-    font-weight: 600;
   }
 
   .item-qty,
   .item-price {
+    font-family: var(--font-mono);
     font-size: var(--fs-data);
-    padding: 0.35rem 0.45rem;
   }
 
   .item-total-preview {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding-bottom: 0.35rem;
     text-align: right;
+    padding-bottom: var(--space-2);
   }
 
   .calc-val {
     font-size: var(--fs-data);
-    font-weight: 700;
     color: var(--text);
+    font-variant-numeric: tabular-nums;
   }
 
   .item-remove-btn {
-    min-height: 32px;
+    min-height: var(--control-sm);
     padding: 0;
     font-size: var(--fs-h3);
     line-height: 1;
-    color: var(--danger);
-    background: none;
-    border: 1px solid transparent;
+    color: var(--text-muted);
   }
 
   .item-remove-btn:hover:not(:disabled) {
-    background: var(--danger-soft);
-    border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+    color: var(--mark);
   }
 
   .add-item-btn {
     align-self: flex-start;
-    min-height: 32px;
-    padding: 0.2rem 0.6rem;
     font-size: var(--fs-data);
-    background: var(--surface);
+    color: var(--text);
   }
 
-  /* Totals Ledger Breakdown */
+  /* Totals: label left, figure right, no rule above them. */
   .totals-ledger {
-    background: none;
-    border: 0;
-    border-top: 2px solid var(--text);
-    border-radius: 0;
-    padding: var(--space-3) 0 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
+    padding: 0;
   }
 
   .summary-line {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    font-size: var(--fs-body);
+    gap: var(--space-4);
+    font-size: var(--fs-data);
   }
 
   .summary-k {
@@ -1185,55 +1188,45 @@
   }
 
   .summary-v {
-    font-weight: 600;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
   }
 
   .fx-line {
-    font-size: var(--fs-data);
+    font-size: var(--fs-micro);
     color: var(--text-muted);
-    border-top: 1px dashed var(--line);
-    padding-top: var(--space-1);
   }
 
   .grand-total-line {
-    border-top: 1px solid var(--line);
-    padding-top: var(--space-2);
     margin-top: var(--space-1);
   }
 
   .grand-k {
-    font-size: var(--fs-h3);
-    font-weight: 700;
+    font-size: var(--fs-data);
+    color: var(--text);
   }
 
   .grand-v {
-    font-size: var(--fs-h2);
-    font-weight: 800;
-    color: var(--accent);
+    font-size: var(--fs-h3);
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
   }
 
   .form-actions {
     display: flex;
     justify-content: flex-end;
-    gap: var(--space-2);
-    margin-top: var(--space-3);
+    align-items: baseline;
+    gap: var(--space-4);
+    margin-top: var(--space-2);
   }
 
-  .cancel-btn,
-  .save-btn {
-    min-width: 5.5rem;
-  }
-
-  /* Payment Modal Header */
+  /* ── payment modal ── */
   .payment-modal-head {
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: var(--space-3);
-    margin-bottom: var(--space-4);
     display: flex;
     justify-content: space-between;
-    align-items: center;
+    align-items: baseline;
+    gap: var(--space-4);
+    margin-bottom: var(--space-5);
   }
 
   .pay-target-meta {
@@ -1256,127 +1249,131 @@
 
   .pay-big-amt {
     font-size: var(--fs-h3);
-    color: var(--ok);
+    font-weight: 400;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
   }
 
   .payment-form {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-4);
   }
 
   .pay-actions {
     margin-top: var(--space-3);
-    padding-top: var(--space-3);
-    border-top: 1px solid var(--line);
-  }
-
-  /* Responsive & Touch Screen (<860px, <640px, <400px) */
-  /* Below 1420 the ledger needs 705 + 24 gap + 384 form = 1113px of track, so a
-     two-column CRUD at 1280 clips the ledger (S7: .wrap 568 against a 705 floor,
-     action column cut, total rule 137px short). One column keeps the ledger
-     whole and the modal form still creates and edits. */
-  @media (min-width: 861px) and (max-width: 1420px) {
-    .crud-layout {
-      grid-template-columns: 1fr;
-    }
-    .desktop-form-panel {
-      display: none;
-    }
-  }
-
-  @media (max-width: 860px) {
-    .crud-layout {
-      grid-template-columns: 1fr;
-    }
-    .desktop-form-panel {
-      display: none;
-    }
   }
 
   @media (pointer: coarse) {
-    .action-btn {
-      min-height: 44px;
-      min-width: 44px;
-      padding: 0.4rem 0.75rem;
-    }
-    .item-remove-btn {
-      min-height: 44px;
-      min-width: 44px;
-    }
+    .action-btn,
+    .pdf-btn,
+    .filter-btn,
+    .new-btn,
+    .item-remove-btn,
     .add-item-btn {
-      min-height: 44px;
-    }
-    .cancel-btn,
-    .save-btn {
-      min-height: 44px;
+      min-height: var(--control-touch);
     }
   }
 
-  @media (max-width: 640px) {
+  @media (max-width: 719px) {
     .grid-2 {
-      grid-template-columns: 1fr;
-      gap: var(--space-3);
+      grid-template-columns: minmax(0, 1fr);
     }
+
     .item-calc-group {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
+
     .item-total-preview {
       grid-column: span 2;
       text-align: left;
     }
+
     .item-remove-btn {
       grid-column: span 2;
       justify-self: end;
     }
+
     .form-actions {
       flex-direction: column-reverse;
+      align-items: stretch;
       gap: var(--space-2);
     }
-    .cancel-btn,
-    .save-btn {
+
+    .form-actions button {
       width: 100%;
-      min-height: 44px;
+      min-height: var(--control-touch);
+    }
+
+    /* Phone: the row reflows into number + client + status left, total top
+       right, actions bottom right. No card, no rule. */
+    .ledger-scroll :global(table),
+    .ledger-scroll :global(table thead),
+    .ledger-scroll :global(table tbody) {
+      display: block;
+      width: 100%;
+    }
+
+    .ledger-scroll :global(table thead) {
+      display: none;
+    }
+
+    .ledger-scroll :global(table tbody tr) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        'number total'
+        'client status'
+        'actions actions';
+      column-gap: var(--space-4);
+      row-gap: var(--space-1);
+      padding: var(--space-4) 0;
+    }
+
+    .ledger-scroll :global(table tbody td) {
+      display: block;
+      padding: 0;
+      border: 0;
+    }
+
+    .ledger-scroll :global(td.cell-number) {
+      grid-area: number;
+    }
+
+    .ledger-scroll :global(td.cell-client) {
+      grid-area: client;
+    }
+
+    .ledger-scroll :global(td.st-cell) {
+      grid-area: status;
+      text-align: right;
+    }
+
+    .ledger-scroll :global(td.r-amt) {
+      grid-area: total;
+    }
+
+    .ledger-scroll :global(td.table-actions) {
+      grid-area: actions;
+      text-align: left;
+      margin-top: var(--space-2);
+    }
+
+    .ledger-scroll :global(td.table-actions .action-btn),
+    .ledger-scroll :global(td.table-actions .pdf-btn) {
+      margin-left: 0;
+      margin-right: var(--space-4);
+    }
+
+    .ledger-total {
+      align-items: flex-start;
     }
   }
 
-  @media (max-width: 400px) {
-    .ledger-header {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: var(--space-1);
-    }
-    .payment-modal-head {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: var(--space-2);
-    }
-    .pay-amount-due {
-      text-align: left;
-    }
-  }
-  /* On a phone the ledger scrolls sideways. Keep the invoice number pinned so
-     the row still has an identity, and say out loud that it scrolls. */
   .scroll-hint {
     display: none;
     margin: var(--space-2) 0 0;
     font-size: var(--fs-data);
     color: var(--text-muted);
-  }
-
-  @media (max-width: 720px) {
-    .ledger-scroll :global(.wrap) {
-      scrollbar-width: thin;
-    }
-    .ledger-scroll :global(th:first-child),
-    .ledger-scroll :global(td:first-child) {
-      position: sticky;
-      left: 0;
-      background: var(--surface);
-      z-index: 1;
-    }
-    .scroll-hint {
-      display: block;
-    }
   }
 </style>

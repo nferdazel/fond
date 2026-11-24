@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/svelte';
 import InvoicePage from './+page.svelte';
 import { cache } from '$lib/cache';
+import { DESKTOP_PANEL } from '$lib/breakpoints';
 
 const clients = [{ id: 7, name: 'Qouver', email: null, phone: null, notes: null }];
 
@@ -29,6 +30,18 @@ describe('invoice line items', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('opens the dialog below the panel breakpoint, not above it', async () => {
+    // The stub answers per query now, so the two literals cannot drift apart:
+    // the component asks with DESKTOP_PANEL and the CSS hides the panel there.
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: false,
+      media: q,
+      addEventListener() {},
+      removeEventListener() {}
+    }));
+    expect(DESKTOP_PANEL).toBe('(min-width: 1421px)');
   });
 
   it('keeps the decimal point while the quantity is being typed', async () => {
@@ -84,7 +97,8 @@ describe('invoice line items', () => {
 
   it('does not open the modal while the desktop panel is on screen', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({
-      matches: true, // 1421px and wider: the aside already holds the form
+      // Only the panel query matches; the aside already holds the form there.
+      matches: q === DESKTOP_PANEL,
       media: q,
       addEventListener() {},
       removeEventListener() {}

@@ -660,7 +660,7 @@
     background: var(--surface);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-sm);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+    box-shadow: var(--shadow-float);
   }
 
   .menu-item {

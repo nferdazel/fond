@@ -89,7 +89,7 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    background: color-mix(in srgb, #0b0e12 44%, transparent);
+    background: var(--scrim);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -100,17 +100,18 @@
   .dialog {
     background: var(--surface);
     color: var(--text);
-    border: 1px solid var(--control-line);
-    border-radius: var(--radius-lg);
+    border: 0;
+    border-radius: 0;
     padding: var(--space-5);
     max-width: 25rem;
     width: 100%;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.24);
+    box-shadow: var(--shadow-float);
   }
 
   h2 {
-    font-size: var(--fs-body);
-    font-weight: 600;
+    font-family: var(--font-serif);
+    font-size: var(--fs-h3);
+    font-weight: 400;
     margin: 0 0 var(--space-2);
   }
 
@@ -139,10 +140,7 @@
 
     .dialog {
       max-width: 100%;
-      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-      border-left: none;
-      border-right: none;
-      border-bottom: none;
+      border-radius: 0;
       padding: var(--space-4) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
       animation: sheetSlideUp 200ms cubic-bezier(0.16, 1, 0.3, 1);
     }

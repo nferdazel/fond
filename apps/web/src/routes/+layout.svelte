@@ -19,7 +19,6 @@
   ];
 
   let menuOpen = $state(false);
-  let scrollProgress = $state(0);
 
   const isLoginPage = $derived(page.url.pathname === '/login');
 
@@ -27,23 +26,6 @@
     theme.init();
     auth.init();
     auth.load();
-
-    // One frame per scroll: the bar is a position, not an animation.
-    let frame = 0;
-    const onScroll = () => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        const max = document.documentElement.scrollHeight - window.innerHeight;
-        scrollProgress = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
-      });
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    };
   });
 
   $effect(() => {
@@ -111,8 +93,10 @@
   <div class="shell">
     <a class="skip-link" href="#konten">{t('nav.skip')}</a>
 
-    <header class="topbar">
-      <a class="wordmark" href="/">fond</a>
+    <!-- No bar, no rail, nothing pinned: the wordmark and the nav are the first
+         row of the document and they scroll away with it. -->
+    <header class="colophon">
+      <a class="wordmark" href="/">fond<span class="dot">.</span></a>
 
       <nav class="tabs" aria-label={t('nav.mainLabel')}>
         {#each nav as item (item.href)}
@@ -125,12 +109,11 @@
       <div class="topright">
         <button
           type="button"
-          class="iconbtn"
+          class="themebtn"
           onclick={() => theme.toggle()}
           aria-label={theme.current === 'dark' ? t('nav.themeLight') : t('nav.themeDark')}
-          title={theme.current === 'dark' ? t('nav.themeLight') : t('nav.themeDark')}
         >
-          {theme.current === 'dark' ? '☀' : '◐'}
+          {theme.current === 'dark' ? 'Light' : 'Dark'}
         </button>
         <button
           type="button"
@@ -140,16 +123,9 @@
           aria-controls="account-menu"
           aria-label={t('nav.account')}
         >
-          <span class="avatar" aria-hidden="true">
-            {auth.user.displayName.charAt(0).toUpperCase()}
-          </span>
+          {auth.user.displayName}
         </button>
       </div>
-      <div
-        class="scroll-progress"
-        aria-hidden="true"
-        style="transform: scaleX({scrollProgress}); opacity: {scrollProgress > 0 ? 1 : 0}"
-      ></div>
     </header>
 
     <main id="konten" class="content" class:full={page.url.pathname === '/server'} tabindex="-1">
@@ -214,7 +190,7 @@
   .boot-fail {
     max-width: 32rem;
     margin: 15vh auto 0;
-    padding: 0 var(--space-6);
+    padding: 0 var(--page-pad);
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
@@ -222,8 +198,9 @@
 
   .boot-fail-title {
     margin: 0;
-    font-family: var(--font-mono);
-    font-size: var(--fs-data);
+    font-family: var(--font-serif);
+    font-weight: 300;
+    font-size: var(--fs-h2);
     color: var(--text);
   }
 
@@ -245,52 +222,50 @@
     background-color: var(--canvas);
   }
 
-  /* Shell: one bar on top. There is no sidebar, and no drawer. */
-  .topbar {
-    position: sticky;
-    top: 0;
-    z-index: 30;
+  /* One row: wordmark, nav, tools. Nothing is sticky, nothing has a fill. */
+  .colophon {
+    width: 100%;
+    max-width: calc(var(--measure) + var(--page-pad) * 2);
+    margin-inline: auto;
+    padding: var(--space-5) var(--page-pad) 0;
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: var(--space-6);
-    height: 56px;
-    flex: 0 0 56px;
-    padding: 0 var(--space-6);
-    background: var(--surface);
-    border-bottom: 1px solid var(--line);
     user-select: none;
   }
 
   .wordmark {
-    font-family: var(--font-mono);
-    font-weight: 600;
-    font-size: var(--fs-h3);
-    letter-spacing: var(--tracking-heading);
+    font-family: var(--font-serif);
+    font-weight: 400;
+    font-size: 1.625rem;
+    letter-spacing: -0.01em;
+    line-height: 1;
     text-decoration: none;
     color: var(--text);
     flex-shrink: 0;
   }
 
+  .wordmark .dot {
+    color: var(--text);
+  }
+
   .tabs {
     display: flex;
-    gap: 2px;
-    align-self: stretch;
+    align-items: baseline;
+    gap: var(--space-6);
     min-width: 0;
   }
 
   .tabs a {
-    display: flex;
+    display: inline-flex;
     align-items: center;
+    min-height: 32px;
     font-size: var(--fs-data);
     font-weight: 500;
     color: var(--text-muted);
     text-decoration: none;
-    padding: 0 12px;
-    border-bottom: 2px solid transparent;
     white-space: nowrap;
-    transition:
-      color var(--motion),
-      border-color var(--motion);
+    transition: color var(--motion);
   }
 
   .tabs a:hover {
@@ -299,99 +274,62 @@
 
   .tabs a[aria-current='page'] {
     color: var(--text);
-    border-bottom-color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 5px;
   }
 
   .topright {
     margin-left: auto;
     display: flex;
-    align-items: center;
-    gap: var(--space-3);
+    align-items: baseline;
+    gap: var(--space-5);
     font-size: var(--fs-data);
     color: var(--text-muted);
   }
 
-  /* The rail's rule, promoted to a page-level motif: how far down you are.
-     Pinned to the topbar's own bottom edge, so it follows the bar's height
-     instead of guessing 56px or 96px. */
-  .scroll-progress {
-    position: absolute;
-    left: 0;
-    right: 0;
-    /* clears the topbar's own 1px bottom border */
-    bottom: -3px;
-    height: 2px;
-    z-index: 1;
-    background: var(--accent);
-    transform-origin: 0 50%;
-    pointer-events: none;
-  }
-
-  .iconbtn {
-    width: 28px;
-    height: 28px;
-    min-height: 28px;
-    padding: 0;
-    border: 1px solid var(--control-line);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    color: var(--text-muted);
-    font-size: var(--fs-data);
-    cursor: pointer;
-  }
-
-  .iconbtn:hover {
-    border-color: var(--text);
-    color: var(--text);
-  }
-
+  .themebtn,
   .account {
+    min-height: 32px;
+    font-size: var(--fs-data);
+    font-weight: 500;
+    color: var(--text-muted);
     padding: 0;
-    min-height: 28px;
-    border: none;
-    background: none;
-    cursor: pointer;
   }
 
-  .avatar {
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-sm);
-    background: var(--text);
-    color: var(--surface);
-    font-family: var(--font-mono);
-    font-size: var(--fs-data);
-    display: grid;
-    place-items: center;
-    letter-spacing: var(--tracking-data);
+  .themebtn:hover,
+  .account:hover {
+    color: var(--text);
   }
 
   /* Content */
   .content {
     width: 100%;
-    max-width: var(--measure);
+    max-width: calc(var(--measure) + var(--page-pad) * 2);
     margin-inline: auto;
-    padding: var(--space-5) var(--space-6) var(--space-6);
+    padding: var(--space-7) var(--page-pad) var(--space-8);
     min-width: 0;
   }
 
+  /* /server owns the viewport: one shift, one screen. It takes whatever the
+     colophon leaves instead of subtracting a guessed height. */
   .content.full {
     max-width: none;
-    height: calc(100dvh - 56px);
+    flex: 1;
+    min-height: 0;
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    padding: var(--space-4) var(--space-6) var(--space-5);
+    padding: var(--space-4) var(--page-pad) var(--space-5);
   }
 
-  /* The skip link's own target. No rule here: the global :focus-visible ring is
-     the only marker a keyboard user gets after the jump. */
+  /* The skip link's own target. */
   .content:focus {
-    outline: 2px solid var(--focus);
+    outline: 2px solid var(--text);
     outline-offset: -2px;
   }
 
-  /* Account menu: a small panel under the avatar. */
+  /* Account menu: a floating sheet, the only filled object in the shell. */
+  /* Click-away only: the scrim belongs to modals, not to a popover. */
   .menu-backdrop {
     position: fixed;
     inset: 0;
@@ -400,18 +338,17 @@
 
   .account-menu {
     position: fixed;
-    top: 60px;
-    right: var(--space-6);
+    top: 4.5rem;
+    right: var(--page-pad);
     z-index: 45;
     width: 15rem;
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    padding: var(--space-3);
+    padding: var(--space-4);
     background: var(--surface);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-lg);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+    border-radius: 0;
+    box-shadow: var(--shadow-float);
   }
 
   .menu-user {
@@ -419,13 +356,13 @@
     flex-direction: column;
     gap: 1px;
     padding-bottom: var(--space-2);
-    border-bottom: 1px solid var(--line);
     overflow: hidden;
   }
 
   .menu-name {
-    font-size: var(--fs-body);
-    font-weight: 600;
+    font-family: var(--font-serif);
+    font-size: var(--fs-h3);
+    font-weight: 400;
     color: var(--text);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -440,26 +377,19 @@
     white-space: nowrap;
   }
 
+  /* The theme switch is two text rows with aria-pressed, not a segmented control. */
   .menu-theme {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2px;
-    padding: 2px;
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
   }
 
   .seg-btn {
-    min-height: 28px;
-    padding: 2px 6px;
+    justify-content: flex-start;
+    min-height: var(--control-sm);
     font-size: var(--fs-data);
-    font-weight: 600;
-    letter-spacing: var(--tracking-data);
     color: var(--text-muted);
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
+    padding: 0;
   }
 
   .seg-btn:hover {
@@ -468,100 +398,61 @@
 
   .seg-btn.active {
     color: var(--text);
-    background: var(--surface);
-    border-color: var(--line);
+    text-decoration: underline;
+    text-underline-offset: 5px;
   }
 
   .menu-logout {
-    min-height: 34px;
+    justify-content: flex-start;
+    min-height: var(--control-md);
     font-size: var(--fs-data);
-    font-weight: 500;
     color: var(--text-muted);
-    background: transparent;
-    border: 1px solid var(--line-strong);
+    padding: 0;
   }
 
   .menu-logout:hover {
-    color: var(--danger);
-    border-color: var(--danger);
-    background: var(--danger-soft);
+    color: var(--mark);
   }
 
-  /* 860px and below: the bar keeps the wordmark and the account, and the tabs
-     move to their own row that scrolls sideways inside the bar only. */
-  @media (max-width: 860px) {
-    .topbar {
+  /* Phone: the nav wraps onto its own row under the wordmark. */
+  @media (max-width: 719px) {
+    .colophon {
       flex-wrap: wrap;
-      height: auto;
-      flex: 0 0 auto;
-      gap: 0;
-      padding: 0 var(--space-4);
-    }
-
-    .wordmark {
-      display: flex;
-      align-items: center;
-      height: 52px;
-    }
-
-    .topright {
-      height: 52px;
+      gap: var(--space-3) var(--space-5);
+      padding-top: var(--space-4);
     }
 
     .tabs {
       order: 3;
       flex-basis: 100%;
-      align-self: stretch;
-      overflow-x: auto;
-      scrollbar-width: none;
-      border-top: 1px solid var(--line);
-    }
-
-    .tabs::-webkit-scrollbar {
-      display: none;
-    }
-
-    .tabs a {
-      height: 44px;
-      padding: 0 var(--space-3);
-      border-bottom: 2px solid transparent;
+      gap: var(--space-5);
     }
 
     .content {
-      padding: var(--space-4) var(--space-4) var(--space-6);
+      padding-top: var(--space-5);
     }
 
     .content.full {
       height: auto;
-      min-height: calc(100dvh - 96px);
+      min-height: calc(100dvh - 8rem);
       overflow: visible;
-      padding: var(--space-3) var(--space-4) var(--space-4);
     }
 
     .account-menu {
-      top: 56px;
-      right: var(--space-4);
-      left: var(--space-4);
+      top: 4rem;
+      right: var(--page-pad);
+      left: var(--page-pad);
       width: auto;
     }
   }
 
-  /* Both are 28px by design with a mouse, but the theme switch and the account
-     button are the shell's only touch controls, and the account menu is the only
-     way to Logout. A thumb gets 44px. Top level, not nested in the width query:
-     a landscape tablet is coarse and wider than 860px. */
+  /* Touch: the shell's only controls still get a thumb-sized box. */
   @media (pointer: coarse) {
-    .iconbtn,
+    .themebtn,
     .account,
     .seg-btn,
     .menu-logout {
-      min-height: 44px;
-    }
-
-    .iconbtn,
-    .avatar {
-      width: 44px;
-      height: 44px;
+      min-height: var(--control-touch);
     }
   }
 </style>

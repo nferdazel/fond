@@ -2,8 +2,9 @@
   import { t } from '$lib/i18n.svelte';
 
   /**
-   * One status vocabulary for the whole app: a 6px dot, then the word in
-   * sentence case. The dot carries the state, the word says it again.
+   * One status vocabulary for the whole app: the word carries the state.
+   * A dot beside the word was a second encoding of the same thing, so it is
+   * gone; `Paid`/`Done`/`Completed` take --ok, everything else is ink.
    */
   let { status }: { status: string } = $props();
 
@@ -25,37 +26,15 @@
 
 <style>
   .status-mark {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    width: 100%;
+    display: inline-block;
     font-size: var(--fs-data);
     color: var(--text);
     white-space: nowrap;
   }
 
-  .status-mark::before {
-    content: '';
-    flex: none;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--text-muted);
-  }
-
-  .status-mark.is-active::before,
-  .status-mark.is-in_progress::before,
-  .status-mark.is-sent::before {
-    background: var(--accent);
-  }
-
-  .status-mark.is-done::before,
-  .status-mark.is-completed::before,
-  .status-mark.is-paid::before {
-    background: var(--ok);
-  }
-
-  .status-mark.is-void::before {
-    background: var(--danger);
+  .status-mark.is-done,
+  .status-mark.is-completed,
+  .status-mark.is-paid {
+    color: var(--ok);
   }
 </style>

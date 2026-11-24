@@ -4,12 +4,18 @@ import { readFileSync } from 'node:fs';
 
 /**
  * The token layer is where a11y fails silently: a ratio is fixed in one file and
- * a component can still lose the box. These assertions pin the two numbers that
+ * a component can still lose the box. These assertions pin the numbers that
  * regressed, computed with the same formula the contrast checker uses.
  *
- *   --control-line light #838b97: 3.44 on #ffffff, 3.21 on #f6f7f9, 3.04 on #eff1f4
- *   --control-line dark  #5f6a7b: 3.28 on #14171c, 3.05 on #1a1e24, 3.43 on #0f1216
- *   --line-strong  light #b9c0ca: 1.83 on #ffffff  (a rule, never a control edge)
+ * v6 (Ink and whitespace) removed the control box: a field is a line under its
+ * value, a button is text. So the two things worth pinning changed with it —
+ * the boundary is now the input's bottom border, and every decorative rule is
+ * `0 none`. The old assertions (a #hex --line-strong, a 1px button border) would
+ * have required re-adding the box the design deleted.
+ *
+ *   --control-line light #8f8880: 3.50 on #ffffff, 3.38 on #fbfbfa, 3.18 on #f4f4f2
+ *   --control-line dark  #756f66: 3.71 on #141413, 3.93 on #0c0c0b, 3.50 on #1a1a18
+ *   --line / --line-strong: `0 none` — a rule, never a control edge
  */
 const css = readFileSync('src/app.css', 'utf8');
 
@@ -39,6 +45,12 @@ const token = (selector: string, name: string): string => {
   return m![1];
 };
 
+const rawToken = (selector: string, name: string): string => {
+  const m = scope(selector).match(new RegExp(`${name}:\\s*([^;]+);`));
+  expect(m, `${name} must be declared in ${selector}`).not.toBeNull();
+  return m![1].trim();
+};
+
 describe('design tokens: control boundaries', () => {
   it('light: --control-line clears 3:1 on every surface a control sits on', () => {
     const line = token(':root', '--control-line');
@@ -58,8 +70,20 @@ describe('design tokens: control boundaries', () => {
   });
 
   it('keeps --line-strong separate, so a rule never becomes a control edge again', () => {
-    expect(token(':root', '--line-strong')).not.toBe(token(':root', '--control-line'));
-    // And the shared button rule actually reads the control token.
-    expect(css).toMatch(/min-height: 34px;[\s\S]{0,80}border: 1px solid var\(--control-line\)/);
+    // v6: every decorative rule draws nothing, and only --control-line may
+    // carry a control boundary. A #hex here would quietly reintroduce a border.
+    for (const rule of ['--line', '--line-strong', '--rule-ink', '--rule-hair']) {
+      expect(rawToken(':root', rule), `${rule} must be 0 none`).toBe('0 none');
+    }
+    expect(token(':root', '--control-line')).not.toBe(token(':root', '--surface'));
+  });
+
+  it('the field boundary is the input underline, not a button box', () => {
+    // The control boundary lives on the input's bottom border (v6 §6.3).
+    expect(css).toMatch(/border-bottom: 1px solid var\(--control-line\)/);
+    // And the shared button rule draws no box at all.
+    const button = css.slice(css.indexOf('button {'), css.indexOf('button:hover'));
+    expect(button).toMatch(/min-height: 34px;/);
+    expect(button).not.toMatch(/border:\s*1px solid/);
   });
 });
