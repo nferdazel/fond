@@ -1,7 +1,11 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directory: /apps/web
+    # The lockfile is at the repo root (pnpm workspace), so dependabot must edit
+    # the manifest from there too. Pointed at /apps/web it bumped package.json and
+    # could not touch pnpm-lock.yaml, so every pull request it opened failed at
+    # `pnpm install --frozen-lockfile` with ERR_PNPM_OUTDATED_LOCKFILE.
+    directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5

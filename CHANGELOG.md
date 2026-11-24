@@ -12,6 +12,21 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+### Fixed
+
+- CI: the secret scan no longer dies with a 403 on every pull request.
+  gitleaks-action v3 lists the pull request's commits before it scans, so the
+  `security` job needs `pull-requests: read`; without it the run failed in seven
+  seconds with "Resource not accessible by integration" and never scanned
+  anything. The action's PR commenting is off, because the verdict is the scan
+  and not the comment.
+- CI: dependabot edits the workspace from the repository root. Pointed at
+  `/apps/web` it could bump the manifest but not `pnpm-lock.yaml`, so every pull
+  request it opened failed at `pnpm install --frozen-lockfile`.
+- Web dependencies: `@sveltejs/kit` 3.4.0, `svelte` 5.59.1, `vitest` 5.1.1,
+  `jsdom` 31.0.1, `prettier-plugin-svelte` 4.2.0 and `@testing-library/jest-dom`
+  8.0.0, with the lockfile updated in the same commit.
+
 ## [0.2.0] - 2026-11-21
 
 ### Fixed

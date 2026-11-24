@@ -14,9 +14,9 @@ on:
 
 permissions:
   contents: read
-  # No `pull-requests: read` (U5): the pinned gitleaks-action v3 scans without listing the
-  # pull request's commits; nim-id runs it with `contents: read` alone and its pull request
-  # runs are green. Re-add the permission if a pull_request run ever dies with 403.
+  # `pull-requests: read` is granted on the `security` job, not here: gitleaks-action
+  # v3 lists the pull request's commits (`GET /pulls/{n}/commits`) and needs it,
+  # and no other job does.
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -324,6 +324,13 @@ jobs:
     needs: [preflight]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # gitleaks-action v3 calls `GET /pulls/{n}/commits` to derive base/head, so a
+    # pull_request run with `contents: read` alone died with "Resource not
+    # accessible by integration" (403) in 7s, before it scanned anything. This is
+    # the only job that needs the scope.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -332,6 +339,9 @@ jobs:
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The scan result is the verdict; a PR review comment is not, and the
+          # commenting call is the other API path that needs more than read.
+          GITLEAKS_ENABLE_COMMENTS: "false"
 
       - name: Setup pnpm
         # Version comes from `packageManager`; pinning `version` here makes
