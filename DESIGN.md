@@ -1,4 +1,4 @@
-# DESIGN.md — fond (v5: Shift Console)
+# DESIGN.md — fond (v6: Ink and whitespace)
 
 > Arah desain untuk `fond`, panel kerja internal.
 > **Arah:** ditulis agen berbasis fakta produk (alat kerja solo, padat data, dipakai
@@ -48,6 +48,37 @@ sebagai teks mono yang presisi.* Dial ENERGY 3 / RHYTHM 3 / MOTION 3.
 > memegang layar", "satu aksen tiga arti", "gerak menandai state". Yang berubah hanya
 > angka dan warna di tabel atas. Kalau nanti pemilik mau kembali ke arah hangat,
 > dokumen ini yang direvisi dulu, bukan `app.css` diam-diam.
+>
+> **Revisi v6 (2026-11-25, build `b5d8988` / PR #44):** pemilik memilih arah
+> **Ink and whitespace**. Lapisan token di `apps/web/src/app.css` ditulis ulang dan
+> shell, Ringkasan serta Tagihan dibangun ulang di atasnya. Tabel di bawah memuat
+> nilai yang **benar-benar dikirim** di commit itu, bukan draf spec:
+>
+> | Hal | v5 (dikirim sampai sekarang) | v6 (dikirim di rilis ini) |
+> |---|---|---|
+> | Kanvas | `#eff1f4` (`#0f1216` dark) | `#fbfbfa` (`#0c0c0b` dark) |
+> | Permukaan | `#ffffff` (`#14171c` dark) | `#ffffff` (`#141413` dark) |
+> | Permukaan-2 | `#f6f7f9` (`#1a1e24` dark) | `#f4f4f2` (`#1a1a18` dark) |
+> | Teks | `#12161c` (`#e8ebef` dark) | `#111111` (`#f1f0ed` dark) |
+> | Teks muted | `#59616e` (`#98a1ad` dark) | `#6b6b68` (`#8e8e88` dark) |
+> | Aksen | biru `#163ca8` (`#7d9bff` dark) | **tidak ada warna aksen**: `--accent: var(--text)`. `--mark` `#a3261b` (`#f08475` dark) merah, hanya untuk "telat" dan destruktif |
+> | Garis dekoratif | rule `1px`/`2px` | `--line`, `--line-strong`, `--rule-ink`, `--rule-hair` semuanya `0 none`, jadi layar yang belum dibangun ulang kehilangan garisnya tanpa disentuh |
+> | Batas kontrol | `#838b97` (`#5f6a7b` dark) | `#8f8880` (`#756f66` dark), satu-satunya token yang boleh jadi batas kontrol (3:1, WCAG 1.4.11) |
+> | Radius | 2px / 2px / 4px | `--radius-sm`, `--radius-md`, `--radius-lg` semuanya `0` |
+> | Tipografi | system stack, tanpa webfont | Newsreader 300/400 self-hosted (`static/fonts/`, 2 woff2 + OFL) untuk display, dua fallback metrik Georgia (`size-adjust` 95.8% dan 99.2%) supaya font gagal load tidak menggeser halaman, sans stack untuk data, `--font-mono` untuk string mesin |
+> | Tinggi kontrol | lima: 28/30/32/34/38px | tiga: `--control-sm` 28px, `--control-md` 34px, `--control-touch` 44px |
+> | `Stat.svelte` | dipakai | dihapus |
+>
+> **Yang dibuang v6:** kotak kontrol (input jadi garis bawah), warna aksen sebagai
+> identitas, semua radius, semua garis dekoratif, dan Google Fonts sebagai jalur
+> pengiriman font.
+>
+> **Yang belum dibangun di v6:** `/work` dan `/server` tetap komposisi v5 dan hanya
+> kehilangan garisnya lewat token. Selain `Stat.svelte` yang hilang, tidak ada
+> perubahan lain di dua layar itu.
+>
+> Kontrak build-nya bukan dokumen ini: yang mengikat adalah `DESIGN-v6-SPEC.md` di
+> folder workloop `2026-11-24-revamp-directions`. `DESIGN.md` arah, spec itu eksekusi.
 
 ---
 
