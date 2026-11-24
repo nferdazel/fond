@@ -12,6 +12,30 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+### Fixed
+
+- Release: `apps/api/fond.nimble` is stamped with the release version. It was
+  missing from the release hook and stayed at 0.1.0 through v0.2.0 and v0.2.1, so
+  the API manifest named a release the repository had left behind twice over.
+  `ops/scripts/version-check.sh` now compares every manifest against `VERSION`,
+  and both `./task gate` and the CI preflight job fail on the disagreement instead
+  of shipping it a third time.
+
+### Changed
+
+- Dependabot ignores TypeScript majors. `@sveltejs/kit` 3.4 declares peer
+  `typescript@^6` and TypeScript 7 dropped the JavaScript compiler API
+  `svelte-check` loads, so the bump in #43 could never pass. One block to delete
+  when Kit accepts 7. (Shipped in `15ca2f6`, after the v0.2.1 tag.)
+- README and CHANGELOG state the release process the repository actually has: a
+  `VERSION` file, an annotated `vX.Y.Z` tag and a GitHub release. (Shipped in
+  `5f6e807`, after the v0.2.1 tag.)
+
+### Added
+
+- `Release` workflow: pushing a `vX.Y.Z` tag publishes the GitHub release from
+  this file, so the notes cannot be forgotten the way v0.1.0 and v0.2.0 were.
+
 ## [0.2.1] - 2026-11-24
 
 ### Fixed
