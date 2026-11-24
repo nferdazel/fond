@@ -45,8 +45,28 @@ objects="$(podman exec "$PG_CONTAINER" psql -U "$PG_SUPERUSER" -d "$DB_NAME" -At
   "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r','p') and n.nspname not in ('pg_catalog','information_schema')" |
   tr -d ' ')"
-if [ "${objects:-0}" -gt 0 ] && ! grep -qE '(^|[^A-Z])TABLE([^A-Z]|$)' <<<"$listing"; then
+
+# Count the entries rather than grep for the word: the archive names both `TABLE`
+# and `TABLE DATA`, and a word match cannot say how much it found. On 2026-11-24
+# this gate refused a valid 3 MB dump of a 17-table database ("tidak memuat definisi
+# tabel apa pun") during a deploy where a second webhook arrived four seconds later,
+# and the same script passed five manual reruns minutes later. The cause was never
+# reproduced, so the gate now retries an empty listing once before refusing, and
+# prints what it saw when it does refuse.
+count_tables() {
+  printf '%s\n' "$1" | awk '$0 ~ /TABLE / && $0 !~ /TABLE DATA/ {n++} END {print n+0}'
+}
+tables_in_dump="$(count_tables "$listing")"
+if [ "${objects:-0}" -gt 0 ] && [ "${tables_in_dump:-0}" -eq 0 ]; then
+  echo "==> ulang: daftar arsip kosong padahal $DB_NAME punya $objects tabel, baca lagi sekali" >&2
+  sleep 1
+  listing="$(podman exec -i "$PG_CONTAINER" pg_restore --list <"$out" 2>/dev/null || true)"
+  tables_in_dump="$(count_tables "$listing")"
+fi
+if [ "${objects:-0}" -gt 0 ] && [ "${tables_in_dump:-0}" -eq 0 ]; then
   echo "ERROR: $DB_NAME punya $objects tabel tetapi dump tidak memuat definisi tabel apa pun — dump tidak lengkap" >&2
+  echo "       dump $size byte, daftar arsip ${#listing} karakter, $(printf '%s\n' "$listing" | grep -c . ) baris tidak kosong" >&2
+  echo "       awal daftar: $(printf '%s\n' "$listing" | head -3 | tr '\n' ' ')" >&2
   rm -f "$out"
   exit 1
 fi
@@ -58,14 +78,23 @@ echo "==> ok: $out ($size byte, terverifikasi)"
 # Retensi: tiap deploy bermigrasi menambah satu berkas penuh. Simpan N terbaru,
 # dan hapus hanya setelah dump baru terbukti terbaca, jadi kegagalan di atas
 # tidak pernah mengurangi cadangan yang ada.
+#
+# Urutkan menurut WAKTU, bukan nama. Nama berkas diawali hash revisi
+# (`<rev>-<timestamp>Z.dump`), jadi `sort -r` mengurutkan hash dulu: dump yang
+# hash-nya kebetulan lebih kecil dianggap paling tua dan bisa terhapus, termasuk
+# dump yang baru saja dibuat. Terjadi 2026-11-24: lima dump sah keluar dari
+# jendela retensi karena nama berkas diagnostik menggeser urutannya.
 KEEP="${FOND_PREDEPLOY_KEEP:-10}"
 case "$KEEP" in '' | *[!0-9]*) KEEP=10 ;; esac
 [ "$KEEP" -ge 1 ] || KEEP=1
 removed=0
 while IFS= read -r old_dump; do
   [ -n "$old_dump" ] || continue
+  # Jangan pernah menghapus dump yang baru saja ditulis dan diverifikasi.
+  [ "$old_dump" = "$out" ] && continue
   rm -f "$old_dump" && removed=$((removed + 1))
-done < <(find "$DEST_DIR" -maxdepth 1 -type f -name '*.dump' -print | sort -r | tail -n +"$((KEEP + 1))")
+done < <(find "$DEST_DIR" -maxdepth 1 -type f -name '*.dump' -print0 2>/dev/null \
+  | xargs -0 ls -1t 2>/dev/null | tail -n +"$((KEEP + 1))")
 if [ "$removed" -gt 0 ]; then
   echo "==> retensi: $removed dump lama dihapus (menyimpan $KEEP terbaru)"
 fi

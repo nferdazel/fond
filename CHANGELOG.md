@@ -12,6 +12,24 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+### Fixed
+
+- Pre-deploy backup retention ordered the files it kept by NAME, not by time. A
+  dump is named `<rev>-<timestamp>Z.dump`, so `sort -r` sorted the revision hash
+  first: a newer dump whose hash sorted low was deleted while an older one
+  survived. Measured on 2026-11-24 — with three files, keeping two deleted the one
+  written eight minutes earlier and kept one written eight hours earlier. Five
+  valid pre-deploy dumps left the window that way in one session; all of them are
+  replayable from the nightly dumps (`fond_2026-11-24_02:00` covers every one, and
+  no migration has run since 2026-11-05). Retention now sorts by modification
+  time, and never deletes the dump it has just verified.
+- The pre-deploy gate refused a valid 3 MB dump of a 17-table database during the
+  v0.2.4 deploy ("tidak memuat definisi tabel apa pun") while a second webhook
+  arrived four seconds later, then passed five manual reruns minutes afterwards.
+  The cause was never reproduced. The check now counts the archive's table entries
+  instead of grepping for the word, retries an empty listing once, and prints what
+  it saw when it refuses.
+
 ## [0.2.4] - 2026-11-24
 
 ### Fixed
