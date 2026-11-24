@@ -12,6 +12,8 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-11-24
+
 ### Fixed
 
 - Deploy: the cosign retry window was 15 seconds, and a signature that exists but
