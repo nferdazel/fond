@@ -12,6 +12,44 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+### Changed
+
+- Web UI rebuilt to DESIGN.md v6 "Ink and whitespace" (PR #44): the shell, the
+  Overview screen and Billing are rebuilt on a new token layer. The palette moves
+  to warm paper (`#fbfbfa` canvas, `#ffffff` surface) with a single ink colour;
+  there is no accent colour any more, because an accent used for both "primary"
+  and "money" is how an outstanding invoice started reading like an alarm. Red is
+  kept for one meaning only: late and destructive. Every control box, radius and
+  decorative rule is gone. Control heights go from five to three
+  (`--control-sm` 28px, `--control-md` 34px, `--control-touch` 44px).
+
+- Typography: Newsreader (SIL OFL 1.1) is self-hosted in `apps/web/static/fonts/`
+  as two subset woff2 files, 22.9 KB each, with `font-display: swap` and two
+  metric-matched fallbacks (`size-adjust` 95.8% and 99.2%) so a blocked font
+  moves nothing on the page. Measured with the woff2 files blocked: every box
+  moves 0.00px and the document height is identical. The build contains zero
+  references to Google Fonts. `apps/web/nginx.conf` serves `/fonts/` as
+  immutable, and that is the one part that only starts existing on the deployed
+  image.
+
+- `/work` and `/server` keep their v5 composition. They lose their borders
+  because `--line`, `--line-strong`, `--rule-ink` and `--rule-hair` are now
+  `0 none`; no other change was made to either screen.
+
+### Removed
+
+- `apps/web/src/components/Stat.svelte`, dead after the Overview rebuild.
+
+### Fixed
+
+- Seven theme-blind colour literals inherited from the v5 cost sheet, one of them
+  in `work/+page.svelte`, replaced with tokens. They only failed in dark mode.
+
+- `tokens.test.ts` asserted invariants v6 abolishes: `--line-strong` as a hex and
+  a 1px border on the shared button rule. Both assertions were rewritten to lock
+  what still holds — decorative rules are `0 none`, the only control boundary is
+  the input underline, and the button keeps its 34px height with no box.
+
 ## [0.2.7] - 2026-11-25
 
 ### Fixed
