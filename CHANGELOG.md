@@ -12,6 +12,21 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+### Fixed
+
+- Release workflow: `gh release create` no longer creates a missing tag. It did
+  exactly that for v0.1.0, because the tag was never pushed, so the release pointed
+  at the head of `main` instead of the release commit and the step still reported
+  success. The run now refuses a tag it cannot resolve in the clone and passes
+  `--verify-tag`. The v0.1.0 tag was pushed to its real commit (`e5a9335`) and its
+  release rebuilt from it.
+- Release notes stop at the next `## ` heading. The first cut only ended on
+  `## [`, so the v0.1.0 body carried on into "Areas in service before this file",
+  an archive section rather than notes.
+- The release hook no longer names the workspace-root `package.json`, which
+  declares no version on purpose: every release printed "declares no version, not
+  stamped" and read like a half-failed step.
+
 ## [0.2.2] - 2026-11-24
 
 ### Fixed

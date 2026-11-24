@@ -33,9 +33,16 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # the tag has to be in the clone, not just the branch
 
       # The tag is read from the environment, never interpolated into the script:
       # a tag name is user-controlled input.
+      #
+      # `--verify-tag` is not decoration. Without it `gh release create v0.1.0`
+      # creates the missing tag itself at the default branch tip, which happened
+      # on 2026-11-24: the release for a v0.1.0 tag that was never pushed pointed
+      # at the head of main instead of the release commit, and nothing failed.
       - name: "Create the release"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -43,22 +50,29 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          git fetch --tags --force origin >/dev/null 2>&1 || true
+          if ! git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null; then
+            echo "::error::tag $TAG does not exist; a release never creates its own tag"
+            exit 1
+          fi
+          echo "tag $TAG -> $(git rev-list -n1 "$TAG")"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "release $TAG already exists, nothing to do"
             exit 0
           fi
           ver=${TAG#v}
           notes=$(mktemp)
-          # The section is `## [X.Y.Z]` or `## [X.Y.Z] - YYYY-MM-DD`; everything up
-          # to the next `## [` heading belongs to it.
+          # The section is `## [X.Y.Z]` or `## [X.Y.Z] - YYYY-MM-DD`; any other `## `
+          # heading ends it. `## [` alone was too narrow: the v0.1.0 body ran on into
+          # "Areas in service before this file", which is an archive, not notes.
           awk -v ver="$ver" '
             !inside && ($0 == "## [" ver "]" || index($0, "## [" ver "] - ") == 1) { inside = 1; next }
             inside && /^## / { exit }
             inside { print }
           ' CHANGELOG.md >"$notes"
           if [ -s "$notes" ]; then
-            gh release create "$TAG" --title "$TAG" --notes-file "$notes"
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$notes"
           else
             echo "no CHANGELOG section for $ver, letting GitHub generate the notes"
-            gh release create "$TAG" --title "$TAG" --generate-notes
+            gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
           fi
