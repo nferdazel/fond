@@ -9,7 +9,7 @@
 ## karena itu hasil request ditampung dulu lalu di-`check` di luar.
 ## offline: no database, no network
 
-import std/[unittest, asyncdispatch, asyncnet, httpclient, json, strutils, tables]
+import std/[unittest, asyncdispatch, asyncnet, httpclient, json, net, strutils, tables]
 
 import ../src/http
 import ../src/dns
@@ -393,13 +393,20 @@ suite "non-blocking DNS (dns.nim)":
     let lh = waitFor resolveHostAsync("localhost", Port(80), 2000)
     check lh.len >= 1
 
-  test "domain tak ada melempar IOError":
-    var caught = false
+  test "domain tak ada gagal, tidak pernah mengembalikan alamat":
+    ## Kegagalannya sendiri yang dikontrak, bukan jenisnya. Resolver runner GitHub
+    ## bisa menjawab NXDOMAIN dalam milidetik (IOError) atau menggantung sampai
+    ## budget habis (TimeoutError); dua-duanya benar, dan yang salah hanyalah diam
+    ## lalu mengembalikan alamat. Menuntut IOError saja membuat test merah di
+    ## runner dengan resolver lambat tanpa ada yang rusak di kode (2026-11-24).
+    var gagal = false
+    var alamat = 0
     try:
-      discard waitFor resolveHostAsync("domain-palsu-tak-ada.test", Port(80), 1000)
-    except IOError:
-      caught = true
-    check caught
+      alamat = (waitFor resolveHostAsync("domain-palsu-tak-ada.test", Port(80), 2000)).len
+    except IOError, TimeoutError:
+      gagal = true
+    check gagal
+    check alamat == 0
 
 suite "otorisasi RBAC per-role (routes/helpers.nim)":
   test "role viewer ditolak 403 Forbidden pada mutating handler":
