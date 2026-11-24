@@ -12,6 +12,24 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+### Changed
+
+- API dependencies are pinned exactly: `db_connector == 0.1.0` and `nimcrypto ==
+  0.7.3` instead of an unconstrained `requires`. An unconstrained requires accepts
+  whatever the registry resolves to on the day the image is built, so an upstream
+  release could change the image with no commit here. `./task gate` still warns
+  "no commit pin in .nimble" because that contract rule reads `*.nimble` at the
+  repository root, and this repo's manifest is `apps/api/fond.nimble`; the script is
+  a byte-identical copy of the server repo's, so the rule is fixed there, not here.
+  Both exact versions resolve to the commits the image was already built from,
+  checked by resolving them into an empty nimble directory.
+
+### Fixed
+
+- CI: Dependabot pull requests no longer run the two image builds. They can push
+  neither image, and they spent two cold docker builds proving what the `api` and
+  `web` jobs already proved (contract rule W10).
+
 ## [0.2.6] - 2026-11-24
 
 ### Fixed

@@ -379,7 +379,10 @@ jobs:
     # its own needs was skipped, and a job whose needs chain contains a skip is
     # skipped itself unless its own `if` overrides that. The second half keeps the
     # ordering promise: the image is published only after the gate is green.
-    if: always() && needs.gate.result == 'success'
+    # A Dependabot pull request is the third clause: it builds both images and can
+    # push neither, so the run only pays for two cold docker builds that prove what
+    # `web` and `api` already proved. Contract rule W10.
+    if: always() && needs.gate.result == 'success' && !(github.event_name == 'pull_request' && github.actor == 'dependabot[bot]')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -462,8 +465,9 @@ jobs:
     name: "Image: api"
     needs: [gate]
     # See image-web: without `always()` a skipped need of `gate` propagates into
-    # this job, and the tag never appears for the host to pull.
-    if: always() && needs.gate.result == 'success'
+    # this job, and the tag never appears for the host to pull. The Dependabot
+    # clause is there for the same reason as in image-web.
+    if: always() && needs.gate.result == 'success' && !(github.event_name == 'pull_request' && github.actor == 'dependabot[bot]')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
