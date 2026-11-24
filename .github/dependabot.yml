@@ -9,6 +9,14 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # TypeScript 7 removes the JavaScript compiler API SvelteKit needs (it ships
+    # `@typescript/native` instead), and Kit 3.4.0 declares peer `typescript@^6`.
+    # Dependabot opened #43 for it and the web job died in svelte-check before it
+    # checked anything. Advisory-only: one line to delete when Kit allows 7.
+    ignore:
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
     # Patch and minor land together; a major stays its own PR so a breaking
     # bump is never mixed into a batch that is safe to merge unread.
     groups:
