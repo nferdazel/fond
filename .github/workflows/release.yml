@@ -53,7 +53,7 @@ jobs:
           # to the next `## [` heading belongs to it.
           awk -v ver="$ver" '
             !inside && ($0 == "## [" ver "]" || index($0, "## [" ver "] - ") == 1) { inside = 1; next }
-            inside && /^## \[/ { exit }
+            inside && /^## / { exit }
             inside { print }
           ' CHANGELOG.md >"$notes"
           if [ -s "$notes" ]; then

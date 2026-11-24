@@ -16,7 +16,11 @@ cd "$(dirname "$0")/.."
 
 new=$1
 
-for f in package.json apps/web/package.json; do
+# Only manifests that declare a version are stamped. The workspace root
+# `package.json` has none on purpose (it carries `packageManager` and nothing else),
+# so it is not in this list: naming it here printed "declares no version" on every
+# release and read like a failure.
+for f in apps/web/package.json; do
   [ -f "$f" ] || continue
   if ! grep -q '"version"[[:space:]]*:' "$f"; then
     printf 'release hook: %s declares no version, not stamped\n' "$f"
