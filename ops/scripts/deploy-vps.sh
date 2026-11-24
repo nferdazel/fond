@@ -88,8 +88,14 @@ EOF
 # while the same digest passed seconds later. Bounded retry, then the same
 # fail-closed abort as before — an unverified digest is never tagged, and a
 # registry that never answers is not a pass.
-COSIGN_ATTEMPTS="${COSIGN_ATTEMPTS:-5}"     # 5 x 3s = 15s of tolerance
-COSIGN_RETRY_DELAY="${COSIGN_RETRY_DELAY:-3}"
+#
+# 15s was too tight and cost a deploy on 2026-11-24: the `Image: api` job reported
+# `Sign the digest: success`, the deploy still failed five verifies in 15s, and the
+# same digest verified by hand a minute later. A signature that exists only after
+# the registry has propagated it is not a lie about the image, so the window is
+# wider now — still bounded, and still fail-closed when it runs out.
+COSIGN_ATTEMPTS="${COSIGN_ATTEMPTS:-10}"    # 10 x 6s = 60s of tolerance
+COSIGN_RETRY_DELAY="${COSIGN_RETRY_DELAY:-6}"
 verify_signature() {
   local digest="$1" attempt=1
   while :; do

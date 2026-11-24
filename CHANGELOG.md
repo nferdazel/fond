@@ -12,6 +12,17 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+### Fixed
+
+- Deploy: the cosign retry window was 15 seconds, and a signature that exists but
+  has not propagated through the registry yet is not a bad image. On 2026-11-24 the
+  `Image: api` job reported `Sign the digest: success`, the deploy failed five
+  verifies inside 15s, and the same digest verified by hand a minute later. The
+  window is 10 attempts of 6s now, still bounded and still fail-closed when it runs
+  out: an unverified digest is never tagged. Measured twice on qouver1: the deploy
+  that had failed this way went through on a rerun, and the next release deployed
+  first try.
+
 ## [0.2.5] - 2026-11-24
 
 ### Fixed
