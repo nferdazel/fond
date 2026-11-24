@@ -107,7 +107,7 @@
       <span class="door-dot accent" style="--d: 26px"></span>
       <span class="door-dot filled" style="--d: 34px"></span>
     </div>
-    <p class="door-stamp">fond.qouver.com · v5</p>
+    <p class="door-stamp">fond.qouver.com · v6</p>
   </div>
 </div>
 
