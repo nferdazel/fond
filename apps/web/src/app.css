@@ -1,46 +1,95 @@
-/* fond: design tokens & foundations (v5: Shift Console). Lihat DESIGN.md.
-   Direction A: light, cool grey canvas, hairline rules, one blue accent,
-   geometric sans for text and a tabular mono for every number. No webfont:
-   the stack is the system's own, so nothing is fetched at runtime. */
+/* fond: design tokens & foundations (v6: Ink and whitespace). See DESIGN.md.
+   Direction B: the page is a printed statement. No borders, no fills, no rules;
+   hierarchy comes from three type sizes, two weights and space on a 12-column
+   grid. One colour on the screen means "this is late": --mark.
+   One webfont ships locally (Newsreader, OFL 1.1); nothing is fetched at runtime. */
+
+/* Newsreader 300 (display) and 400 (text), subset to Latin. Root-absolute URLs
+   so the emitted CSS resolves from any _app/immutable/assets depth. */
+@font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url('/fonts/newsreader-display-300.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/newsreader-text-400.woff2') format('woff2');
+}
+
+/* Two metric-matched fallbacks, one per optical size: a single size-adjust
+   cannot match both faces, and a missed font must not move the page. */
+@font-face {
+  font-family: 'Newsreader Fallback';
+  src: local('Georgia'), local('Georgia Regular');
+  size-adjust: 95.8%;
+  ascent-override: 76%;
+  descent-override: 27.6%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Newsreader Display Fallback';
+  src: local('Georgia'), local('Georgia Regular');
+  size-adjust: 99.2%;
+  ascent-override: 74%;
+  descent-override: 26.8%;
+  line-gap-override: 0%;
+}
 
 :root {
   /* Surfaces */
-  --canvas: #eff1f4;
+  --canvas: #fbfbfa;
   --surface: #ffffff;
-  --surface-2: #f6f7f9;
+  --surface-2: #f4f4f2;
 
   /* Ink */
-  --text: #12161c;
-  --text-muted: #59616e;
+  --text: #111111;
+  --text-muted: #6b6b68;
   /* Aliases used by newer components. */
   --ink: var(--text);
   --muted: var(--text-muted);
 
-  /* Rules */
-  --line: #d3d8df;
-  --line-strong: #b9c0ca;
-  /* The boundary of a control, not a decorative rule: 3:1 on every surface it
-     can land on (WCAG 1.4.11). --line-strong is 1.8:1 and loses the box. */
-  --control-line: #838b97;
-
-  /* One accent, and what it means: this is the thing to look at. */
-  --accent: #163ca8;
-  --accent-contrast: #ffffff;
-  --accent-soft: #e7ecfb;
-  --on-accent: var(--accent-contrast);
-
-  --danger: #b02a20;
-  --danger-soft: #fae7e5;
+  /* One colour with a meaning: this is late, or this is destructive. */
+  --mark: #a3261b;
   --ok: #0e7a4a;
-  --ok-soft: #e4f2ea;
-  --focus: #163ca8;
 
-  /* Shape: instrument panels are square-ish. */
-  --radius-sm: 2px;
-  --radius-md: 2px;
-  --radius-lg: 4px;
+  /* Rules exist as tokens but draw nothing in v6. A border of `none` is a
+     no-op, so screens not rebuilt yet lose their rules without being edited. */
+  --line: 0 none;
+  --line-strong: 0 none;
+  --rule-ink: 0 none;
+  --rule-hair: 0 none;
+
+  /* The boundary of a control, not a decorative rule: 3:1 on every surface it
+     can land on (WCAG 1.4.11). */
+  --control-line: #8f8880;
+
+  /* Aliases kept so the existing call sites do not all have to move at once. */
+  --accent: var(--text);
+  --accent-contrast: var(--canvas);
+  --accent-soft: transparent;
+  --on-accent: var(--accent-contrast);
+  --danger: var(--mark);
+  --danger-soft: transparent;
+  --ok-soft: transparent;
+  --focus: var(--text);
+
+  /* Floating objects are the only ones allowed a fill and a shadow. */
+  --scrim: rgba(17, 17, 17, 0.34);
+  --shadow-float: 0 18px 48px -12px rgba(17, 17, 17, 0.26);
+
+  /* Shape: nothing is rounded. */
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
   --border-width: 1px;
-  --border-accent: 2px solid var(--accent);
+  --border-accent: 0 none;
 
   /* Spacing */
   --space-1: 0.25rem;
@@ -50,30 +99,45 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
   --space-7: 3rem;
+  --space-8: 4rem;
+  --space-9: 6rem;
 
-  /* Layout & rules: bands opened by a hairline, a page by a 2px ink rule. */
-  --measure: 88rem;
-  --rule-ink: 2px solid var(--text);
-  --rule-hair: 1px solid var(--line);
+  /* Layout */
+  --measure: 74rem;
+  --page-pad: clamp(1.5rem, 5vw, 3.5rem);
+  --grid-gutter: 1.5rem;
 
-  /* Type: geometric sans + tabular mono, both from the system. */
+  /* Control heights: three, not the five that drifted in v5. */
+  --control-sm: 28px;
+  --control-md: 34px;
+  --control-touch: 44px;
+
+  /* Type: sans for text and numbers, serif for display, mono for machine strings. */
   --font-sans:
     'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
     sans-serif;
+  --font-serif:
+    'Newsreader', 'Newsreader Fallback', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-serif-display:
+    'Newsreader', 'Newsreader Display Fallback', 'Iowan Old Style', 'Palatino Linotype', Georgia,
+    serif;
   --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, 'Cascadia Mono', Consolas, monospace;
 
-  /* Type: six steps, ratio 1.25. Nothing outside this file sets a size. */
+  /* Type: six steps from v5 plus micro and display. Nothing outside this file
+     sets a size. */
+  --fs-micro: 0.6875rem;
   --fs-data: 0.8125rem;
   --fs-body: 0.9375rem;
   --fs-h3: 1.125rem;
   --fs-h2: 1.5rem;
   --fs-h1: 2rem;
+  --fs-display: clamp(2.5rem, 1.4rem + 4.6vw, 5.75rem);
   --fs-figure: clamp(2.75rem, 1.6rem + 3.6vw, 4.5rem);
 
   /* Tracking follows the step: tight only where the size can carry it. */
   --tracking-data: -0.01em;
   --tracking-heading: -0.02em;
-  --tracking-display: -0.035em;
+  --tracking-display: -0.025em;
   --leading-body: 1.5;
   --leading-heading: 1.2;
 
@@ -84,27 +148,20 @@
 }
 
 [data-theme='dark'] {
-  --canvas: #0f1216;
-  --surface: #14171c;
-  --surface-2: #1a1e24;
+  --canvas: #0c0c0b;
+  --surface: #141413;
+  --surface-2: #1a1a18;
 
-  --text: #e8ebef;
-  --text-muted: #98a1ad;
+  --text: #f1f0ed;
+  --text-muted: #8e8e88;
 
-  --line: #2a3038;
-  --line-strong: #3a424d;
-  --control-line: #5f6a7b;
-
-  --accent: #7d9bff;
-  --accent-contrast: #0f1216;
-  --accent-soft: #1c2438;
-  --on-accent: var(--accent-contrast);
-
-  --danger: #f08a80;
-  --danger-soft: #2a1a18;
+  --mark: #f08475;
   --ok: #4fc08a;
-  --ok-soft: #14251c;
-  --focus: #7d9bff;
+
+  --control-line: #756f66;
+
+  --scrim: rgba(0, 0, 0, 0.62);
+  --shadow-float: 0 18px 48px -12px rgba(0, 0, 0, 0.7);
 
   color-scheme: dark;
 }
@@ -129,6 +186,7 @@ body {
   background-color: var(--canvas);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* A stray 600 on the serif must not fake a weight we did not ship. */
   font-synthesis-weight: none;
 }
 
@@ -138,29 +196,29 @@ h3,
 h4 {
   margin: 0;
   line-height: var(--leading-heading);
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: var(--tracking-heading);
   color: var(--text);
 }
 
-/* Band label: the name of a band, in sentence case at data size. It carries a
-   rule and a right-aligned figure, not a costume. */
+/* The label above a figure and a table's column heads: the only uppercase the
+   app allows. */
 .band-label {
-  font-size: var(--fs-data);
-  letter-spacing: var(--tracking-data);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   color: var(--text-muted);
   font-weight: 500;
   line-height: var(--leading-heading);
 }
 
-/* A band opened by a rule: name left, the count or time right, on one line. */
+/* A band: its name and its count share a baseline, nothing under them. */
 .band-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-3);
-  border-top: 1px solid var(--line-strong);
-  padding-top: var(--space-2);
+  padding: 0;
 }
 
 .band-head .band-figure {
@@ -175,7 +233,7 @@ h4 {
    amounts on the right in tabular figures. */
 .cell-primary {
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text);
 }
 
@@ -203,9 +261,14 @@ h4 {
   white-space: nowrap;
 }
 
-.mono,
-.tabular {
+/* Machine strings only: an invoice number, a port, a revision. Money and
+   counts are sans tabular (see .tabular). */
+.mono {
   font-family: var(--font-mono);
+  font-size: var(--fs-data);
+}
+
+.tabular {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
 }
@@ -213,40 +276,36 @@ h4 {
 a {
   color: var(--accent);
   text-decoration-thickness: 1px;
-  text-underline-offset: 2px;
+  text-underline-offset: 4px;
 }
 
 a:hover {
-  color: color-mix(in srgb, var(--accent) 78%, var(--text));
+  text-decoration-thickness: 2px;
 }
 
-/* Focus: a 2px accent ring, offset onto the surface behind it. */
+/* Focus: a 2px ink ring, offset onto whatever is behind it. */
 :focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
+  outline: 2px solid var(--text);
+  outline-offset: 4px;
+  border-radius: 0;
 }
 
 .skip-link {
   position: absolute;
-  left: var(--space-4);
-  top: -4rem;
+  left: var(--page-pad);
+  top: -5rem;
   z-index: 100;
   background: var(--surface);
   color: var(--text);
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--line-strong);
-  border-top: 2px solid var(--accent);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--control-line);
   font-size: var(--fs-data);
   text-decoration: none;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   transition: top var(--motion);
 }
 
 .skip-link:focus {
-  top: var(--space-4);
+  top: var(--space-3);
 }
 
 input,
@@ -257,94 +316,102 @@ button {
   font-size: var(--fs-body);
 }
 
+/* A field is a line under its value: no fill, no box, no radius. */
 input:not([type='checkbox']):not([type='radio']),
 select,
 textarea {
   width: 100%;
-  padding: 0.5rem 0.625rem;
+  padding: var(--space-2) 0;
   color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--control-line);
-  border-radius: var(--radius-sm);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--control-line);
+  border-radius: 0;
   transition:
     border-color var(--motion),
-    box-shadow var(--motion),
-    background-color var(--motion);
+    border-width var(--motion);
 }
 
-input:not([type='checkbox']):not([type='radio']):focus,
-select:focus,
-textarea:focus {
-  border-color: var(--accent);
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-  box-shadow: none;
+input:not([type='checkbox']):not([type='radio']):hover,
+select:hover,
+textarea:hover {
+  border-bottom-color: var(--text);
 }
 
+input:not([type='checkbox']):not([type='radio']):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-bottom: 2px solid var(--text);
+  outline: 2px solid var(--text);
+  outline-offset: 4px;
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  color: var(--text-muted);
+  border-bottom-color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+/* A button is text. One exception, the form's primary submit, is the only
+   filled control in the app. */
 button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
   min-height: 34px;
-  padding: 0.4rem 0.75rem;
-  border: 1px solid var(--control-line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
   color: var(--text);
   font-weight: 500;
   letter-spacing: -0.005em;
   cursor: pointer;
   transition:
-    background-color var(--motion),
-    border-color var(--motion),
-    color var(--motion),
-    transform 90ms ease-out,
-    box-shadow 90ms ease-out;
+    opacity var(--motion),
+    color var(--motion);
 }
 
-/* One motion verb for every control: snap, short and downward. A press has to
-   look pressed, or the control only ever answers on hover. */
-button:active,
-a.btn-link:active,
-a.action-btn:active {
-  transform: translateY(1px);
-  box-shadow: inset 0 1px 0 rgb(0 0 0 / 0.06);
+button:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 5px;
 }
 
-button:hover {
-  border-color: var(--text);
+button:active:not(:disabled) {
+  opacity: 0.72;
 }
 
 button.primary {
-  background: var(--accent);
-  color: var(--accent-contrast);
-  border-color: var(--accent);
+  background: var(--text);
+  color: var(--canvas);
+  padding-inline: var(--space-4);
+  font-weight: 500;
 }
 
-/* 78%, not 86%: on #163CA8 a 14% darkening is invisible. The label stays
-   accent-contrast and the button lifts 1px, with no shadow bloom. */
-button.primary:hover {
-  background: color-mix(in srgb, var(--accent) 78%, var(--text));
-  border-color: color-mix(in srgb, var(--accent) 78%, var(--text));
-  color: var(--accent-contrast);
-  transform: translateY(-1px);
+button.primary:hover:not(:disabled) {
+  opacity: 0.86;
+  text-decoration: none;
 }
 
 button.danger {
-  color: var(--danger);
-  border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
-  background: var(--surface);
+  color: var(--mark);
 }
 
-button.danger:hover {
-  background: var(--danger-soft);
-  border-color: var(--danger);
+button.danger:hover:not(:disabled) {
+  text-decoration-thickness: 2px;
 }
 
 button:disabled {
-  opacity: 0.5;
+  color: var(--text-muted);
   cursor: not-allowed;
+}
+
+button.primary:disabled {
+  background: var(--text-muted);
+  color: var(--canvas);
 }
 
 .visually-hidden {
@@ -356,29 +423,23 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* A link that reads as an action: ink text, no box. */
 a.btn-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 32px;
-  padding: 0.25rem 0.6rem;
+  min-height: var(--control-sm);
   font-size: var(--fs-data);
   font-weight: 500;
   color: var(--text);
   text-decoration: none;
-  border: 1px solid var(--control-line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  transition:
-    background-color var(--motion),
-    border-color var(--motion),
-    color var(--motion),
-    transform 90ms ease-out,
-    box-shadow 90ms ease-out;
+  border: 0;
+  background: none;
 }
 
 a.btn-link:hover {
-  border-color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 5px;
 }
 
 /* CRUD layout: content on the left, the form on a fixed rail. */
@@ -389,20 +450,21 @@ a.btn-link:hover {
   align-items: start;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 959px) {
   .crud {
     grid-template-columns: 1fr;
   }
 }
 
-/* A band, not a card: opened by a hairline, closed by whitespace. */
+/* A band, not a card: whitespace separates, no rule opens it. */
 .panel {
-  border-top: 1px solid var(--line-strong);
-  padding: var(--space-4) 0 0;
+  padding: 0;
 }
 
 .panel h2 {
-  font-size: var(--fs-h3);
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: var(--fs-h2);
   margin-bottom: var(--space-3);
   letter-spacing: var(--tracking-heading);
 }
@@ -415,7 +477,7 @@ a.btn-link:hover {
 
 .form-actions {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-3);
   margin-top: var(--space-2);
 }
 
@@ -425,14 +487,9 @@ a.btn-link:hover {
 }
 
 .table-actions button {
-  margin-left: var(--space-1);
-  min-height: 28px;
-  padding: 0.15rem 0.5rem;
+  margin-left: var(--space-3);
+  min-height: var(--control-sm);
   font-size: var(--fs-data);
-}
-
-tr.editing td {
-  background: var(--accent-soft);
 }
 
 .loading,
@@ -440,8 +497,8 @@ tr.editing td {
   color: var(--text-muted);
 }
 
-/* Touch: every control gets a 44 px box. This block sits last on purpose so it
-   wins over the component base rules (a.btn-link and friends declare 32 px). */
+/* Touch: every control gets a 44px box. This block sits last on purpose so it
+   wins over the component base rules. */
 @media (pointer: coarse) {
   button,
   input:not([type='checkbox']):not([type='radio']),
@@ -454,20 +511,17 @@ tr.editing td {
   a.skip-link,
   .seg-btn,
   .wordmark {
-    min-height: 44px;
+    min-height: var(--control-touch);
   }
 }
 
-/* Motion is a courtesy, not the affordance: with it off the press still reads
-   as a press through the fill and the edge, it just stops moving. */
+/* Motion is a courtesy, not the affordance. */
 @media (prefers-reduced-motion: reduce) {
-  button:active,
-  a.btn-link:active,
-  a.action-btn:active {
-    transform: none;
-  }
-
-  button.primary:hover {
-    transform: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

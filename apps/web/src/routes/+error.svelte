@@ -26,11 +26,12 @@
 <style>
   .box {
     max-width: 34rem;
-    margin: var(--space-7) auto;
-    border-top: 2px solid var(--text);
-    padding: var(--space-4) 0 0;
+    margin: var(--space-9) auto;
+    padding: 0;
   }
   h1 {
+    font-family: var(--font-serif);
+    font-weight: 400;
     font-size: var(--fs-h2);
     margin: 0 0 var(--space-2);
     letter-spacing: var(--tracking-heading);

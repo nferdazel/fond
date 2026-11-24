@@ -3,9 +3,9 @@
   import { t } from '$lib/i18n.svelte';
 
   /**
-   * Uniform table shell: dense rows, hairline separators, a hover fill and an
-   * empty state that is a line of text. Adds scope="col" to every <th> and a
-   * hidden <caption> when one is given.
+   * Uniform table shell: no rules, no fills. Rows are separated by padding and
+   * the column heads are the app's one uppercase label. Adds scope="col" to
+   * every <th> and a hidden <caption> when one is given.
    */
   let {
     empty = false,
@@ -36,8 +36,7 @@
 </script>
 
 {#if empty}
-  <!-- An empty state does a job: what is missing, what will appear, the one
-       action that fills it. -->
+  <!-- An empty state does a job: what is missing, then the one action. -->
   <div class="empty">
     <p class="empty-title">{emptyText || t('common.empty')}</p>
     {#if emptyHint}
@@ -77,70 +76,44 @@
   :global(table th),
   :global(table td) {
     text-align: left;
-    padding: 0 0.75rem;
-    font-size: var(--fs-data);
-    height: 44px;
-    border-bottom: 1px solid var(--line);
-    vertical-align: middle;
+    padding: 0 var(--space-4) 0 0;
+    font-size: var(--fs-body);
+    vertical-align: baseline;
   }
 
-  /* Header: mono micro label over a stronger hairline. No fill. */
+  :global(table th:last-child),
+  :global(table td:last-child) {
+    padding-right: 0;
+  }
+
+  /* Column heads: micro, uppercase, tracked. No rule under them. */
   :global(table th) {
-    height: 32px;
-    font-family: var(--font-mono);
+    font-family: var(--font-sans);
     font-weight: 500;
-    font-size: var(--fs-data);
-    letter-spacing: var(--tracking-data);
+    font-size: var(--fs-micro);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
     color: var(--text-muted);
-    border-bottom: 1px solid var(--line-strong);
+    padding-bottom: var(--space-3);
     white-space: nowrap;
   }
 
-  /* The row answers with a 2px accent edge and a fill. surface-2, not surface:
-     the table already sits on surface, so a surface hover is invisible. */
-  :global(table tbody tr) {
-    position: relative;
+  :global(table tbody td) {
+    padding-block: var(--space-3);
+    color: var(--text);
   }
 
-  :global(table tbody tr::before) {
-    content: '';
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: 2px;
-    background: var(--accent);
-    transform: scaleY(0);
-    transform-origin: center;
-    transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  /* Hover answers in ink, not in paint: the row's text goes solid. */
+  :global(table tbody tr:hover td) {
+    color: var(--text);
   }
 
-  :global(table tbody tr:hover) {
-    background: var(--surface-2);
+  :global(table tbody tr:hover .cell-secondary),
+  :global(table tbody tr:hover .cell-secondary-line) {
+    color: var(--text-muted);
   }
 
-  :global(table tbody tr:hover::before) {
-    transform: scaleY(1);
-  }
-
-  :global(table tr:last-child td) {
-    border-bottom: none;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    :global(table tbody tr::before) {
-      transition: none;
-      transform: none;
-      opacity: 0;
-    }
-
-    :global(table tbody tr:hover::before) {
-      opacity: 1;
-    }
-  }
-
-  /* The rule spans the band like every other band head; only the text is
-     held to a readable measure. */
   .empty {
-    border-top: 1px solid var(--line-strong);
     padding: var(--space-5) 0;
     margin: 0;
   }
@@ -154,12 +127,12 @@
   .empty-title {
     margin: 0;
     font-size: var(--fs-body);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text);
   }
 
   .empty-hint {
-    margin: 4px 0 0;
+    margin: var(--space-1) 0 0;
     max-width: 52ch;
     font-size: var(--fs-data);
     color: var(--text-muted);

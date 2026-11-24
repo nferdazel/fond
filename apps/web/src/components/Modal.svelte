@@ -47,9 +47,9 @@
         {#if title}
           <h2>{title}</h2>
         {/if}
-        <button type="button" class="modal-close" onclick={onClose} aria-label={t('common.close')}
-          >×</button
-        >
+        <button type="button" class="modal-close" onclick={onClose} aria-label={t('common.close')}>
+          ×
+        </button>
       </div>
       {@render children()}
     </div>
@@ -60,7 +60,7 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    background: color-mix(in srgb, #0b0e12 48%, transparent);
+    background: var(--scrim);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -71,14 +71,14 @@
   .modal {
     background: var(--surface);
     color: var(--text);
-    border: 1px solid var(--control-line);
-    border-radius: var(--radius-lg);
+    border: 0;
+    border-radius: 0;
     padding: var(--space-5);
     max-width: 30rem;
     width: 100%;
     max-height: 90dvh;
     overflow-y: auto;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.24);
+    box-shadow: var(--shadow-float);
   }
 
   .modal-header {
@@ -88,14 +88,14 @@
     gap: var(--space-3);
     margin: 0 0 var(--space-4);
     padding-bottom: var(--space-3);
-    border-bottom: 1px solid var(--line);
+    border-bottom: 0;
   }
 
   .modal-header h2 {
-    font-size: var(--fs-body);
-    font-weight: 600;
+    font-family: var(--font-serif);
+    font-size: var(--fs-h3);
+    font-weight: 400;
     margin: 0;
-    letter-spacing: var(--tracking-data);
   }
 
   .modal-close {
@@ -112,7 +112,6 @@
 
   .modal-close:hover {
     color: var(--text);
-    border-color: var(--text);
   }
 
   /* A 32px close button is a miss on a phone; the sheet has no other way out
@@ -132,10 +131,7 @@
 
     .modal {
       max-width: 100%;
-      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-      border-left: none;
-      border-right: none;
-      border-bottom: none;
+      border-radius: 0;
       padding: var(--space-4) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
       max-height: 88dvh;
       animation: sheetSlideUp 200ms cubic-bezier(0.16, 1, 0.3, 1);
