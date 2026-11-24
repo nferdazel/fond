@@ -45,6 +45,12 @@ jobs:
       - name: "Preflight: ./task gate"
         run: ./task gate --no-hook
 
+      # `--no-hook` skips task.d/gate.local.sh, and that hook owns the one check
+      # that already shipped broken: apps/api/fond.nimble stayed at 0.1.0 through
+      # v0.2.1 because the release hook never stamped it. Plain text, no setup.
+      - name: "Preflight: manifest versions match VERSION"
+        run: sh ops/scripts/version-check.sh
+
       # The deploy-script test (eight cases: ref guard, readiness gate, pre-deploy
       # dump, image never published, container on the old image, ops events) and
       # no gate ever ran it, so it sat red from the day the digest
