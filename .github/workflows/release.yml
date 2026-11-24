@@ -65,10 +65,19 @@ jobs:
           # The section is `## [X.Y.Z]` or `## [X.Y.Z] - YYYY-MM-DD`; any other `## `
           # heading ends it. `## [` alone was too narrow: the v0.1.0 body ran on into
           # "Areas in service before this file", which is an archive, not notes.
+          # Leading and trailing blank lines are dropped too, because the blank line
+          # that separates two `## ` sections used to become the body's first line.
           awk -v ver="$ver" '
             !inside && ($0 == "## [" ver "]" || index($0, "## [" ver "] - ") == 1) { inside = 1; next }
             inside && /^## / { exit }
-            inside { print }
+            inside { line[++n] = $0 }
+            END {
+              end = n
+              while (end > 0 && line[end] ~ /^[[:space:]]*$/) end--
+              start = 1
+              while (start <= end && line[start] ~ /^[[:space:]]*$/) start++
+              for (i = start; i <= end; i++) print line[i]
+            }
           ' CHANGELOG.md >"$notes"
           if [ -s "$notes" ]; then
             gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$notes"
