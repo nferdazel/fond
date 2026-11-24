@@ -12,6 +12,8 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-11-24
+
 ### Fixed
 
 - Release: `apps/api/fond.nimble` is stamped with the release version. It was
