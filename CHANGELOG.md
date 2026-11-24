@@ -4,8 +4,8 @@ All notable changes to fond are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). This file is maintained by
-hand: there is no tag and no generator, releases ship from `main`, and the commit is the version
-(see the Status section of the README).
+hand. A release cuts the `Unreleased` section into a version heading, bumps `VERSION` and the web
+manifest, and creates an annotated tag (see `./task release` and the Status section of the README).
 
 An entry is written in the same commit as the change it describes. History before 2026-11-18 is
 not reconstructed here; the git history is the record for it.

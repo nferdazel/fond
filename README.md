@@ -23,8 +23,8 @@ This repository is private and holds business data and server operations. It mus
 
 ## Status
 
-Actively built and used. The blog/CMS area is planned and not started. The repository carries no
-`VERSION` file and no tags: it is deployed from `main`, and the commit is the version.
+Actively built and used. The blog/CMS area is planned and not started. It is deployed from `main`,
+and each release carries a `VERSION` file, an annotated `vX.Y.Z` tag and a GitHub release.
 
 ## Architecture
 
