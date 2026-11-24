@@ -12,6 +12,8 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-11-24
+
 ### Fixed
 
 - Release notes no longer carry the blank line that separates two `## ` sections
