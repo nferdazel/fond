@@ -12,6 +12,13 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+### Fixed
+
+- Release notes no longer carry the blank line that separates two `## ` sections
+  as their first line, or the trailing separator as their last. Cosmetic alone,
+  but it is the kind of leftover that makes a generated page look hand-broken.
+  All five releases were rewritten with the corrected extractor.
+
 ## [0.2.3] - 2026-11-24
 
 ### Fixed
