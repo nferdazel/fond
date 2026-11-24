@@ -121,7 +121,13 @@ export async function ensureServer(customUrl?: string): Promise<ServerInstance> 
   });
 
   // Wait for healthz
-  const maxAttempts = 30;
+  // 30 x 100ms = 3s was too short for the case the harness itself creates: it
+  // drops `fond_e2e` first, so the binary applies all 15 migrations before it
+  // listens. Measured on 2026-11-24: 1.3s with a migrated database, over 3.1s with
+  // an empty one, so the harness killed a server that was working correctly and
+  // reported it as "failed to start". 20s keeps the failure real (a binary that
+  // never listens still fails) without racing the migrations it asked for.
+  const maxAttempts = 200;
   for (let i = 0; i < maxAttempts; i++) {
     try {
       const res = await fetch(`${baseUrl}/api/ping`);
@@ -135,7 +141,9 @@ export async function ensureServer(customUrl?: string): Promise<ServerInstance> 
     await new Promise((r) => setTimeout(r, 100));
     if (i === maxAttempts - 1) {
       child.kill('SIGKILL');
-      throw new Error(`[ServerManager] fond-api failed to start on port ${port} within 3s`);
+      throw new Error(
+        `[ServerManager] fond-api failed to start on port ${port} within ${maxAttempts / 10}s`,
+      );
     }
   }
 

@@ -12,6 +12,15 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+### Fixed
+
+- E2E harness: the startup budget was 3 seconds, and the harness itself is what
+  makes that too short — it drops `fond_e2e` first, so the binary applies all 15
+  migrations before it listens. Measured on 2026-11-24: 1.3s against a migrated
+  database, over 3.1s against an empty one. The harness then killed a server that
+  was working correctly and reported "failed to start", which blocked the release
+  gate for v0.2.7. The budget is 20s now, and the message states the real number.
+
 ### Changed
 
 - API dependencies are pinned exactly: `db_connector == 0.1.0` and `nimcrypto ==
@@ -23,8 +32,6 @@ not reconstructed here; the git history is the record for it.
   a byte-identical copy of the server repo's, so the rule is fixed there, not here.
   Both exact versions resolve to the commits the image was already built from,
   checked by resolving them into an empty nimble directory.
-
-### Fixed
 
 - CI: Dependabot pull requests no longer run the two image builds. They can push
   neither image, and they spent two cold docker builds proving what the `api` and
