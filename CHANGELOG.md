@@ -12,6 +12,8 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-11-24
+
 ### Fixed
 
 - Deploy retention: `:prev` no longer collapses onto `:local`. A second deploy of
