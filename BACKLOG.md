@@ -9,8 +9,11 @@ Hanya **item terbuka**. Pekerjaan selesai tidak dicatat di sini (lihat riwayat g
 
 ## Teknis
 
-- [ ] **A12 — Composable `createCrudStore`.** Pertimbangkan hanya bila pola CRUD
-  terbukti berulang ≥3 modul (lihat `AGENTS.md` §3).
+- [ ] **Ukuran halaman — pecah saat sentuh berikutnya.** Halaman terbesar
+  `server` (1502 baris), `invoice` (1377), `work` (782); kerangka
+  `routes/+layout.svelte` 559 dan `components/ServerScene.svelte` 614. Aturan:
+  **pecah per halaman saat feature pass berikutnya menyentuhnya**, bukan rewrite
+  khusus demi baris. Detail alasan di "Keputusan sadar (audit 2026-11-25)".
 
 ## Monitoring — catatan
 
@@ -28,6 +31,82 @@ Hanya **item terbuka**. Pekerjaan selesai tidak dicatat di sini (lihat riwayat g
   no-op bila kosong). Uptime Kuma sudah dihapus total (2026-10-06).
 - Keputusan pemilik: **watchdog luar box diabaikan** — risiko "seluruh box mati
   tanpa alarm" diterima sadar. Kodenya tetap ada untuk diaktifkan kapan saja.
+
+## Keputusan sadar (audit 2026-11-25)
+
+### Tidak ada `createCrudStore` — duplikasi CRUD lebih murah (F-10)
+
+A12 ditutup: **tidak** dibuat. Bukti dari tiga halaman (baris per 2026-11-25):
+
+| Halaman | Baris | Test | Panggilan API |
+|---|---|---|---|
+| `routes/work/+page.svelte` | 782 | `page.test.ts` 66 | 5 `clientApi`/`projectApi`, 2 muat paralel |
+| `routes/invoice/+page.svelte` | 1377 | `page.test.ts` 167 | 8 `invoiceApi`, ledger + modal + pembayaran |
+| `routes/server/+page.svelte` | 1502 | `page.test.ts` 158 | 3 sumber (`status`, `list`, `incidents`) |
+
+Yang benar-benar berulang cuma kerangka ~6 baris (`cached = api.getCached()` →
+`$state(cached ?? [])` → `loading` → `error` → `async function load`). Yang
+berbeda adalah **semantik gagal**, dan justru itu yang diuji:
+
+- `work`: `Promise.allSettled` per sumber; jumlah project tidak boleh tampil 0
+  saat fetch gagal tanpa cache.
+- `server`: tiap sumber punya pesan gagal sendiri (`statusFailed` /
+  `monitorsFailed` / `incidentsFailed`) supaya satu 500 tidak mengosongkan dua
+  bagian lain.
+- `invoice`: hapus baris optimistis dengan rollback, status, dan pembayaran.
+
+Store bersama harus mengekspos tiga model error yang berbeda plus optimistic
+update opsional — lebih besar daripada 18 baris yang ia hemat, dan test yang ada
+sudah mengunci perilaku tiap halaman dengan biaya rendah. `AGENTS.md` §3
+mensyaratkan pola terbukti di ≥3 modul **dengan bentuk yang sama**; di sini
+bentuknya tidak sama.
+
+### Ukuran halaman (F-09)
+
+`server` 1502, `invoice` 1377, `work` 782, `+layout` 559, `ServerScene` 614
+baris — semuanya masih bisa dibaca, tapi sudah melewati titik nyaman. Aturan:
+pecah **per halaman** ketika halaman itu disentuh untuk fitur berikutnya
+(ekstrak bagian yang berubah ke komponen), tanpa rewrite khusus demi angka.
+Rewrite terpisah pada halaman yang sedang stabil hanya memindahkan risiko.
+
+### Cookie `Version=1` dipertahankan (F-16)
+
+Atribut RFC 2109 itu diabaikan RFC 6265 dan tidak mengubah perilaku browser,
+tetapi ia ada di 54 berkas golden. Menghapusnya berarti mengubah kontrak demi
+nol keamanan; dicatat sebagai risiko diterima, bukan utang.
+
+### Tidak ada rate limit umum untuk endpoint terautentikasi (F-17)
+
+Hanya login (20/menit/IP) dan ops ingest yang dibatasi. Endpoint sesi
+single-owner, dan pembatas per-sesi akan menambah state bersama yang harus
+akurat di bawah SSE + PDF. Bila PDF menjadi beban, batasi **hanya**
+`POST /api/invoices/{id}/pdf`; jangan bangun limiter umum sebelum ada angkanya.
+
+### Komentar kode baru berbahasa Inggris (F-18)
+
+Komentar lama berbahasa Indonesia dan repo konsisten; **jangan** ditulis ulang
+massal. Komentar baru di `apps/api` dan `apps/web` memakai bahasa Inggris,
+dokumen internal tetap Indonesia (sesuai standar workspace).
+
+## Perkakas frontend (sejak 2026-11-25)
+
+- **ESLint** flat config (`apps/web/eslint.config.js`): `js` recommended +
+  typescript-eslint recommended + `svelte/flat-recommended`. Tanpa rule type-aware
+  (svelte-check sudah membangun program sendiri). Ikut `./task check:web`.
+- **Coverage** report-only: `npm run test:coverage` (`@vitest/coverage-v8`),
+  ambang **tidak** ditegakkan. Angka awal 2026-11-25: statements 51.4%, branches
+  41.3%, functions 49.0%, lines 53.8% (`src/**` non-test; `.svelte` tidak
+  terinstrumentasi provider V8, jadi angka ini hanya TS/runes module).
+- **Coverage backend** juga report-only: `./task coverage` menjalankan suite
+  offline dengan `--coverage --lineDir:on` lalu `apps/api/tests/coverage.py`
+  membaca `gcov` (tanpa `--lineDir:on`, gcov melaporkan berkas C di nimcache,
+  bukan `.nim`). Angka awal 2026-11-25: **83.9% baris** dari 19 berkas `src/`
+  yang tersentuh suite offline. Berkas yang hanya diuji suite DB (repository,
+  service billing) tidak muncul sampai `--all` ikut diinstrumentasi.
+- Tidak ada rule yang diturunkan ke `warn`: temuan awal 25, semuanya diperbaiki
+  di sumber atau diakui lewat opsi yang memang konvensinya
+  (`argsIgnorePattern: '^_'`, `no-empty` `allowEmptyCatch`, dua `eslint-disable`
+  untuk href non-route: URL PDF API dan endpoint monitor eksternal).
 
 ## Keputusan sadar (audit 2026-10-12)
 
