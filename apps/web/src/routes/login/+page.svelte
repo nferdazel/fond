@@ -3,6 +3,8 @@
   import { ApiError } from '$lib/api';
   import { t } from '$lib/i18n.svelte';
   import { goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
+  import { APP_VERSION } from '$lib/version';
 
   let username = $state('');
   let password = $state('');
@@ -23,7 +25,7 @@
       } else {
         await auth.login(username, password);
       }
-      await goto('/');
+      await goto(resolve('/'));
     } catch (err) {
       error = err instanceof ApiError ? err.message : t('auth.error');
     } finally {
@@ -107,7 +109,7 @@
       <span class="door-dot accent" style="--d: 26px"></span>
       <span class="door-dot filled" style="--d: 34px"></span>
     </div>
-    <p class="door-stamp">fond.qouver.com · v6</p>
+    <p class="door-stamp">fond.qouver.com · v{APP_VERSION}</p>
   </div>
 </div>
 
