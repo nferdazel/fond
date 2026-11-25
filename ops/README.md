@@ -83,6 +83,7 @@ push main → GitHub webhook → ops/scripts/deploy-vps.sh (di VPS)
    CREATE DATABASE fond OWNER fond_app;
    ```
    (Bukan schema baru di DB lain — mengikuti pola `bm`/`cbs`/`sds`/`skyward`.)
+   Blok ini membuat `fond_app` **pemilik** database; lihat bagian "Hak akses database" untuk target dan SQL pemisahan role migrasi (belum dijalankan).
    Tabel dibuat otomatis oleh runner migrasi app saat start (menulis ke tabel
    `flyway_schema_history` — nama tabel warisan Flyway, sengaja dipertahankan
    agar riwayat migrasi lama tetap terbaca).
@@ -109,6 +110,180 @@ jadi salin langsung ke tempat rahasianya saat itu juga.
 Dengan kontainer yang sudah jalan: `podman exec <container> /app/fond ops-token issue <app>`
 (atau `rotate`). Rotasi memperbarui baris yang sama karena `ops_app.name` UNIQUE;
 `revoke` menghapus barisnya.
+
+## Hak akses database
+
+Keadaan di bawah ini **diukur** di `qouver-postgres` pada 2026-11-25 23:19 WIB
+(PostgreSQL 19.0), bukan disalin dari rencana. Perintah pengukurnya ada di akhir
+bagian ini.
+
+| Aspek | Keadaan sekarang (2026-11-25) |
+|---|---|
+| Role aplikasi | `fond_app` — LOGIN, tanpa SUPERUSER / CREATEDB / CREATEROLE / BYPASSRLS |
+| Role lain berawalan `fond` | tidak ada; hanya `fond_app` |
+| Pemilik database `fond` | `fond_app` |
+| Pemilik schema `public` | `pg_database_owner`, yaitu pemilik DB — jadi efektif `fond_app` |
+| `nspacl` schema `public` | `{pg_database_owner=UC/pg_database_owner,=U/pg_database_owner}` |
+| `CREATE` di schema `public` untuk `fond_app` | ya (`has_schema_privilege` = true) |
+| Tabel | 17 tabel, semuanya milik `fond_app`, termasuk `flyway_schema_history` |
+| View di `public` | 2 view `pg_stat_statements*` milik `qouver`, tidak terkait app |
+| Hak `fond_app` per tabel | SELECT, INSERT, UPDATE, DELETE, **TRUNCATE**, **REFERENCES**, **TRIGGER** di 17 dari 17 tabel |
+| Sequence | 15, semuanya milik `fond_app`, tanpa GRANT eksplisit (dipakai sebagai pemilik) |
+| DEFAULT PRIVILEGES | tidak ada (`pg_default_acl` kosong) |
+| Keanggotaan role | tidak ada |
+
+Artinya role runtime saat ini adalah **pemilik** database, schema dan seluruh objek,
+sehingga ia memegang DDL penuh: `TRUNCATE`, `REFERENCES`, `TRIGGER`, dan `CREATE`
+di schema. Batas "least privilege" belum ada sama sekali; yang membatasi hanya
+fakta bahwa `fond_app` bukan superuser.
+
+### Target
+
+| Aspek | Target |
+|---|---|
+| Role migrasi | `fond_migrator` — pemilik database, schema, tabel dan sequence; hanya dipakai langkah migrasi |
+| Role runtime | `fond_app` — bukan pemilik apa pun; SELECT, INSERT, UPDATE, DELETE pada tabel app, USAGE+SELECT pada sequence |
+| DDL | tidak mungkin lewat `fond_app`: tanpa `CREATE` di schema, tanpa TRUNCATE/REFERENCES/TRIGGER |
+| Objek baru | otomatis mewarisi hak runtime lewat `ALTER DEFAULT PRIVILEGES FOR ROLE fond_migrator` |
+| Riwayat migrasi | `flyway_schema_history` hanya ditulis role migrasi; proses runtime tidak membukanya (runner membaca/menulis tabel itu hanya saat migrasi jalan) |
+
+### SQL yang harus dijalankan, berurutan
+
+> **Belum dijalankan (2026-11-25).** Alasan: push masih dibekukan, dan
+> `fond-api` di produksi masih menjalankan migrasi pada koneksi runtime
+> (`FOND_MIGRATIONS_DIR=/migrations`, `DB_USER=fond_app` di
+> `/srv/qouver/apps/fond/env/fond-api.env`). Mencabut hak sebelum langkah migrasi
+> dipisah akan membuat start container berikutnya gagal di runner migrasi.
+>
+> **Aturan urutan, jangan dibalik:** (1) deploy dulu kode yang memisahkan langkah
+> migrasi ke kredensial `fond_migrator` — tanpa unit baru: `fond.nim` membuka
+> koneksi migrasi sendiri bila `FOND_MIGRATION_DB_USER` diisi, menjalankan
+> migrasi di sana, lalu **menutupnya sebelum server menerima request**. Pool
+> runtime tetap memakai `DB_USER`/`DB_PASSWORD` (DML saja). Tambahkan di
+> `/srv/qouver/apps/fond/env/fond-api.env` (mode 600):
+> `FOND_MIGRATION_DB_USER=fond_migrator` + `FOND_MIGRATION_DB_PASSWORD=<password migrator>`;
+> (2) deploy satu kali dan pastikan log start berbunyi
+> `migrasi (fond_migrator): N diterapkan` dan app tetap melayani; (3) baru
+> jalankan blok DCL ini; (4) buktikan DDL ditolak lewat probe di bawah.
+>
+> Catatan jujur soal bunyi aturannya: "REVOKE hanya setelah migrasi di bawah
+> `fond_app` terbukti gagal" tidak bisa dieksekusi apa adanya di satu database,
+> karena `CREATE` oleh `fond_app` tetap berhasil sampai haknya dicabut. Padanan
+> yang benar dan bisa dibuktikan: **sebelum** DCL, buktikan migrasi berjalan
+> dengan role migrasi (satu baris log di atas, dan `DB_USER` tidak lagi muncul
+> sebagai pemilik objek baru); **sesudah** DCL, buktikan DDL dari koneksi runtime
+> ditolak. Kalau bukti negatif itu wajib ada sebelum produksi disentuh, jalankan
+> blok DCL ini dulu pada klon sekali pakai dari dump.
+>
+> Jalur mundur: hapus `FOND_MIGRATION_DB_USER`/`_PASSWORD` dari env dan restart.
+> App kembali menjalankan migrasi pada koneksi runtime — hanya berarti lagi bila
+> blok DCL di bawah **belum** dijalankan; sesudahnya, migrasi memang harus lewat
+> role migrasi.
+
+```sql
+-- 0. Prasyarat: langkah migrasi sudah terpisah dan sudah terbukti (lihat aturan urutan).
+
+-- 1. Role migrasi terpisah (password kuat, disimpan hanya di env server).
+CREATE ROLE fond_migrator LOGIN PASSWORD '<password-kuat>';
+
+-- 2. Pindahkan kepemilikan tingkat database dan schema.
+ALTER DATABASE fond OWNER TO fond_migrator;
+ALTER SCHEMA public OWNER TO fond_migrator;
+
+-- 3. Pindahkan kepemilikan seluruh objek milik fond_app (tabel + sequence).
+--    REASSIGN OWNED mencabut hak yang dimiliki/diberikan role lama; sisanya
+--    dirapikan langkah 4. Jalankan hanya saat terhubung ke DB fond.
+REASSIGN OWNED BY fond_app TO fond_migrator;
+
+-- 4. Pasang ulang hak runtime secara minimal.
+REVOKE ALL ON ALL TABLES    IN SCHEMA public FROM fond_app;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM fond_app;
+REVOKE ALL ON SCHEMA public FROM fond_app;
+GRANT USAGE ON SCHEMA public TO fond_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO fond_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO fond_app;
+
+-- 5. Objek baru dari role migrasi otomatis memberi hak runtime yang sama.
+ALTER DEFAULT PRIVILEGES FOR ROLE fond_migrator IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO fond_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE fond_migrator IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO fond_app;
+```
+
+Bedakan dua hal: `REASSIGN OWNED` memindahkan **kepemilikan**, sedangkan
+`REVOKE`/`GRANT` di langkah 4 memasang **hak akses efektif**. Setelah langkah 3,
+jalankan ulang empat query pengukur di bawah; jangan menganggap ACL-nya sudah
+bersih tanpa membacanya.
+
+Verifikasi sesudahnya, semuanya harus menjawab sesuai target:
+
+```sql
+-- pemilik database harus fond_migrator
+select datname, pg_get_userbyid(datdba) from pg_database where datname='fond';
+-- semua harus 'false'
+select has_schema_privilege('fond_app','public','CREATE');
+select has_table_privilege('fond_app','public.client','TRUNCATE');
+select has_table_privilege('fond_app','public.client','TRIGGER');
+select has_table_privilege('fond_app','public.client','REFERENCES');
+-- harus hanya SELECT,INSERT,UPDATE,DELETE
+select distinct privilege_type from information_schema.role_table_grants
+ where grantee='fond_app' and table_schema='public' order by 1;
+```
+
+Probe yang membuktikan jalur lama sudah mati (dijalankan **setelah** langkah 5,
+harus gagal dengan `permission denied`):
+
+```sql
+-- sebagai fond_app
+create table public.zz_perm_probe (id int);
+```
+
+Pengukur keadaan sekarang (read-only):
+
+```sql
+select rolname,rolsuper,rolcreatedb,rolcreaterole from pg_roles where rolname like 'fond%';
+select datname, pg_get_userbyid(datdba) from pg_database where datname='fond';
+select nspname, pg_get_userbyid(nspowner), nspacl from pg_namespace where nspname='public';
+select table_name, string_agg(privilege_type, ',') from information_schema.role_table_grants
+ where grantee='fond_app' group by table_name order by 1;
+```
+
+## Log
+
+Nilai di bawah ini dibaca dari konfigurasi **efektif** `systemd-journald` di
+qouver1 (Rocky Linux 9.9, systemd 252) pada 2026-11-25 23:20 WIB.
+
+| Setelan | Nilai | Berkas |
+|---|---|---|
+| `Storage` | `persistent` | `/etc/systemd/journald.conf.d/90-qouver.conf` |
+| `SystemMaxUse` | `500M` | `/etc/systemd/journald.conf.d/90-cap.conf` |
+| `SystemMaxFileSize` | `50M` | `90-cap.conf` |
+| `MaxRetentionSec` | `30day` | `90-qouver.conf` |
+| `RuntimeMaxUse` | tidak diset eksplisit (`RuntimeMaxUSec=infinity`) | konfigurasi efektif |
+| Pemakaian sekarang | 495M di `/var/log/journal`, 25 berkas `.journal` | `du -sh`, `journalctl --disk-usage` |
+| Rentang tersimpan | 2026-11-20 19:41 WIB s/d 2026-11-25 23:20 WIB (±5 hari) | `journalctl` entri terlama/terbaru |
+| Disk `/` | 79G total, 24G terpakai, 52G bebas (32%) | `df -h` |
+| `/run` | 1.5G, 516K terpakai | `df -h` |
+
+`/etc/systemd/journald.conf` sendiri hanya berisi `Audit=`. Semua batas ada di
+dua drop-in; jangan menambahkan nilai yang sama di berkas utama karena akan
+bertabrakan dengan drop-in.
+
+Yang perlu diketahui: cap ukuran **menang lebih dulu** daripada retensi waktu.
+Pemakaian 495M dari 500M berarti journal sudah berputar pada batas ukuran, jadi
+`MaxRetentionSec=30day` hanya nominal — riwayat nyata yang tersedia ±5 hari.
+Penyumbang terbesar 24 jam terakhir: `user@1001.service` (container rootless,
+±116 ribu baris), `sshd.service`, `user@0.service`, lalu identifier container
+`majadu-api` dan `fond-api`. Kalau nanti perlu riwayat lebih panjang, naikkan
+`SystemMaxUse` (disk masih 52G bebas) sebelum menyentuh retensi.
+
+Pengiriman log terpusat (rsyslog/vector ke host lain) **belum diperlukan** pada
+skala ini (ISO 27001 A.8.15): satu host, satu journal persisten, log aplikasi
+juga ditulis ke log container masing-masing, dan tidak ada kebutuhan korelasi
+antar-host. Yang lebih berguna lebih dulu: alarm untuk kejadian yang diawasi
+`ops_event`, karena journal lokal memang dirancang hilang. Tinjau ulang bila
+muncul host kedua, atau bila ada insiden yang harus ditelusuri melewati jendela
+5 hari.
 
 ## Health
 
