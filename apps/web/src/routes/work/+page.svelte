@@ -111,6 +111,14 @@
     return count === 1 ? t('work.clientProjectOne') : t('work.clientProjects', { count });
   }
 
+  // A <details> ignores Escape, so the row menu would stay open while every
+  // other floating object on the page closes. One window handler, no per-row code.
+  function closeRowMenuOnEscape(e: KeyboardEvent) {
+    if (e.key !== 'Escape') return;
+    const open = document.querySelector<HTMLDetailsElement>('.row-menu[open]');
+    if (open) open.open = false;
+  }
+
   function derivedRate(p: Project): string {
     const price = Number(p.price) || 0;
     const hours = Number(p.hours) || 0;
@@ -129,6 +137,8 @@
 <svelte:head>
   <title>{t('work.title')} · fond</title>
 </svelte:head>
+
+<svelte:window onkeydown={closeRowMenuOnEscape} />
 
 <PageHeader title={t('work.title')}>
   <button onclick={() => (clientDialog = { open: true, editing: null })}>{t('clients.add')}</button>
@@ -395,9 +405,9 @@
      loading line carries the fact; a repeating bar would be the screen's
      second animation on top of the index rule. */
   .pulse-bar {
-    height: 3px;
+    height: 1px;
     width: 6rem;
-    background: var(--accent);
+    background: var(--text);
     margin-bottom: var(--space-2);
     transform-origin: left;
     animation: barDraw var(--motion-slow) both;
@@ -418,14 +428,6 @@
     }
     .row-name-rule {
       transition: none;
-    }
-    .index-row::before {
-      transition: none;
-      transform: none;
-      opacity: 0;
-    }
-    .index-row:hover::before {
-      opacity: 1;
     }
   }
 
@@ -507,26 +509,6 @@
     border-bottom: var(--rule-hair);
   }
 
-  .index-row:hover {
-    border-bottom-color: var(--text);
-  }
-
-  /* Same verb as a table row: a 2px accent edge draws down the left side. */
-  .index-row::before {
-    content: '';
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: 2px;
-    background: var(--accent);
-    transform: scaleY(0);
-    transform-origin: center;
-    transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .index-row:hover::before {
-    transform: scaleY(1);
-  }
-
   .row-hit {
     flex: 1 1 auto;
     min-width: 0;
@@ -572,9 +554,16 @@
     font-weight: 600;
     letter-spacing: var(--tracking-data);
     line-height: var(--leading-heading);
+    color: var(--text-muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .row-hit:hover .row-name,
+  .row-hit:focus-visible .row-name,
+  .index-row.active .row-name {
+    color: var(--text);
   }
 
   /* The one motion on this screen: the row's own rule fades in, no mover. */
@@ -584,7 +573,7 @@
     right: 0;
     bottom: -4px;
     height: 2px;
-    background: var(--accent);
+    background: var(--text);
     opacity: 0;
     transition: opacity var(--motion-slow);
   }
@@ -595,7 +584,7 @@
 
   .row-meta {
     grid-column: 2;
-    font-family: var(--font-mono);
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     font-size: var(--fs-data);
     color: var(--text-muted);
@@ -604,7 +593,6 @@
 
   .row-contact {
     grid-column: 1 / -1;
-    font-family: var(--font-mono);
     font-size: var(--fs-data);
     color: var(--text-muted);
     overflow: hidden;
@@ -628,12 +616,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 28px;
-    min-height: 28px;
+    min-width: var(--control-sm);
+    min-height: var(--control-sm);
     padding: 0 0.35rem;
     border: 1px solid var(--control-line);
     border-radius: var(--radius-sm);
-    background: var(--surface);
     color: var(--text-muted);
     font-size: var(--fs-body);
     line-height: 1;
@@ -647,7 +634,7 @@
 
   .row-menu[open] > summary {
     color: var(--text);
-    border-color: var(--line-strong);
+    border-color: var(--text);
   }
 
   .row-menu-panel {
@@ -658,7 +645,7 @@
     min-width: 8rem;
     padding: var(--space-1);
     background: var(--surface);
-    border: 1px solid var(--line-strong);
+    border: 0;
     border-radius: var(--radius-sm);
     box-shadow: var(--shadow-float);
   }
@@ -666,7 +653,7 @@
   .menu-item {
     width: 100%;
     justify-content: flex-start;
-    min-height: 30px;
+    min-height: var(--control-sm);
     padding: 0.25rem 0.5rem;
     border: 0;
     background: none;
@@ -680,7 +667,7 @@
   }
 
   .menu-item.danger:hover {
-    color: var(--danger);
+    color: var(--mark);
   }
 
   .projects-section {
@@ -727,22 +714,21 @@
   }
 
   .action-btn {
-    min-height: 28px;
+    min-height: var(--control-sm);
     padding: 0.15rem 0.5rem;
     font-size: var(--fs-data);
   }
 
   /* Rule 3: the screen's one accent mark is the active index rule. The global
      button.danger painted 15 Delete controls red, so they read as a warning
-     wall. Ink at rest, red on intent. */
+     wall. Ink at rest, mark on intent. */
   .action-btn.danger {
     color: var(--text);
-    border-color: var(--line);
   }
 
   .action-btn.danger:hover {
-    color: var(--danger);
-    border-color: var(--danger);
+    color: var(--mark);
+    border-bottom: 2px solid var(--mark);
   }
 
   @media (pointer: coarse) {
@@ -762,13 +748,27 @@
     }
   }
 
-  @media (max-width: 480px) {
+  @media (max-width: 719px) {
     /* Narrow: the meta drops under the name so the name keeps its width. */
     .row-hit {
       grid-template-columns: minmax(0, 1fr);
     }
     .row-meta {
       grid-column: 1;
+    }
+    /* The actions leave the name's line and sit under the hit area, so neither
+       the name nor the row menu can be squeezed off a 390 screen. */
+    .index-row {
+      flex-wrap: wrap;
+    }
+    .row-hit {
+      flex-basis: 100%;
+      padding-bottom: 0;
+    }
+    .row-actions {
+      justify-content: flex-start;
+      margin-top: var(--space-2);
+      margin-bottom: var(--space-2);
     }
   }
 </style>

@@ -73,9 +73,15 @@ sebagai teks mono yang presisi.* Dial ENERGY 3 / RHYTHM 3 / MOTION 3.
 > identitas, semua radius, semua garis dekoratif, dan Google Fonts sebagai jalur
 > pengiriman font.
 >
-> **Yang belum dibangun di v6:** `/work` dan `/server` tetap komposisi v5 dan hanya
-> kehilangan garisnya lewat token. Selain `Stat.svelte` yang hilang, tidak ada
-> perubahan lain di dua layar itu.
+> **Yang dibangun di v6 scope 2.** `/work` dan `/server` sekarang komposisi v6 penuh, dan
+> lapisan alias v5 sudah dihapus: `--accent`, `--danger`, `--danger-soft`, `--ok-soft`,
+> `--focus` dan turunannya tidak ada lagi sebagai nama token, jadi tidak ada jalan kembali ke
+> biru aksen tanpa mengubah `DESIGN.md`. `/work`: indeks klien jadi baris tinta dengan rule
+> 2px di baris aktif, tanpa garis dan tanpa pita hover; tombol di tabel kehilangan kotaknya.
+> `/server`: baris mesin tetap satu kalimat, strip instrumen kehilangan gauge LED-nya dan
+> mempertahankan trace di belakang angka, rak monitor kehilangan seluruh kotak dan pill, dan
+> `ServerScene` mempertahankan lima node serta tiga bandnya tapi kehilangan bingkai dan
+> glow-nya. Satu warna bermakna tetap `--mark`; satu batas kontrol tetap `--control-line`.
 >
 > Kontrak build-nya bukan dokumen ini: yang mengikat adalah `DESIGN-v6-SPEC.md` di
 > folder workloop `2026-11-24-revamp-directions`. `DESIGN.md` arah, spec itu eksekusi.

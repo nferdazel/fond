@@ -152,7 +152,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: var(--line-strong);
+    background: var(--text-muted);
     opacity: 0.35;
   }
 
@@ -172,7 +172,7 @@
   }
 
   .door-dot.accent {
-    border-color: var(--accent);
+    border-color: var(--text);
   }
 
   .door-dot.filled {
@@ -204,7 +204,7 @@
     width: 40px;
     height: 2px;
     margin: 12px 0 20px;
-    background: var(--accent);
+    background: var(--text);
   }
 
   .hint {
@@ -216,7 +216,7 @@
   }
 
   .alert-hint {
-    color: var(--danger);
+    color: var(--mark);
   }
 
   .error-row {
@@ -225,10 +225,9 @@
     gap: var(--space-2);
     margin-bottom: var(--space-4);
     padding: var(--space-2) var(--space-3);
-    border-left: 3px solid var(--danger);
-    background: var(--danger-soft);
+    border-left: 2px solid var(--mark);
     border-radius: var(--radius-sm);
-    color: var(--danger);
+    color: var(--mark);
   }
 
   .error-label {
