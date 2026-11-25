@@ -2,11 +2,11 @@
 # Deploy fond — sama dengan cbs/sds/qouver: build hanya di GitHub, host hanya menarik image.
 #
 #   - API : ghcr.io/nferdazel/fond-api:sha-<7> -> localhost/fond-api:local
-#   - Web : ghcr.io/nferdazel/fond-web:sha-<7> -> pohon statis untuk Caddy
-#           DAN localhost/fond-web:local (unit nginx yang sudah siap untuk flip Caddy)
+#   - Web : ghcr.io/nferdazel/fond-web:sha-<7> -> pohon statis untuk rollback
+#           DAN localhost/fond-web:local (unit nginx yang Caddy layani di 8094)
 #
-# Folder statis tetap ditulis selama Caddy masih `root *`. Image web yang akan
-# dilayani begitu blok Caddy jadi `reverse_proxy 127.0.0.1:8094`.
+# Caddy di host sudah `reverse_proxy 127.0.0.1:8094` (2026-11-26). Pohon statis
+# tetap ditulis tiap deploy sebagai target rollback bila blok itu dibalik.
 #
 # Kontrak tetap: ref-guard fail-closed, fetch+reset, health gate.
 set -euo pipefail

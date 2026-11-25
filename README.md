@@ -128,9 +128,11 @@ the deploy only pulls, verifies and restarts.
   `org.opencontainers.image.revision` label against the commit, `cosign verify` that digest, tag
   `:local` (moving `:prev`), restart the Quadlet unit `fond-api`, then gate on `/q/health/ready`.
 - Web: `podman pull ghcr.io/nferdazel/fond-web:sha-<7>`, the same digest, revision and cosign checks,
-  the static tree is copied to the folder Caddy serves, the same image becomes
-  `localhost/fond-web:local`, `fond-web` restarts, and `/healthz` on `127.0.0.1:8094` must report the
-  same revision. `/q/health/live` is not a gate: it is a static string.
+  the static tree is copied to `/srv/qouver/apps/fond/web` as the rollback target, the same image
+  becomes `localhost/fond-web:local`, `fond-web` restarts, and `/healthz` on `127.0.0.1:8094` must
+  report the same revision. Caddy serves the container (`reverse_proxy 127.0.0.1:8094`); the static
+  folder is only used if that block is flipped back. `/q/health/live` is not a gate: it is a static
+  string.
 - Only `:local` and `:prev` stay on the host, for both images. The deploy untags and removes the rest.
 - Rollback: `ops/scripts/rollback.sh` retags `localhost/fond-api:prev` to `:local`, restarts
   `fond-api` and runs `ops/scripts/smoke.sh`.

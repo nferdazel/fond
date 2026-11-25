@@ -12,6 +12,42 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+### Added
+
+- Optional TOTP second factor for login. `FOND_TOTP_SECRET` (empty = off) holds a
+  base32 secret; `fond totp-generate` prints a fresh one plus its `otpauth://` URI.
+  Six digits, 30 s step, ±1 window, checked after the password and before the
+  session row; a missing code answers `401 totp required` only once the password
+  is already correct.
+- Monitor targets are refused at the write boundary and never dialed: loopback,
+  `0.0.0.0/8`, `169.254/16` and the IPv6 special ranges (`::`, `::1`, `fe80::/10`,
+  `fc00::/7`, IPv4-mapped), plus `localhost` and the cloud metadata names. RFC 1918
+  stays allowed because the seeded `qouver-postgres:5432` monitor is deliberate.
+- `FOND_MIGRATION_DB_USER` / `FOND_MIGRATION_DB_PASSWORD`: migrations can run on a
+  separate owner connection, closed before the server accepts requests; the runtime
+  pool stays on the DML role.
+- CSP (hash mode, produced by the SvelteKit build) and `Strict-Transport-Security`
+  at the proxy.
+- CI: base images pinned tag+digest, Trivy gate (CRITICAL/HIGH) and a CycloneDX SBOM
+  before push, cosign on the pushed digest, monthly report-only Nim pin check,
+  Dependabot watching both Dockerfiles.
+- ESLint (flat config) inside `./task check:web`; line coverage for the API and the
+  web client, report only.
+
+### Changed
+
+- bcrypt cost 10 → 12 with silent rehash on the next successful login; old `$2a$10$`
+  hashes keep verifying and never lock anyone out.
+- Bootstrap passwords must be 12–200 characters and not one of six common strings.
+  Login is not re-validated, so existing shorter passwords still work.
+
+### Fixed
+
+- Database suites and monitor goldens after the V16 seed (`t05`/`t22` still expected
+  12 monitors, the seed has 13); `./task diff --fresh` is 54 entries, 0 differences.
+- README, ARCHITECTURE and the ops docs describe the pull-on-VPS deploy that is
+  actually running, not a build on the host.
+
 ## [0.4.0] - 2026-11-25
 
 ### Changed

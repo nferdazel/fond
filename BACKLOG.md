@@ -88,6 +88,33 @@ Komentar lama berbahasa Indonesia dan repo konsisten; **jangan** ditulis ulang
 massal. Komentar baru di `apps/api` dan `apps/web` memakai bahasa Inggris,
 dokumen internal tetap Indonesia (sesuai standar workspace).
 
+### Backup offsite — concern ditutup pemilik (F-01)
+
+2026-11-26: pemilik memutuskan concern backup offsite **di-drop**, bukan
+ditunda. Tidak ada salinan terenkripsi ke object storage dan tidak ada restore
+drill terjadwal; dump di `/srv/qouver/backups/` tetap ada dengan retensi 10 dan
+tetap divalidasi sebelum deploy. Risiko "disk qouver1 mati = data + backup hilang"
+diterima sadar. Jangan buka lagi tanpa keputusan baru dari pemilik.
+
+### Guard SSRF: tanpa DNS, RFC1918 tetap boleh, cek di `putaran` (F-11)
+
+Target monitor dinilai dari **apa yang tertulis di URL** (tidak ada resolusi
+DNS, jadi rebinding tidak tertutup) dan hanya kelas loopback/any/link-local/
+metadata yang ditolak. RFC1918 sengaja lolos karena monitor internal
+`qouver-postgres:5432` memang dipakai. Pemeriksaan runtime ada di `putaran`
+sebelum dial (bukan di dalam `probeHttp`/`probeTcp`, supaya t24 tetap bisa
+memakai stub loopback); `create` juga menolak di batas tulis. Monitor lama yang
+sudah tersimpan tetap tidak pernah didial dan dicatat `up=false` "target not
+allowed".
+
+### 2FA: secret di env, bukan kolom DB (F-03)
+
+TOTP memakai `FOND_TOTP_SECRET` (kosong = mati) supaya rotasi cukup ganti env +
+restart, tanpa migrasi. Konsekuensi yang diterima: satu kode bisa dipakai ulang
+di dalam jendela ±1 langkah (tidak ada tabel anti-replay) dan secret tersimpan
+di berkas env mode 600, bukan di secret manager. Untuk satu pemilik dengan
+rate limit login 20/menit/IP, itu memadai.
+
 ## Perkakas frontend (sejak 2026-11-25)
 
 - **ESLint** flat config (`apps/web/eslint.config.js`): `js` recommended +
@@ -124,7 +151,10 @@ Hasil audit SME; jangan diulang tanpa alasan baru.
   Container `User=1001`, `DropCapability=ALL`, `NoNewPrivileges`.
 - **Webhook** HMAC-SHA256 (`payload-hmac-sha256`); `gitleaks` di CI lewat **CLI**
   (bukan action) agar tanpa lisensi.
-- **Build**: image Docker dipin versi (tarball Nim 2.4.0 + sha256, `debian:bookworm-slim`).
+- **Build**: image dibangun CI, base image dipin **tag+digest**, trivy gate
+  CRITICAL/HIGH + SBOM CycloneDX sebelum push, cosign menandatangani digest index
+  yang benar-benar diterbitkan buildx. VPS hanya menarik dan memverifikasi.
+  (Sebelum 2026-11-25: build di VPS, pin versi saja.)
 - **Format**: web pakai Prettier **ratchet** (`origin/main`) supaya tidak reformat
   massal; sisi Nim tidak punya formatter otomatis (ikuti gaya sekitarnya).
 - **Verifikasi**: compile jalan lokal (Nim 2.4 + libpq); `nimble test` butuh

@@ -7,17 +7,17 @@ Container tunggal (`fond-api`) melayani JSON API. Web adalah **file statis**
 
 ```
 Browser ── HTTPS ──► fond.qouver.com (Caddy)
-                        ├── /            → /srv/qouver/apps/fond/web (statis, AKTIF)
-                        │                  atau reverse_proxy 127.0.0.1:8094 (fond-web, siap)
+                        ├── /            → reverse_proxy 127.0.0.1:8094 (fond-web, AKTIF)
+                        │                  folder /srv/qouver/apps/fond/web = target rollback
                         └── /api/*       → reverse_proxy 127.0.0.1:8099 (fond-api)
                                                     │
                                             qouver-postgres (DB fond)
 ```
 
-Jalur kedua (container `fond-web` + nginx) sudah dibangun dan di-deploy tiap
-commit yang menyentuh `apps/web`: image `ghcr.io/nferdazel/fond-web:sha-<7>`
+Web dilayani container `fond-web` + nginx: image `ghcr.io/nferdazel/fond-web:sha-<7>`
 ditarik di VPS, `/healthz` diverifikasi, tag `:local`/`:prev` dirotasi. Blok
-Caddy di host belum dipindah ke 8094, jadi prod masih memakai folder statis.
+Caddy di host sudah `reverse_proxy 127.0.0.1:8094` (diverifikasi 2026-11-26);
+pohon statis tetap ditulis tiap deploy sebagai jalur rollback.
 
 ## Prinsip
 

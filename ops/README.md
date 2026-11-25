@@ -51,8 +51,11 @@ push main → GitHub webhook → ops/scripts/deploy-vps.sh (di VPS)
   `systemctl --user daemon-reload`. Penggantian script server WAJIB lewat `mv`
   (inode baru), bukan `cp` ke file yang sedang dieksekusi (`cp` pernah menghentikan
   deploy, 2026-10-12).
-- **Build image API**: `podman build` di `apps/api` (multi-stage: Nim → Debian
-  slim; detail di `apps/api/Dockerfile`). Web: `pnpm install --frozen-lockfile` + `pnpm run build`.
+- **Build image**: dilakukan CI (`.github/workflows/ci.yml`, job `image-api`/`image-web`),
+  lalu di-scan trivy, diberi SBOM, di-push, dan ditandatangani cosign sebagai
+  `ghcr.io/nferdazel/fond-{api,web}:sha-<7>`. VPS hanya menarik dan memverifikasi
+  (`deploy-vps.sh`). Build lokal untuk debug: `podman build` di `apps/api` atau
+  `apps/web` (bukan jalur rilis).
 - **Publish hanya loopback**: `127.0.0.1:8099`.
 
 ## Berkas
