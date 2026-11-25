@@ -3,6 +3,16 @@
 # `systemctl restart caddy` — host ini `admin off`, jadi `caddy reload` gagal).
 # File Caddyfile server adalah sumber kebenaran.
 #
+# Bentuk di qouver1 (2026-11-25) memakai snippet, bukan blok tunggal seperti di
+# bawah: `fond.qouver.com { import cf_aop; import logging; import security; import app_fond }`.
+# Isi `(app_fond)` sama dengan blok handle di berkas ini; `(security)` sudah
+# memuat HSTS, nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy.
+#
+# BEDA YANG BELUM DITERAPKAN: `(app_fond)` di host masih mengirim
+# `Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; ..."`.
+# Blok di bawah adalah target (CSP ketat lewat <meta> + header hanya direktif
+# non-script). Menggantinya butuh edit manual di host.
+#
 # API di-reverse-proxy; web dilayani container nginx di loopback 8094, image-nya
 # ditarik dan diverifikasi deploy script. Rollback flip: ganti blok `handle`
 # web kembali ke `root * /srv/qouver/apps/fond/web` + try_files + file_server;
@@ -37,6 +47,16 @@ fond.qouver.com {
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
+		# HSTS: host ini hanya melayani HTTPS lewat Caddy.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+		# CSP utama dikirim sebagai <meta> oleh SvelteKit (apps/web/vite.config.ts,
+		# mode hash): hash bootstrap Kit berubah tiap build, jadi tidak bisa
+		# ditulis mati di sini. Dua kebijakan berlaku bersamaan (irisan), maka
+		# header ini HANYA memuat direktif yang tidak menyentuh pemuatan script —
+		# menaruh `script-src 'self'` di sini akan memblokir script tema inline.
+		# `frame-ancestors` diabaikan di dalam <meta>, jadi ia harus ada di sini.
+		Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
 	}
 
 	@static path /_app/immutable/* /favicon.* /icons/*
