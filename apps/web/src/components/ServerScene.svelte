@@ -266,8 +266,10 @@
           type="button"
           class="detail-close"
           onclick={() => (selectedId = null)}
-          aria-label={t('common.close')}>×</button
+          aria-label={t('common.close')}
         >
+          ×
+        </button>
       </div>
 
       <dl class="facts">
@@ -382,8 +384,8 @@
   }
 
   .dot.down {
-    background: var(--danger);
-    border-color: var(--danger);
+    background: var(--mark);
+    border-color: var(--mark);
   }
 
   .dot.unknown {
@@ -401,18 +403,14 @@
     grid-template-columns: 8.5rem minmax(0, 1fr);
     gap: var(--space-3);
     align-items: start;
-    padding: var(--space-3) 0;
-    border-bottom: var(--rule-hair);
-  }
-
-  .band.last {
-    border-bottom: 0;
+    padding: var(--space-4) 0;
   }
 
   .band-label {
     font-family: var(--font-mono);
-    font-size: var(--fs-data);
-    letter-spacing: var(--tracking-data);
+    font-size: var(--fs-micro);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
     color: var(--text-muted);
     padding-top: 0.65rem;
     display: inline-flex;
@@ -446,16 +444,14 @@
     gap: var(--space-2);
     min-height: 44px;
     padding: 0.45rem 0.6rem;
-    background: var(--surface);
+    background: none;
     border: 1px solid var(--control-line);
-    border-radius: var(--radius-sm);
+    border-radius: 0;
     color: var(--text);
     font: inherit;
     text-align: left;
     cursor: pointer;
-    transition:
-      border-color var(--motion),
-      background var(--motion);
+    transition: border-color var(--motion);
   }
 
   .node:hover {
@@ -463,14 +459,13 @@
   }
 
   .node:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 1px;
+    outline: 2px solid var(--text);
+    outline-offset: 4px;
   }
 
   .node.active {
-    border-color: var(--accent);
-    box-shadow: inset 2px 0 0 var(--accent);
-    background: var(--accent-soft);
+    border-color: var(--text);
+    box-shadow: inset 2px 0 0 var(--text);
   }
 
   .node-name {
@@ -493,7 +488,7 @@
   }
 
   .fig.bad {
-    color: var(--danger);
+    color: var(--mark);
   }
 
   .fig.muted {
@@ -501,10 +496,10 @@
   }
 
   .detail {
-    border: 1px solid var(--line);
-    border-left: var(--border-accent);
+    border: 0;
     background: var(--surface);
     border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-float);
     padding: var(--space-3);
     display: flex;
     flex-direction: column;
@@ -530,17 +525,17 @@
   }
 
   .detail-state.bad {
-    color: var(--danger);
+    color: var(--mark);
   }
 
   .detail-close {
     margin-left: auto;
-    min-width: 28px;
-    min-height: 28px;
+    min-width: var(--control-sm);
+    min-height: var(--control-sm);
     border: 1px solid var(--control-line);
-    background: var(--surface-2);
+    background: none;
     color: var(--text-muted);
-    border-radius: var(--radius-sm);
+    border-radius: 0;
     font-size: var(--fs-body);
     line-height: 1;
     cursor: pointer;
@@ -588,7 +583,7 @@
   }
 
   .fact dd.bad {
-    color: var(--danger);
+    color: var(--mark);
   }
 
   .fact dd.url {
@@ -596,7 +591,7 @@
     color: var(--text-muted);
   }
 
-  @media (max-width: 640px) {
+  @media (max-width: 719px) {
     .band {
       grid-template-columns: minmax(0, 1fr);
       gap: var(--space-2);

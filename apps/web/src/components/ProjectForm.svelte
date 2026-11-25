@@ -171,7 +171,7 @@
   .rate-val {
     font-size: var(--fs-h3);
     font-weight: 700;
-    color: var(--accent);
+    color: var(--text);
     letter-spacing: var(--tracking-heading);
   }
   .mono {

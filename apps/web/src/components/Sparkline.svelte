@@ -8,7 +8,7 @@
     width = 160,
     height = 40,
     max = 0,
-    color = 'var(--accent)'
+    color = 'var(--text)'
   }: {
     values?: number[];
     width?: number;
@@ -72,7 +72,7 @@
   }
 
   .baseline {
-    stroke: var(--line);
+    stroke: var(--text-muted);
     stroke-width: 0.75;
     opacity: 0.6;
   }

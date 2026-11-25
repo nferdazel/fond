@@ -454,9 +454,9 @@
       {#if checkedMonitors.length === 0}
         <span class="machine-group muted">{t('server.awaitingFirstCheck')}</span>
       {:else}
-        <span class="machine-group" class:fault={faultCount > 0}
-          >{upCount}/{appMonitors.length} up</span
-        >
+        <span class="machine-group" class:fault={faultCount > 0}>
+          {upCount}/{appMonitors.length} up
+        </span>
       {/if}
       <span class="machine-divider" aria-hidden="true">|</span>
       <span class="machine-group">load {hasHost ? host.load1.toFixed(2) : 'n/a'}</span>
@@ -475,8 +475,10 @@
       <span
         class="machine-clock"
         title={localTimeFull}
-        aria-label="{t('server.localTime')}: {localTimeFull}">{localTime}</span
+        aria-label="{t('server.localTime')}: {localTimeFull}"
       >
+        {localTime}
+      </span>
     </div>
 
     <!-- Main grid: topology and host meters on the left, monitor rack on the right -->
@@ -504,14 +506,6 @@
               <span class="meter-status is-{meter.state}">
                 <span class="meter-status-dot" aria-hidden="true"></span>{STATE_LABELS[meter.state]}
               </span>
-
-              <!-- One gauge per column: the status word carries severity, the
-                   bar only carries how much. -->
-              <div class="meter-led-bar" aria-hidden="true">
-                {#each Array(10) as _, i}
-                  <span class="led-seg" class:active={meter.pct >= (i + 1) * 10}></span>
-                {/each}
-              </div>
 
               <!-- Context, not a second chart: the trace sits behind the figure. -->
               <div class="meter-scope" aria-hidden="true">
@@ -747,9 +741,9 @@
   }
 
   .pulse-bar {
-    height: 3px;
+    height: 1px;
     width: 6rem;
-    background: var(--accent);
+    background: var(--text);
     margin-bottom: var(--space-2);
     transform-origin: left;
     animation: barDraw var(--motion-slow) both;
@@ -797,7 +791,6 @@
   .machine-sep,
   .machine-divider {
     color: var(--text-muted);
-    opacity: 0.55;
     font-size: var(--fs-data);
   }
 
@@ -811,7 +804,7 @@
   }
 
   .machine-group.fault {
-    color: var(--danger);
+    color: var(--mark);
   }
 
   .machine-group.clock {
@@ -836,7 +829,7 @@
   }
 
   .machine-stale {
-    color: var(--danger);
+    color: var(--mark);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
@@ -857,7 +850,7 @@
     align-items: stretch;
   }
 
-  @media (max-width: 960px) {
+  @media (max-width: 959px) {
     .grid {
       grid-template-columns: 1fr;
     }
@@ -870,7 +863,7 @@
     min-width: 0;
   }
 
-  @media (min-width: 961px) {
+  @media (min-width: 960px) {
     .grid {
       flex: 1 1 auto;
       min-height: 0;
@@ -902,8 +895,6 @@
   .metrics {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    border-top: 1px solid var(--line-strong);
-    border-bottom: 1px solid var(--line);
     flex: none;
   }
 
@@ -915,10 +906,6 @@
     min-width: 0;
     padding: var(--space-3) var(--space-4);
     text-align: left;
-  }
-
-  .meter + .meter {
-    border-left: 1px solid var(--line);
   }
 
   .meter-label {
@@ -951,7 +938,6 @@
   .meter-value,
   .meter-label,
   .meter-status,
-  .meter-led-bar,
   .meter-details {
     position: relative;
     z-index: 1;
@@ -1008,32 +994,15 @@
   }
 
   .meter-status.is-elevated .meter-status-dot {
-    background: var(--accent);
+    background: var(--text);
   }
 
   .meter-status.is-critical {
-    color: var(--danger);
+    color: var(--mark);
   }
 
   .meter-status.is-critical .meter-status-dot {
-    background: var(--danger);
-  }
-
-  /* One gauge, 3px tall, no severity colouring: the word above carries it. */
-  .meter-led-bar {
-    display: flex;
-    gap: 2px;
-    height: 3px;
-    margin-top: var(--space-3);
-  }
-
-  .led-seg {
-    flex: 1;
-    background: var(--line);
-  }
-
-  .led-seg.active {
-    background: var(--text);
+    background: var(--mark);
   }
 
   .meter-details {
@@ -1070,14 +1039,9 @@
     font-variant-numeric: tabular-nums;
   }
 
-  @media (max-width: 680px) {
+  @media (max-width: 719px) {
     .metrics {
       grid-template-columns: minmax(0, 1fr);
-    }
-
-    .meter + .meter {
-      border-left: 0;
-      border-top: 1px solid var(--line);
     }
   }
 
@@ -1099,45 +1063,41 @@
   /* Precision Filter Tabs */
   .filter-tabs {
     display: flex;
-    gap: 3px;
-    background: var(--surface-2);
-    padding: 3px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    gap: var(--space-4);
     margin-bottom: var(--space-3);
     flex: none;
   }
 
   .filter-tabs button {
-    flex: 1;
-    min-height: 32px;
-    padding: 0.25rem 0.45rem;
+    min-height: var(--control-sm);
+    padding: 0;
     font-size: var(--fs-data);
     font-weight: 600;
     font-family: var(--font-sans);
-    border: 1px solid transparent;
-    background: transparent;
-    border-radius: calc(var(--radius-sm) - 1px);
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    border-radius: 0;
     color: var(--text-muted);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.35rem;
-    transition: all var(--motion);
+    transition:
+      color var(--motion),
+      border-color var(--motion);
   }
 
   .filter-tabs button:hover {
     color: var(--text);
-    background: var(--surface);
   }
 
   .filter-tabs button.active {
-    background: var(--surface);
+    background: none;
     color: var(--text);
     font-weight: 500;
-    border-color: var(--line-strong);
-    border-bottom: 2px solid var(--accent);
+    border-bottom: 2px solid var(--text);
   }
 
   .count {
@@ -1147,20 +1107,14 @@
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     font-size: var(--fs-data);
-    padding: 0 0.3rem;
-    border-radius: 2px;
-    background: var(--surface-2);
     color: var(--text-muted);
     min-width: 1.1rem;
     line-height: 1.2;
-    border: 1px solid var(--line);
   }
 
   .filter-tabs button.active .count {
-    background: var(--surface-2);
-    color: var(--accent);
-    font-weight: 700;
-    border-color: var(--accent);
+    color: var(--text);
+    font-weight: 600;
   }
 
   .rack-empty {
@@ -1208,12 +1162,7 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-  }
-
-  .services {
     gap: 0;
-    border-top: 1px solid var(--line-strong);
     margin-top: 0;
   }
 
@@ -1223,18 +1172,9 @@
     gap: var(--space-2);
     background: transparent;
     border: 0;
-    border-bottom: 1px solid var(--line);
     border-radius: 0;
-    padding: 0.4rem 0.15rem;
-    transition: background var(--motion);
-  }
-
-  .services li:hover {
-    background: var(--surface);
-  }
-
-  .services li.down {
-    background: var(--danger-soft);
+    padding-block: var(--space-3);
+    padding-inline: 0.15rem;
   }
 
   /* LED Status Beacon */
@@ -1270,7 +1210,6 @@
 
   .led-beacon.ok .led-core {
     background: var(--ok);
-    box-shadow: 0 0 6px var(--ok);
   }
 
   .led-beacon.ok .led-halo {
@@ -1278,12 +1217,11 @@
   }
 
   .led-beacon.down .led-core {
-    background: var(--danger);
-    box-shadow: 0 0 6px var(--danger);
+    background: var(--mark);
   }
 
   .led-beacon.down .led-halo {
-    border-color: var(--danger);
+    border-color: var(--mark);
   }
 
   .led-beacon.unk .led-core {
@@ -1316,15 +1254,11 @@
 
   .svc-type-pill {
     font-family: var(--font-mono);
-    font-size: var(--fs-data);
-    font-weight: 700;
-    letter-spacing: var(--tracking-data);
+    font-size: var(--fs-micro);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    font-weight: 500;
     color: var(--text-muted);
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    padding: 0 4px;
-    border-radius: 2px;
-    line-height: 1.3;
     flex: none;
   }
 
@@ -1339,26 +1273,21 @@
     font-size: var(--fs-data);
     color: var(--text-muted);
   }
-
   .http-pill {
     font-family: var(--font-mono);
-    font-size: var(--fs-data);
-    font-weight: 700;
-    padding: 0 4px;
-    border-radius: 2px;
-    background: var(--surface-2);
-    border: 1px solid var(--line);
+    font-size: var(--fs-micro);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    font-weight: 500;
     color: var(--text);
   }
 
   .http-pill.http-ok {
     color: var(--ok);
-    border-color: var(--ok);
   }
 
   .http-pill.http-err {
-    color: var(--danger);
-    border-color: var(--danger);
+    color: var(--mark);
   }
 
   /* Telemetry Group: RTT & Uptime */
@@ -1387,11 +1316,11 @@
   }
 
   .rtt-val.slow {
-    color: var(--accent);
+    color: var(--text);
   }
 
   .rtt-val.crit {
-    color: var(--danger);
+    color: var(--mark);
   }
 
   .rtt-val .unit {
@@ -1401,14 +1330,11 @@
   }
 
   .rtt-tag {
-    font-size: var(--fs-data);
-    font-weight: 700;
-    letter-spacing: var(--tracking-data);
+    font-size: var(--fs-micro);
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
     color: var(--text-muted);
-    background: var(--surface-2);
-    padding: 0 4px;
-    border-radius: 2px;
-    border: 1px solid var(--line);
   }
 
   .rtt-muted {
@@ -1428,7 +1354,7 @@
   }
 
   .uptime-val.bad {
-    color: var(--danger);
+    color: var(--mark);
     font-weight: 700;
   }
 
@@ -1445,45 +1371,43 @@
   }
 
   .action-btn {
-    min-height: 24px;
+    min-height: var(--control-sm);
     padding: 0 0.45rem;
     font-size: var(--fs-data);
     font-family: var(--font-mono);
     font-weight: 700;
     letter-spacing: var(--tracking-data);
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--line);
-    background: var(--surface-2);
+    border-radius: 0;
+    border: 0;
+    background: none;
     color: var(--text);
     cursor: pointer;
-    transition: all var(--motion);
+    transition:
+      color var(--motion),
+      text-decoration var(--motion);
   }
 
   .action-btn:hover {
-    border-color: var(--accent);
-    color: var(--accent);
-    background: var(--surface);
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 4px;
   }
 
   .token-btn.copied {
-    border-color: var(--ok);
     color: var(--ok);
-    background: var(--ok-soft);
   }
 
   .token-btn.copy-failed {
-    border-color: var(--danger);
-    color: var(--danger);
+    color: var(--mark);
   }
 
   .action-link {
     font-family: var(--font-mono);
     font-size: var(--fs-data);
     font-weight: 700;
-    color: var(--accent);
+    color: var(--text);
     text-decoration: none;
     padding: 2px 4px;
-    border-radius: var(--radius-sm);
     transition: opacity var(--motion);
   }
 
@@ -1496,7 +1420,6 @@
   .incidents-group {
     margin-top: var(--space-2);
     padding-top: var(--space-3);
-    border-top: 1px solid var(--line);
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -1505,12 +1428,8 @@
   .incident-alert-pill {
     font-family: var(--font-mono);
     font-size: var(--fs-data);
-    font-weight: 700;
-    padding: 1px 5px;
-    border-radius: 2px;
-    background: var(--danger-soft);
-    color: var(--danger);
-    border: 1px solid var(--danger);
+    font-weight: 600;
+    color: var(--text-muted);
   }
 
   .incidents {
@@ -1528,10 +1447,7 @@
     justify-content: space-between;
     gap: var(--space-2);
     font-size: var(--fs-data);
-    padding: 0.35rem 0.5rem;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    padding-block: 0.35rem;
     color: var(--text-muted);
   }
 
@@ -1544,8 +1460,7 @@
   }
 
   .inc-status-dot.active {
-    background: var(--danger);
-    box-shadow: 0 0 5px var(--danger);
+    background: var(--mark);
   }
 
   .inc-name {
@@ -1565,14 +1480,14 @@
   }
 
   /* Mobile responsiveness */
-  @media (max-width: 640px) {
+  @media (max-width: 719px) {
     .machine-line {
       gap: 0 var(--space-1);
     }
     .services li {
       flex-wrap: wrap;
       gap: 6px;
-      padding: 0.6rem;
+      padding-block: 0.6rem;
     }
     .svc-telemetry {
       flex-direction: row;
@@ -1583,7 +1498,7 @@
       margin-left: auto;
     }
     .action-btn {
-      min-height: 32px;
+      min-height: var(--control-md);
       padding: 0 0.65rem;
     }
   }

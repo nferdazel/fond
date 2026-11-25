@@ -70,16 +70,6 @@
      can land on (WCAG 1.4.11). */
   --control-line: #8f8880;
 
-  /* Aliases kept so the existing call sites do not all have to move at once. */
-  --accent: var(--text);
-  --accent-contrast: var(--canvas);
-  --accent-soft: transparent;
-  --on-accent: var(--accent-contrast);
-  --danger: var(--mark);
-  --danger-soft: transparent;
-  --ok-soft: transparent;
-  --focus: var(--text);
-
   /* Floating objects are the only ones allowed a fill and a shadow. */
   --scrim: rgba(17, 17, 17, 0.34);
   --shadow-float: 0 18px 48px -12px rgba(17, 17, 17, 0.26);
@@ -274,7 +264,7 @@ h4 {
 }
 
 a {
-  color: var(--accent);
+  color: var(--text);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
