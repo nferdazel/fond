@@ -12,6 +12,8 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-25
+
 ### Changed
 
 - Web UI rebuilt to DESIGN.md v7 "quiet product": the frame, Overview, Work,
