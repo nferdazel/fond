@@ -1,9 +1,9 @@
-# fond-api (Nim) — build multi-stage, dibangun DI VPS seperti project lain
-# (tanpa registry), dipanggil `ops/scripts/deploy-vps.sh`.
+# fond-api (Nim) — image multi-stage, dibangun DI CI (GitHub Actions) dan
+# ditandatangani; host hanya menarik `ghcr.io/nferdazel/fond-api:sha-<7>`.
 #
-# Konteks build = folder ini:
+# Konteks build = folder ini (CI: `context: apps/api`):
 #
-#   cd apps/api && podman build -t localhost/fond-api:local .
+#   cd apps/api && podman build -t localhost/fond-api:local .   # build lokal
 #
 # Kebutuhan runtime yang khas (dan alasannya):
 #   libpq5        — `db_connector` memuat libpq lewat dlopen saat runtime.
@@ -15,7 +15,11 @@
 # belum terbit (terakhir 2.2.12) padahal `fond.nimble` dan CI sudah memakai 2.4.0. sha256
 # dipublikasikan nim-lang.org sebagai `<berkas>.sha256`; tanpa pemeriksaan itu unduhan toolchain
 # menjadi titik masuk supply chain.
-FROM docker.io/library/debian:bookworm-slim AS build
+# Base image dikunci tag + digest: tag memberi tahu Debian apa ini, digest
+# menentukan byte-nya. Jadi `bookworm-slim` yang di-retag di hulu (atau tag yang
+# diambil alih) tidak bisa mengubah build ini tanpa commit di sini. Kedua stage
+# memakai digest yang sama dan harus bergerak bersama.
+FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS build
 
 ARG NIM_VERSION=2.4.0
 ARG NIM_SHA256=23c1c83d9031c498a2b3ad0bce153b8905710d04eb5922cf8ebd8f9d12125743
@@ -48,7 +52,7 @@ COPY vendor/ vendor/
 RUN nim c -d:release --hints:off src/fond.nim
 
 # ── Stage 2: runtime ──
-FROM docker.io/library/debian:bookworm-slim
+FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libpq5 libssl3 ca-certificates \

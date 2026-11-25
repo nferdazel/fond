@@ -39,3 +39,38 @@ updates:
       github-actions:
         patterns:
           - "*"
+
+  # The two base images are pinned by tag + digest (F-05), so a Docker bump is a
+  # one-line digest change here. `directory` is the folder holding the Dockerfile;
+  # the repo's own images are built in CI, never pulled, so these are the only
+  # containers dependabot has anything to say about.
+  #
+  # Grouping is the npm shape: patch and minor travel together, a major is left
+  # out of the group so it becomes its own pull request — a new Debian, Node or
+  # nginx major is a build change that has to pass the API job and the image scan
+  # on its own, never mixed into a batch that is safe to merge unread.
+  - package-ecosystem: docker
+    directory: /apps/api
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      docker-patch-minor:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+          - minor
+
+  - package-ecosystem: docker
+    directory: /apps/web
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      docker-patch-minor:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+          - minor

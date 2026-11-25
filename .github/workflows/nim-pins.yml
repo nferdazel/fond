@@ -1,0 +1,172 @@
+# class: C
+name: Nim dependency pins
+
+# F-06: the advisory policy for the two Nim packages that `apps/api/fond.nimble`
+# pins by exact version (`db_connector == 0.1.0`, `nimcrypto == 0.7.3`).
+#
+# Why not a CVE scanner: osv.dev has no Nim ecosystem (`{"code":3,"message":
+# "invalid ecosystem"}`) and no Nim-aware dependency scanner exists, so this
+# repo's rule is "versions locked in the manifest + gitleaks", which
+# ops/scripts/contract-check.sh already enforces. This workflow covers the one
+# thing nothing else did: finding out when upstream has moved on.
+#
+# Report-only by design. A newer upstream release is not a defect in this repo:
+# a bump is a build change that has to pass the API job and the image scan, so
+# the job writes a summary and a warning, and always exits 0.
+#
+# Cadence: monthly on the 1st at 06:00 UTC (13:00 WIB), plus manual dispatch.
+# Quarterly manual review of this list, owner: Fredianto. First reviewed
+# 2026-11-25 (workflow introduced); next review due 2027-02-01.
+on:
+  schedule:
+    - cron: '0 6 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nim-pins-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pins:
+    name: "Upstream release check (report only)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # No cache step: this job reads one manifest and calls a few API
+      # endpoints, so there is nothing worth persisting between runs.
+      - name: "Compare pins with upstream"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+
+          # Where each pinned package really lives. The nimble registry
+          # (nim-lang/packages, packages.json) names both, and `nimble` resolves
+          # them from there, so this table is that answer, not a guess:
+          #   nimcrypto    -> https://github.com/cheatfate/nimcrypto
+          #                   (nim-lang/nimcrypto does not exist: 404)
+          #   db_connector -> https://github.com/nim-lang/db_connector
+          #                   (official package; no releases and no tags at all,
+          #                    so its only version marker is the `version` field
+          #                    in the .nimble on the default branch)
+          repo_of() {
+            case "$1" in
+              nimcrypto)    echo 'cheatfate/nimcrypto' ;;
+              db_connector) echo 'nim-lang/db_connector' ;;
+              *)            echo '' ;;
+            esac
+          }
+
+          gh_get() { # gh_get <url> -> body on stdout, empty on failure
+            if [ -z "${GH_TOKEN:-}" ]; then
+              curl -fsSL --max-time 30 "$1" 2>/dev/null
+            else
+              curl -fsSL --max-time 30 -H "Authorization: Bearer $GH_TOKEN" \
+                -H 'Accept: application/vnd.github+json' "$1" 2>/dev/null
+            fi
+          }
+
+          # `sort -V` compares dotted versions field by field, so "0.7.10" beats
+          # "0.7.3" (plain string order gets that wrong). Equal is not newer.
+          newer() { # newer <upstream> <pinned>
+            [ "$1" != "$2" ] || return 1
+            [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | tail -1)" = "$1" ]
+          }
+
+          # GitHub returns JSON; the runner has no jq guarantee here, so pull the
+          # one field out with grep + sed and keep the dependency list empty.
+          json_field() { # json_field <field>
+            grep -o "\"$1\": *\"[^\"]*\"" | sed "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/" | head -1
+          }
+
+          rows=''
+          warn_count=0
+          # The manifest writes both in one quoted string:
+          #   requires "db_connector == 0.1.0"   -> db_connector 0.1.0
+          # `nim >= 2.4.0` has no `==` and is skipped on purpose: the compiler
+          # version is set by setup-nim-action and the Dockerfile, not by nimble.
+          pins=$(sed -n 's/^requires "\([A-Za-z0-9_.-]*\) == \([^"]*\)".*/\1 \2/p' apps/api/fond.nimble)
+
+          if [ -z "$pins" ]; then
+            {
+              echo "### Nim dependency pins"
+              echo ""
+              echo "No exact \`requires \"<pkg> == <version>\"\` line parsed from \`apps/api/fond.nimble\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::no exact pin found in apps/api/fond.nimble; nothing compared"
+            exit 0
+          fi
+
+          while read -r pkg pinned; do
+            [ -n "${pkg:-}" ] || continue
+            repo=$(repo_of "$pkg")
+            if [ -z "$repo" ]; then
+              rows="$rows| \`$pkg\` | $pinned | (unmapped) | no upstream known, add it to repo_of() |"$'\n'
+              echo "::warning::$pkg $pinned has no upstream repo in this workflow"
+              warn_count=$((warn_count + 1))
+              continue
+            fi
+
+            latest=''
+            source='tag'
+            tags=$(gh_get "https://api.github.com/repos/$repo/tags?per_page=100")
+            if [ -n "$tags" ]; then
+              latest=$(printf '%s\n' "$tags" | json_field name |
+                sed 's/^[vV]//' | sort -V | tail -1)
+            fi
+
+            if [ -z "$latest" ]; then
+              branch=$(gh_get "https://api.github.com/repos/$repo" | json_field default_branch)
+              [ -n "$branch" ] || branch=HEAD
+              manifest=$(gh_get "https://raw.githubusercontent.com/$repo/$branch/$pkg.nimble")
+              if [ -n "$manifest" ]; then
+                latest=$(printf '%s\n' "$manifest" |
+                  sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+                [ -n "$latest" ] && source="$branch branch manifest"
+              fi
+            fi
+
+            if [ -z "$latest" ]; then
+              rows="$rows| \`$pkg\` | $pinned | lookup failed | $repo did not answer, retried next run |"$'\n'
+              echo "::warning::$pkg: $repo did not answer; pin $pinned not compared"
+              warn_count=$((warn_count + 1))
+              continue
+            fi
+
+            if newer "$latest" "$pinned"; then
+              rows="$rows| \`$pkg\` | $pinned | $latest ($source) | **newer upstream**, a bump is a build change |"$'\n'
+              echo "::warning::$pkg pinned at $pinned; upstream $latest ($source in $repo) is newer"
+              warn_count=$((warn_count + 1))
+            else
+              rows="$rows| \`$pkg\` | $pinned | $latest ($source) | pinned, nothing to do |"$'\n'
+            fi
+          done <<< "$pins"
+
+          {
+            echo "### Nim dependency pins"
+            echo ""
+            echo "Advisory only: nothing below fails the build. The quarterly manual"
+            echo "review of this table is owned by Fredianto."
+            echo ""
+            echo "| package | pinned | upstream | verdict |"
+            echo "| --- | --- | --- | --- |"
+            printf '%s' "$rows"
+            echo ""
+            if [ "$warn_count" -eq 0 ]; then
+              echo "Every pin matches upstream."
+            else
+              echo "$warn_count pin(s) worth a look, one \`::warning::\` each in this run's log."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # Report-only: the summary and the warnings are the output, never a
+          # failed run. A monthly job that goes red gets ignored, and then the
+          # check has stopped existing without anyone noticing.
+          exit 0
