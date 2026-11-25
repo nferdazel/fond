@@ -29,9 +29,10 @@ Caddy di host belum dipindah ke 8094, jadi prod masih memakai folder statis.
    (pembayaran) menyimpan juga `amount_idr` (kurs di-freeze saat transaksi, basis
    laporan). Invoice tidak menyimpan `amount_idr` — nilainya diturunkan dari item
    × kurs saat dibutuhkan. Lihat `V1__init.sql`.
-4. **Satu biner Nim** (+ libpq/libssl), dibangun di VPS sebagai image podman
-   multi-stage; build ~90 detik dan image ~93 MB. Tidak ada JVM, tidak ada Node,
-   tidak ada registry.
+4. **Satu biner Nim** (+ libpq/libssl), dibangun di CI menjadi image podman
+   multi-stage (`apps/api/Dockerfile`) dan ditarik host sebagai
+   `ghcr.io/nferdazel/fond-api:sha-<7>`; image ~93 MB. Tidak ada JVM, tidak ada
+   Node, dan tidak ada build di VPS.
 5. **Kontrak deploy seragam** dengan project Qouver lain (ref-guard, HMAC, health gate).
 
 ## Modul (folder `apps/api/src/`)
@@ -63,24 +64,39 @@ Situs tetap statis. **Belum diimplementasikan.**
 
 ## Deploy
 
-Satu jalur, mengikuti pola cbs/sds/majadu:
+Satu jalur, mengikuti pola cbs/sds/majadu: **image dibangun di GitHub, host hanya
+menarik dan memverifikasinya**.
 
 ```
 push main
    └─► GitHub webhook ──► ops/scripts/deploy-vps.sh (di VPS)
-          ├─ git fetch + reset
-          ├─ podman build API (image Nim) -> localhost/fond-api:local -> restart -> health
-          ├─ pnpm run build web -> swap folder statis (yang dilayani Caddy sekarang)
-          └─ podman pull ghcr.io/nferdazel/fond-web:sha-<7> -> localhost/fond-web:local
-             -> restart fond-web -> /healthz harus melaporkan rev commit itu
+          ├─ ref guard (bukan main = skip) + flock
+          ├─ git fetch + reset --hard origin/main
+          ├─ pre-deploy dump DB (fail-closed) bila commit menyentuh apps/api/
+          ├─ podman pull ghcr.io/nferdazel/fond-api:sha-<7>
+          │  -> digest image index, label revision, cosign verify
+          │  -> localhost/fond-api:local (:prev ikut) -> restart fond-api
+          │  -> /q/health/ready
+          └─ podman pull ghcr.io/nferdazel/fond-web:sha-<7>
+             -> verifikasi yang sama -> pohon statis ke folder Caddy
+             -> localhost/fond-web:local -> restart fond-web -> /healthz 8094
+                harus melaporkan rev commit itu
 ```
 
-- **Registry hanya untuk image web.** API tetap dibangun di VPS. Tanpa secrets GitHub:
-  CI memakai `GITHUB_TOKEN` untuk GHCR, VPS menarik paket publik.
-- CI (`.github/workflows/ci.yml`) menjalankan build + test tanpa DB dengan Nim 2.4.0
-  (`setup-nim-action`), lalu pemeriksaan web (`pnpm install --frozen-lockfile`,
-  `pnpm run check`, `pnpm run format:check`, `pnpm test`, `pnpm run build`) dan gitleaks — bukan
-  build/deploy.
+- **Registry untuk kedua image** (`ghcr.io/nferdazel/fond-api`, `.../fond-web`).
+  Host tidak pernah menjalankan `nim c` atau `pnpm build`; tag yang disimpan di
+  host hanya `:local` dan `:prev`.
+- **Penandatanganan keyless.** Job `image-api` dan `image-web` memakai
+  `id-token: write` dan `cosign sign --yes` atas digest yang barusan di-push. Tag
+  `sha-<7>` hanyalah nama berkas sampai `deploy-vps.sh` mencocokkan digest,
+  label `org.opencontainers.image.revision`, dan hasil `cosign verify`.
+- **Publikasi main-only.** `push:` di job image hanya benar untuk push ke
+  `refs/heads/main`; `:main` ikut berpindah hanya di ref itu.
+- **Rollback** ke image sebelumnya: `ops/scripts/rollback.sh` menandai ulang
+  `localhost/fond-api:prev` menjadi `:local`, restart `fond-api`, lalu
+  `smoke.sh`.
+- CI (`.github/workflows/ci.yml`) test + audit + build & sign image, bukan deploy.
+  `gate` adalah satu-satunya nama job yang dibaca jalur deploy.
 
 ## Optimasi runtime
 

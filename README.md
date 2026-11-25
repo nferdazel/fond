@@ -96,10 +96,16 @@ No secret is committed, and no `.env` file belongs in this repository.
 
 ## Quality gates
 
-CI (`.github/workflows/ci.yml`) runs on every push and pull request: build plus test without a
-database (Nim), `svelte-check`, Prettier, vitest, gitleaks, the shared golden CI/CD contract
-check, and the HTTP contract gate (`./task diff --fresh`, 54 golden entries, against a real
-Postgres service). It does not build or deploy.
+CI (`.github/workflows/ci.yml`) runs on every push and pull request. `preflight` runs
+`./task gate --no-hook`, `ops/scripts/version-check.sh` and `python3
+ops/tests/test_deploy_hook.py`. Then `api` builds and tests without a database, `api-db` runs
+the database integration files, `contract` runs `./task diff --fresh` (54 golden entries)
+against a real Postgres service, `e2e` the user journeys, `web` the frontend checks
+(`pnpm run check`, `pnpm run format:check`, `pnpm test`, `pnpm run build`), and `security`
+gitleaks plus `pnpm audit --audit-level=high --prod`. `gate` is the one job name a deploy
+reads. Only after `gate` is green, `image-api` and `image-web` build both images, push
+`ghcr.io/nferdazel/fond-api:sha-<7>` and `ghcr.io/nferdazel/fond-web:sha-<7>` (plus `:main`
+on a main push) and sign them keyless with cosign. CI never deploys.
 
 Before calling a change done, the run is: `nim c -d:release --hints:off src/fond.nim` in `apps/api`
 plus its test suite, `./task diff --fresh` when a route or HTTP core changed, and `pnpm run check`,
@@ -108,12 +114,26 @@ plus its test suite, `./task diff --fresh` when a route or HTTP core changed, an
 ## Deployment
 
 A GitHub webhook calls `ops/scripts/deploy-vps.sh` on the VPS, the same pattern as the other Qouver
-projects. The API is built on the VPS (a container image from `apps/api/`), and the web is built there
-too (`pnpm install --frozen-lockfile` plus `pnpm run build`). No container registry, no GitHub
-secrets.
+projects. Nothing is built on the host: CI builds and signs both images, publishes them to GHCR, and
+the deploy only pulls, verifies and restarts.
 
 - Manual deploy: `ops/scripts/deploy-vps.sh fond refs/heads/main`. The ref argument is required:
-  without it the fail-closed guard skips the deploy.
+  anything other than `refs/heads/main` is a logged skip (`exit 0`).
+- The script takes a `flock` so one deploy runs at a time, then `git fetch` and `git reset --hard
+  origin/main`.
+- A deploy that changes `apps/api/` first runs `ops/scripts/backup-pre-deploy.sh`, because
+  `runMigrations` runs at every start. The dump is fail-closed: missing script or unreadable dump
+  cancels the deploy.
+- API: `podman pull ghcr.io/nferdazel/fond-api:sha-<7>`, resolve the image index digest, check the
+  `org.opencontainers.image.revision` label against the commit, `cosign verify` that digest, tag
+  `:local` (moving `:prev`), restart the Quadlet unit `fond-api`, then gate on `/q/health/ready`.
+- Web: `podman pull ghcr.io/nferdazel/fond-web:sha-<7>`, the same digest, revision and cosign checks,
+  the static tree is copied to the folder Caddy serves, the same image becomes
+  `localhost/fond-web:local`, `fond-web` restarts, and `/healthz` on `127.0.0.1:8094` must report the
+  same revision. `/q/health/live` is not a gate: it is a static string.
+- Only `:local` and `:prev` stay on the host, for both images. The deploy untags and removes the rest.
+- Rollback: `ops/scripts/rollback.sh` retags `localhost/fond-api:prev` to `:local`, restarts
+  `fond-api` and runs `ops/scripts/smoke.sh`.
 - The API image is multi-stage (`apps/api/Dockerfile`): a Debian slim build stage with the official
   Nim 2.4.0 tarball (sha256 verified), and a Debian slim runtime stage with libpq, libssl and the CA
   store. SQL migrations are baked into `/migrations` and run at start.
