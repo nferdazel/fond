@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-// @ts-expect-error node builtins are not in this browser tsconfig; vitest runs the file in node.
+// vitest runs this file in node, so the node builtin is legitimate here.
 import { readFileSync } from 'node:fs';
 
 /**
