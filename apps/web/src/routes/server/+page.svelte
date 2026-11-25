@@ -678,6 +678,7 @@
                           {copiedTokenId === m.id ? 'Copied' : copyFailed ? 'Failed' : 'Token'}
                         </button>
                       {:else if m.url.startsWith('http://') || m.url.startsWith('https://')}
+                        <!-- eslint-disable svelte/no-navigation-without-resolve -- external URL, not a route -->
                         <a
                           class="action-link"
                           href={m.url}
@@ -687,6 +688,7 @@
                         >
                           Open ↗
                         </a>
+                        <!-- eslint-enable svelte/no-navigation-without-resolve -->
                       {/if}
                     </div>
                   </li>

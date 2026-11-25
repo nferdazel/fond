@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { resolve } from '$app/paths';
   import { ApiError } from '$lib/api';
   import { summaryApi } from '$lib/summary';
   import { monitorApi, type MonitorStatus } from '$lib/monitors';
@@ -209,7 +210,7 @@
         {/if}
       </p>
       {#if totalInvoices === 0}
-        <p class="note"><a href="/invoice">{t('invoices.add')}</a></p>
+        <p class="note"><a href={resolve('/invoice')}>{t('invoices.add')}</a></p>
       {/if}
     </div>
   </section>
@@ -265,12 +266,12 @@
     <section class="pair">
       <div class="pair-head">
         <h2>{t('overview.projectsInFlight')}</h2>
-        <a href="/work">{t('overview.allProjects')}</a>
+        <a href={resolve('/work')}>{t('overview.allProjects')}</a>
       </div>
 
       {#if summary.activeProjects.length === 0}
         <p class="empty">{t('overview.noActiveProjects')}</p>
-        <p class="empty-action"><a href="/work">{t('projects.add')}</a></p>
+        <p class="empty-action"><a href={resolve('/work')}>{t('projects.add')}</a></p>
       {:else}
         <table>
           <thead>
@@ -299,12 +300,12 @@
     <section class="pair">
       <div class="pair-head">
         <h2>{t('overview.openInvoices')}</h2>
-        <a href="/invoice">{t('overview.goToBilling')}</a>
+        <a href={resolve('/invoice')}>{t('overview.goToBilling')}</a>
       </div>
 
       {#if summary.openInvoices.length === 0}
         <p class="empty">{t('overview.noOpenInvoices')}</p>
-        <p class="empty-action"><a href="/invoice">{t('invoices.add')}</a></p>
+        <p class="empty-action"><a href={resolve('/invoice')}>{t('invoices.add')}</a></p>
       {:else}
         <table>
           <thead>

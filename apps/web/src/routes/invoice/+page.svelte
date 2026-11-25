@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { resolve } from '$app/paths';
   import { ApiError } from '$lib/api';
   import { invoiceApi } from '$lib/invoices';
   import { clientApi } from '$lib/clients';
@@ -345,12 +346,14 @@
   // A ledger total may only add invoices in one currency. Adding IDR and USD
   // and printing the sum under an "IDR" label is a money bug, not a nicety.
   const ledgerTotals = $derived.by(() => {
-    const byCurrency = new Map<string, number>();
+    // A plain record, not a Map: this accumulator never leaves the derivation, and
+    // a mutable Map inside reactive code trips svelte/prefer-svelte-reactivity.
+    const byCurrency: Record<string, number> = {};
     for (const inv of invoices) {
       const n = Number(inv.total) || 0;
-      byCurrency.set(inv.currency, (byCurrency.get(inv.currency) ?? 0) + n);
+      byCurrency[inv.currency] = (byCurrency[inv.currency] ?? 0) + n;
     }
-    return [...byCurrency.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    return Object.entries(byCurrency).sort((a, b) => a[0].localeCompare(b[0]));
   });
 </script>
 
@@ -371,7 +374,7 @@
 <ErrorBanner message={error} />
 
 {#if !loading && clients.length === 0}
-  <p class="hint">{t('invoices.needClient')} <a href="/work">{t('nav.clients')}</a>.</p>
+  <p class="hint">{t('invoices.needClient')} <a href={resolve('/work')}>{t('nav.clients')}</a>.</p>
 {/if}
 
 <div class="crud-layout">
@@ -455,6 +458,7 @@
                     <span class="amt-figure">{amount(inv.total, inv.currency)}</span>
                   </td>
                   <td class="table-actions">
+                    <!-- eslint-disable svelte/no-navigation-without-resolve -- API path, not a route -->
                     <a
                       class="action-btn pdf-btn"
                       href={invoiceApi.pdfUrl(inv.id)}
@@ -464,6 +468,7 @@
                     >
                       {t('invoices.pdf')}
                     </a>
+                    <!-- eslint-enable svelte/no-navigation-without-resolve -->
 
                     {#if inv.status === 'draft'}
                       <button class="action-btn send-btn" onclick={() => setStatus(inv, 'sent')}>

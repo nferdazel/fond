@@ -62,10 +62,6 @@
     filterClientId === null ? projects : projects.filter((p) => p.clientId === filterClientId)
   );
 
-  const selectedClient = $derived(
-    filterClientId === null ? null : (clients.find((c) => c.id === filterClientId) ?? null)
-  );
-
   // A failed projects fetch without a cache leaves the count unknown, not zero.
   // Printing "0 projects" there would state a fact the page does not have.
   const projectsKnown = $derived(!(projectsFailed && cachedProjects === undefined));

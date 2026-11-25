@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { resolve } from '$app/paths';
   import { t } from '$lib/i18n.svelte';
 
   // A missing page is not a system failure: 404 gets its own words.
@@ -19,7 +20,7 @@
     {/if}
   </p>
   <div class="actions">
-    <a class="btn-link" href="/">{t('error.backHome')}</a>
+    <a class="btn-link" href={resolve('/')}>{t('error.backHome')}</a>
   </div>
 </div>
 

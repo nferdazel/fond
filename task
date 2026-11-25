@@ -6,6 +6,7 @@
 #   ./task test        run unit test frontend (vitest) & backend (offline test suite)
 #   ./task test:api    run backend test (offline). Pass --all to run all DB tests
 #   ./task test:web    run frontend test (vitest)
+#   ./task coverage    report-only line coverage for api (gcov) and web (vitest)
 #   ./task build       build backend binary & frontend static bundle
 #   ./task fmt         format code (prettier)
 #   ./task diff <url>  run golden verification test harness (e.g. http://127.0.0.1:8098)
@@ -53,7 +54,7 @@ cmd_check_api() {
 }
 
 cmd_check_web() {
-  log "check:web (svelte-check + prettier check)"
+  log "check:web (svelte-check + prettier check + eslint)"
   have npm || die "npm is not installed in PATH"
   (
     cd "$ROOT/apps/web"
@@ -64,6 +65,10 @@ cmd_check_web() {
     npm run format:check >"$BUILD/web-format.log" 2>&1 || {
       cat "$BUILD/web-format.log" >&2
       die "format check failed in apps/web (run: ./task fmt)"
+    }
+    npm run lint >"$BUILD/web-lint.log" 2>&1 || {
+      cat "$BUILD/web-lint.log" >&2
+      die "eslint failed in apps/web"
     }
   )
   ok "apps/web clean"
@@ -212,6 +217,42 @@ cmd_test_e2e() {
   have node || die "node is not installed in PATH"
   node "$ROOT/tests/e2e/runner.ts" "$@"
   ok "all E2E scenarios passed"
+}
+
+# F-12: coverage is a number to look at, not a gate. F-12 asks for a baseline
+# before any threshold exists, so this command never fails on a low percentage —
+# a red gate nobody agreed on is how coverage stops being run at all.
+cmd_coverage() {
+  have nim || die "nim is not installed in PATH"
+  have npm || die "npm is not installed in PATH"
+  have gcov || die "gcov is not installed in PATH (part of gcc/clang toolchains)"
+
+  log "coverage:web (vitest --coverage, report only)"
+  (
+    cd "$ROOT/apps/web"
+    npm run test:coverage
+  )
+
+  log "coverage:api (offline suite instrumented, report only)"
+  CACHE_ROOT="$BUILD/cov"
+  rm -rf "$CACHE_ROOT"
+  mkdir -p "$CACHE_ROOT"
+  (
+    cd "$ROOT/apps/api"
+    for t in $(offline_test_names); do
+      info "instrumenting $t.nim..."
+      # `--lineDir:on` is what makes gcov report .nim lines: without it gcov
+      # follows the generated C and every path is a nimcache filename.
+      nim c -r --hints:off --lineDir:on \
+        --passC:--coverage --passL:--coverage \
+        --nimcache:"$CACHE_ROOT/$t" "tests/$t.nim" >"$BUILD/$t.cov.log" 2>&1 || {
+        cat "$BUILD/$t.cov.log" >&2
+        die "instrumented run of $t failed"
+      }
+    done
+    python3 tests/coverage.py "$CACHE_ROOT"/*
+  )
+  ok "coverage report printed (no threshold: see F-12)"
 }
 
 cmd_build_api() {
@@ -379,6 +420,7 @@ Commands:
   ./task test           Run web unit tests & api offline tests
   ./task test:api       Run api tests (use --all for DB integration tests)
   ./task test:web       Run web vitest unit tests
+  ./task coverage       Report-only line coverage: api (gcov) and web (vitest)
   ./task test:e2e       Run end-to-end integration test suite (all user journeys)
   ./task build          Build Nim binary (apps/api/build/fond) & web static bundle
   ./task build:api      Build backend binary only
@@ -407,6 +449,7 @@ case "$cmd" in
   test)        cmd_test "$@" ;;
   test:api)    cmd_test_api "$@" ;;
   test:web)    cmd_test_web ;;
+  coverage)    cmd_coverage ;;
   test:e2e|e2e) cmd_test_e2e "$@" ;;
   build)       cmd_build ;;
   build:api)   cmd_build_api ;;

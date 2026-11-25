@@ -27,7 +27,6 @@
 <svelte:window onkeydown={open ? trap.onkeydown : undefined} />
 
 {#if open}
-  <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div
     class="backdrop"
     role="presentation"

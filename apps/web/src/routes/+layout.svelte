@@ -5,6 +5,7 @@
   import { t } from '$lib/i18n.svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import { resolve } from '$app/paths';
   import { onMount } from 'svelte';
   import Toast from '$components/Toast.svelte';
   import { createFocusTrap } from '$lib/focus-trap';
@@ -16,7 +17,7 @@
     { href: '/work', key: 'nav.work' },
     { href: '/invoice', key: 'nav.billing' },
     { href: '/server', key: 'nav.server' }
-  ];
+  ] as const;
 
   let menuOpen = $state(false);
   let drawerOpen = $state(false);
@@ -40,8 +41,8 @@
     // redirecting there would claim the session is over when it is unknown.
     if (auth.bootFailed && !auth.user) return;
     const onLogin = path === '/login';
-    if (!auth.user && !onLogin) goto('/login');
-    else if (auth.user && onLogin) goto('/');
+    if (!auth.user && !onLogin) goto(resolve('/login'));
+    else if (auth.user && onLogin) goto(resolve('/'));
   });
 
   // The account menu and the drawer close whenever the route changes.
@@ -69,7 +70,7 @@
   async function logout() {
     closeMenu();
     await auth.logout();
-    await goto('/login');
+    await goto(resolve('/login'));
   }
 
   function isActive(href: string): boolean {
@@ -100,11 +101,11 @@
     <a class="skip-link" href="#konten">{t('nav.skip')}</a>
 
     <aside id="sidebar" class="sidebar" class:open={drawerOpen} aria-label={t('nav.mainLabel')}>
-      <a class="wordmark" href="/">fond</a>
+      <a class="wordmark" href={resolve('/')}>fond</a>
 
       <nav class="nav">
         {#each nav as item (item.href)}
-          <a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>
+          <a href={resolve(item.href)} aria-current={isActive(item.href) ? 'page' : undefined}>
             {t(item.key)}
           </a>
         {/each}
