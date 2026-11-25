@@ -31,6 +31,33 @@ describe('auth.logout', () => {
   });
 });
 
+describe('auth.login', () => {
+  afterEach(() => {
+    auth.user = null;
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('sends the authenticator code only when one is given', async () => {
+    const spy = vi.spyOn(apiModule, 'api').mockResolvedValue({
+      username: 'owner',
+      displayName: 'Owner',
+      role: 'owner'
+    });
+
+    await auth.login('owner', 'long-secret', '123456');
+    expect(spy.mock.calls[0][1]?.body).toEqual({
+      username: 'owner',
+      password: 'long-secret',
+      totp: '123456'
+    });
+
+    spy.mockClear();
+    await auth.login('owner', 'long-secret');
+    expect(spy.mock.calls[0][1]?.body).toEqual({ username: 'owner', password: 'long-secret' });
+  });
+});
+
 describe('auth.init', () => {
   afterEach(() => {
     localStorage.clear();

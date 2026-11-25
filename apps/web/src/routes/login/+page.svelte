@@ -1,6 +1,7 @@
 <script lang="ts">
   import { auth } from '$lib/auth.svelte';
   import { ApiError } from '$lib/api';
+  import { tick } from 'svelte';
   import { t } from '$lib/i18n.svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
@@ -10,6 +11,8 @@
   let password = $state('');
   let displayName = $state('');
   let email = $state('');
+  let totpCode = $state('');
+  let totpInput = $state<HTMLInputElement | null>(null);
   let error = $state('');
   let busy = $state(false);
 
@@ -23,11 +26,17 @@
       if (isBootstrap) {
         await auth.bootstrap(username, displayName, email, password);
       } else {
-        await auth.login(username, password);
+        await auth.login(username, password, totpCode);
       }
       await goto(resolve('/'));
     } catch (err) {
-      error = err instanceof ApiError ? err.message : t('auth.error');
+      if (err instanceof ApiError && err.message === 'totp required') {
+        error = t('auth.totpRequired');
+        await tick();
+        totpInput?.focus();
+      } else {
+        error = err instanceof ApiError ? err.message : t('auth.error');
+      }
     } finally {
       busy = false;
     }
@@ -92,9 +101,23 @@
           bind:value={password}
           autocomplete={isBootstrap ? 'new-password' : 'current-password'}
           required
-          minlength="8"
+          minlength={isBootstrap ? 12 : 8}
         />
       </label>
+
+      {#if !isBootstrap}
+        <label class="field-group">
+          <span class="field-label">{t('auth.totp')}</span>
+          <input
+            class="field-input mono"
+            bind:value={totpCode}
+            bind:this={totpInput}
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="6"
+          />
+        </label>
+      {/if}
 
       <button class="primary submit-btn" type="submit" disabled={busy}>
         {busy ? t('auth.processing') : isBootstrap ? t('auth.createOwner') : t('auth.signIn')}

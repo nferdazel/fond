@@ -35,6 +35,8 @@ export const en: Dict = {
   'auth.setup': 'Initial setup',
   'auth.username': 'Username',
   'auth.password': 'Password',
+  'auth.totp': 'Authenticator code',
+  'auth.totpRequired': 'Enter the 6-digit code from your authenticator app.',
   'auth.displayName': 'Display name',
   'auth.emailOptional': 'Email (optional)',
   'auth.signIn': 'Sign in',

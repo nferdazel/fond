@@ -105,10 +105,11 @@ class AuthStore {
     }
   }
 
-  async login(username: string, password: string): Promise<void> {
+  async login(username: string, password: string, totp = ''): Promise<void> {
+    const code = totp.trim();
     this.user = await api<CurrentUser>('/auth/login', {
       method: 'POST',
-      body: { username, password },
+      body: code ? { username, password, totp: code } : { username, password },
       skipAuthRedirect: true
     });
     this.needsBootstrap = false;
