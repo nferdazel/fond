@@ -12,6 +12,8 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-26
+
 ### Added
 
 - Optional TOTP second factor for login. `FOND_TOTP_SECRET` (empty = off) holds a

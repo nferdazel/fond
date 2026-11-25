@@ -1,4 +1,4 @@
-version       = "0.4.0"
+version       = "0.5.0"
 author        = "Sachiel"
 description   = "fond API (Nim) — pengganti fond-api (Quarkus, dihapus saat cutover)"
 license       = "MIT"
