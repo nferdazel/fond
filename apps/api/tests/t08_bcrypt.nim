@@ -30,10 +30,10 @@ suite "bcrypt (legacy $2a$ harus tetap valid)":
     check verifyPassword("password", hash2b)
 
 suite "bcrypt (generate baru)":
-  test "D-12: prefix wajib $2a$, cost 10, panjang 60":
+  test "D-12: prefix wajib $2a$, cost 12 (F-15), panjang 60":
     let h = hashPassword("rahasia-sekali")
     check h.len == 60
-    check h.startsWith("$2a$10$")
+    check h.startsWith("$2a$12$")
 
   test "bulat-balik, termasuk password non-ASCII":
     let h = hashPassword("pässwörd☃")

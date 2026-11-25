@@ -11,6 +11,7 @@
 import std/[asyncdispatch, os, posix]
 
 import auth/filter
+import auth/totp
 import config
 import db
 import http
@@ -43,12 +44,31 @@ proc main() {.async.} =
   # `ops-token` is an admin command on the same binary: it must exit without
   # binding a port (AC-1.10), so it is handled before anything starts.
   let params = commandLineParams()
+  if params.len > 0 and params[0] == "totp-generate":
+    # F-03: prints a fresh secret + otpauth URI and exits; no DB, no port.
+    let secret = generateSecret()
+    echo "secret: ", secret
+    echo "add FOND_TOTP_SECRET=", secret, " to the API env file (mode 600)"
+    echo otpauthUri(secret)
+    quit(0)
   if params.len > 0 and params[0] == "ops-token":
     quit(runOpsTokenCommand(loadConfig(), params[1 .. ^1]))
   if params.len > 0 and params[0] == "ops-collect":
     quit(runCollectCommand(loadConfig(collectorMode = true)))
 
   let cfg = loadConfig()
+
+  # Galih C3: satu baris jujur soal 2FA saat start, dan secret yang tidak sah
+  # menghentikan start. Secret yang salah ketik akan membuat setiap kode
+  # authenticator ditolak — lebih baik gagal di sini daripada pemilik terkunci
+  # di halaman login tanpa tahu sebabnya. Nilai secret tidak pernah dicetak.
+  if cfg.totpSecret.len > 0:
+    if not validSecret(cfg.totpSecret):
+      log.error("FOND_TOTP_SECRET tidak sah: harus base32 (A-Z, 2-7), tanpa padding")
+      quit(2)
+    log.info("totp=on")
+  else:
+    log.info("totp=off")
 
   # Dipasang SEBELUM koneksi DB: `pqsetdbLogin` sinkron dan dulu bisa menahan
   # proses tanpa batas, sedangkan SIGTERM ke PID 1 diabaikan kernel tanpa

@@ -72,18 +72,42 @@ suite "bootstrap":
     check lagi.isNone
     check db.countUsers() == 1
 
-  test "hash tersimpan bcrypt $2a$ cost 10 (diterima Elytron Java)":
+  test "hash tersimpan bcrypt $2a$ cost 12 (F-15)":
     resetSchema(db)
     discard addOwner()
     let row = db.queryOne("SELECT password_hash FROM app_user WHERE username = ?",
       arg("harness"))
     let hash = row.get.str("password_hash")
-    # D-12: Elytron menolak $2b$, jadi prefix wajib $2a$.
-    check hash.startsWith("$2a$10$")
+    # D-12: Elytron menolak $2b$, jadi prefix wajib $2a$. F-15: cost 12.
+    check hash.startsWith("$2a$12$")
     check verifyPassword(harnessPassword, hash)
     check not verifyPassword("salah", hash)
 
 suite "login":
+  test "needsRehash: cost lama true, cost sekarang false, bentuk asing false":
+    check needsRehash(hashPassword("apa-saja", rounds = 10))
+    check not needsRehash(hashPassword("apa-saja"))
+    check not needsRehash("$2b$10$abcdefghijklmnopqrstuvwxyz0123456789012345678901234567")
+    check not needsRehash("bukan-hash")
+
+  test "login menaikkan hash cost 10 ke cost 12 (rehash-on-login)":
+    resetSchema(db)
+    discard addOwner()
+    # Turunkan hash ke cost 10 seperti baris lama di DB produksi.
+    let lama = hashPassword(harnessPassword, rounds = 10)
+    check lama.startsWith("$2a$10$")
+    discard db.exec("UPDATE app_user SET password_hash = ? WHERE username = ?",
+      arg(lama), arg("harness"))
+
+    let ok = db.login("harness", harnessPassword)
+    check ok.isSome
+    let baru = db.queryOne(
+      "SELECT password_hash FROM app_user WHERE username = ?",
+      arg("harness")).get.str("password_hash")
+    check baru.startsWith("$2a$12$")
+    check baru != lama
+    check verifyPassword(harnessPassword, baru)
+
   test "kredensial benar, salah, dan user tidak dikenal":
     resetSchema(db)
     discard addOwner()

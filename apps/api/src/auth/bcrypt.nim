@@ -14,16 +14,18 @@
 ##   menghasilkan `false`, meniru `PasswordHasher.verify` versi Java yang
 ##   menangkap `RuntimeException` lalu mengembalikan `false`.
 ##
-## Hash lama di DB produksi harus tetap bisa diverifikasi: jangan ubah `cost`
-## atau perilaku verifikasi tanpa menjalankan uji silang lagi.
+## Hash lama di DB produksi harus tetap bisa diverifikasi: verifikasi tidak
+## berubah (membaca cost dari hash tersimpan), dan hash cost 10 yang ada
+## dinaikkan ke 12 saat login lewat `needsRehash` — bukan dengan reset password.
 
-import std/sysrand
+import std/[strutils, sysrand]
 
 {.compile: "../../vendor/crypt_blowfish/crypt_blowfish.c".}
 
 const
-  cost* = 10
-    ## Parity `BcryptUtil.bcryptHash` (Elytron default = 10).
+  cost* = 12
+    ## F-15: dinaikkan dari 10 (parity Elytron lama) ke 12. Hash lama cost 10
+    ## tetap diverifikasi; `needsRehash` + login yang menaikkannya diam-diam.
   generatedPrefix* = "$2a$"
     ## D-12: `$2b$` ditolak Elytron. Jangan diganti tanpa uji silang.
   saltBytes = 16
@@ -97,6 +99,18 @@ proc verifyPassword*(plain, stored: string): bool =
     except CatchableError:
       return false
   secureEquals(computed, stored)
+
+proc needsRehash*(stored: string): bool =
+  ## True bila hash tersimpan dibuat dengan cost di bawah `cost` sekarang.
+  ## Hanya bentuk `$2a$NN$` yang dikenali (itu satu-satunya bentuk yang
+  ## dihasilkan modul ini, D-12); bentuk asing tidak di-rehash — hash yang tidak
+  ## bisa kita baca juga tidak bisa kita timbang cost-nya.
+  if stored.len < 7 or not stored.startsWith(generatedPrefix):
+    return false
+  let nn = stored[4 .. 5]
+  if nn.len != 2 or nn[0] notin {'0' .. '9'} or nn[1] notin {'0' .. '9'}:
+    return false
+  parseInt(nn) < cost
 
 # ── async seam (thread offload) ──────────────────────────────────────────────
 #

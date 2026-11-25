@@ -22,6 +22,13 @@ import ../http
 const
   loginLimit = 20         ## percobaan login per jendela
   loginWindowSec = 60.0
+  minPasswordLen = 12
+  maxPasswordLen = 200
+  weakPasswords = ["password", "password123", "123456789012", "qwertyuiop123",
+    "changeme123", "administrator123"]
+    ## Ditolak HANYA saat bootstrap (satu-satunya titik pembuatan password).
+    ## Login tidak divalidasi begini: pemilik lama dengan password pendek harus
+    ## tetap bisa masuk dan memperbaikinya.
 
 type
   LoginBucket = object
@@ -148,6 +155,20 @@ proc problemsOf(pairs: openArray[(string, string)]): seq[string] =
     if problem.len > 0:
       result.add problem
 
+proc passwordProblems(password: string): seq[string] =
+  ## Kebijakan password bootstrap (F-07). Urutan pesan dikunci: blank dulu
+  ## (parity test lama), lalu ukuran, lalu deny-list. Satu masalah dilaporkan
+  ## per pemanggilan supaya pesannya tidak menumpuk.
+  let blank = blankMessage("password", password)
+  if blank.len > 0:
+    return @[blank]
+  if password.len < minPasswordLen or password.len > maxPasswordLen:
+    return @["password: size must be between 12 and 200"]
+  for weak in weakPasswords:
+    if cmpIgnoreCase(password, weak) == 0:
+      return @["password: too weak"]
+  @[]
+
 proc registerRoutes*(db: Db, cfg: Config) =
   post("/api/auth/login", proc (ctx: Ctx) {.async, gcsafe.} =
     let body = parseBody(ctx)
@@ -167,15 +188,22 @@ proc registerRoutes*(db: Db, cfg: Config) =
       # sekali) — lihat komentar `bolehCobaLogin`.
       await ctx.error(Http429, "too many login attempts")
       return
-    let loggedIn = await loginAsync(db, username, password)
-    if loggedIn.isNone:
-      await ctx.req.respond(Http401, $(%*{"error": "invalid credentials"}),
-        jsonHeaders())
+    let loggedIn = await loginWithTotpAsync(db, username, password,
+      cfg.totpSecret, jsonString(body.get, "totp"))
+    if loggedIn.result.isNone:
+      # F-03: dua bentuk 401 yang dibedakan dengan sengaja. `totp required`
+      # hanya muncul setelah password terbukti benar, jadi ia tidak membocorkan
+      # apa pun tentang username; kode yang salah tetap "invalid credentials"
+      # supaya penyerang tidak tahu apakah faktor pertama sudah lolos.
+      let pesan =
+        if loggedIn.denial == ldTotpRequired: "totp required"
+        else: "invalid credentials"
+      await ctx.req.respond(Http401, $(%*{"error": pesan}), jsonHeaders())
       return
     var headers = jsonHeaders()
-    headers["Set-Cookie"] = sessionCookie(loggedIn.get.token,
+    headers["Set-Cookie"] = sessionCookie(loggedIn.result.get.token,
       cookieTtlSeconds, cfg.cookieSecure)
-    await ctx.req.respond(Http200, $publicUser(loggedIn.get.user), headers))
+    await ctx.req.respond(Http200, $publicUser(loggedIn.result.get.user), headers))
 
   post("/api/auth/logout", proc (ctx: Ctx) {.async, gcsafe.} =
     logout(db, ctx.cookieValue(cookieName))
@@ -206,8 +234,8 @@ proc registerRoutes*(db: Db, cfg: Config) =
     let email = jsonString(body.get, "email")   # opsional di Java
     let password = jsonString(body.get, "password")
     let problems = problemsOf([
-      ("username", username), ("displayName", displayName),
-      ("password", password)])
+      ("username", username), ("displayName", displayName)]) &
+      passwordProblems(password)
     if problems.len > 0:
       await badRequest(ctx, problems.join("; "))
       return

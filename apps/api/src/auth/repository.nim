@@ -90,5 +90,11 @@ proc touchSession*(db: Db, tokenHash: string) =
 proc deleteSession*(db: Db, tokenHash: string) =
   discard db.exec("DELETE FROM user_session WHERE token_hash = ?", arg(tokenHash))
 
+proc updatePasswordHash*(db: Db, userId: int64, hash: string) =
+  ## Dipakai rehash-on-login (F-15). Gagal di sini tidak boleh menggagalkan
+  ## login; pemanggil yang menangkap `DbError`.
+  discard db.exec("UPDATE app_user SET password_hash = ? WHERE id = ?",
+    arg(hash), arg($userId))
+
 proc deleteExpiredSessions*(db: Db): int =
   db.exec("DELETE FROM user_session WHERE expires_at < now()")

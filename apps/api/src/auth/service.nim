@@ -18,6 +18,7 @@ import ../ops/writer
 import bcrypt
 import repository
 import tokens
+import totp
 
 const sessionTtlDays* = 14
 
@@ -35,6 +36,22 @@ type
     token*: string
     user*: AuthUser
 
+  LoginDenial* = enum
+    ## Kenapa login ditolak; route memetakan ke dua bentuk 401 yang berbeda.
+    ## `ldInvalid`: kredensial (atau kode TOTP) salah. `ldTotpRequired`: password
+    ## benar tapi FOND_TOTP_SECRET aktif dan klien belum mengirim kode.
+    ldNone, ldInvalid, ldTotpRequired
+
+proc rehashIfNeeded(db: Db, userId: int64, plain, stored: string) =
+  ## F-15: hash lama (cost < sekarang) dinaikkan saat login berhasil. Kegagalan
+  ## update TIDAK menggagalkan login — password-nya sudah terbukti benar.
+  if not needsRehash(stored):
+    return
+  try:
+    db.updatePasswordHash(userId, hashPassword(plain))
+  except CatchableError:
+    discard
+
 proc login*(db: Db, username, password: string): Option[LoginResult] =
   let record = db.findPasswordByUsername(username)
   if record.isNone:
@@ -51,33 +68,57 @@ proc login*(db: Db, username, password: string): Option[LoginResult] =
   if user.isNone:
     authFail(username)
     return none(LoginResult)
+  rehashIfNeeded(db, rec.id, password, rec.passwordHash)
   let token = generateToken()
   db.createSession(user.get.id, tokenHash(token))
   authLogin(user.get.id)
   some(LoginResult(token: token, user: user.get))
 
-proc loginAsync*(db: Db, username, password: string): Future[Option[LoginResult]] {.async.} =
-  ## `login` untuk handler HTTP: bcrypt dijalankan di worker thread, karena satu
-  ## hash ~250 ms di event loop membekukan SSE, scheduler dan request lain.
-  ## Urutan dan aturan tetap sama persis dengan versi sinkron.
+proc loginWithTotpAsync*(db: Db, username, password, totpSecret,
+    totpCode: string): Future[tuple[result: Option[LoginResult],
+    denial: LoginDenial]] {.async.} =
+  ## Login lengkap untuk handler HTTP: bcrypt di worker thread, lalu faktor
+  ## kedua bila dikonfigurasi. Urutannya penting — kode TOTP diperiksa SETELAH
+  ## password terbukti benar dan SEBELUM baris sesi ditulis.
   let record = db.findPasswordByUsername(username)
   if record.isNone:
     discard await verifyPasswordAsync(password, dummyHashValue())
     authFail(username)
-    return none(LoginResult)
+    return (none(LoginResult), ldInvalid)
   let rec = record.get
   let validPassword = await verifyPasswordAsync(password, rec.passwordHash)
   if not validPassword or not rec.active:
     authFail(username)
-    return none(LoginResult)
+    return (none(LoginResult), ldInvalid)
+  if totpSecret.len > 0:
+    if totpCode.strip.len == 0:
+      # Jangan catat authFail: password benar, ini bukan percobaan gagal.
+      return (none(LoginResult), ldTotpRequired)
+    if not verifyCode(totpSecret, totpCode):
+      authFail(username)
+      return (none(LoginResult), ldInvalid)
   let user = db.findById(rec.id)
   if user.isNone:
     authFail(username)
-    return none(LoginResult)
+    return (none(LoginResult), ldInvalid)
+  if needsRehash(rec.passwordHash):
+    try:
+      let baru = await hashPasswordAsync(password)
+      db.updatePasswordHash(rec.id, baru)
+    except CatchableError:
+      # Login tetap jalan; hash lama masih sah dan akan dicoba lagi lain kali.
+      discard
   let token = generateToken()
   db.createSession(user.get.id, tokenHash(token))
   authLogin(user.get.id)
-  some(LoginResult(token: token, user: user.get))
+  (some(LoginResult(token: token, user: user.get)), ldNone)
+
+proc loginAsync*(db: Db, username, password: string): Future[Option[LoginResult]] {.async.} =
+  ## `login` untuk handler HTTP: bcrypt dijalankan di worker thread, karena satu
+  ## hash ~250 ms di event loop membekukan SSE, scheduler dan request lain.
+  ## Urutan dan aturan tetap sama persis dengan versi sinkron.
+  let (hasil, _) = await loginWithTotpAsync(db, username, password, "", "")
+  hasil
 
 proc authenticate*(db: Db, rawToken: string): Option[AuthUser] =
   ## Verifikasi sesi. Token kosong/blank gagal tanpa menyentuh DB.

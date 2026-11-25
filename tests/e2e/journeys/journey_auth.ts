@@ -73,7 +73,7 @@ export async function runJourneyAuth(client: TestHttpClient): Promise<void> {
     username: 'another_user',
     displayName: 'Another',
     email: 'another@fond.local',
-    password: 'password',
+    password: 'another-user-secret',
   }, { sendCookie: false });
   assertEqual(dupBootstrap.status, 409, 'Duplicate bootstrap must return 409');
   assertEqual(dupBootstrap.data?.error, 'bootstrap already completed', 'Duplicate bootstrap error message');

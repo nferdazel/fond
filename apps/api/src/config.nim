@@ -79,6 +79,8 @@ type
     collectorStaleSeconds*: int
       ## FOND_COLLECTOR_STALE_SECONDS, default 600: umur kursor yang dianggap
       ## "collector mati" oleh selfCheck.
+    totpSecret*: string
+      ## FOND_TOTP_SECRET: 2FA secret, empty = disabled.
 
 const
   passwordSentinel* = "__set_me__"
@@ -177,6 +179,10 @@ proc loadConfig*(collectorMode = false): Config =
     result.schedulerEnabled = envBool("FOND_SCHEDULER_ENABLED", true)
   else:
     result.schedulerEnabled = envBool("QUARKUS_SCHEDULER_ENABLED", true)
+
+  # F-03: secret TOTP dibaca di sini, bukan di rute, sesuai aturan §6 AGENTS.
+  # Spasi/newline dari berkas env dibuang; kosong berarti 2FA mati.
+  result.totpSecret = getEnv("FOND_TOTP_SECRET", "").strip
 
   if profile == "prod" and not (collectorMode and result.collectorDryRun) and
       (result.dbPassword.len == 0 or result.dbPassword == passwordSentinel):
