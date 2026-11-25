@@ -12,6 +12,19 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+### Changed
+
+- Web UI rebuilt to DESIGN.md v7 "quiet product": the frame, Overview, Work,
+  Billing and Server are rebuilt to direction C. The frame gains a 236px sidebar
+  and a 56px top bar, money figures are 40px tabular numbers that no longer grow
+  at 1440, tables read as cards with 44px rows, and status becomes a neutral grey
+  pill. Blue returns for exactly two things, the primary button and the selected
+  nav item; red stays for late, destructive, degraded and stale.
+
+- Newsreader is gone: its four `@font-face` blocks and both `woff2` files are
+  deleted and the interface is system sans only. Every font token name stays, so
+  `--font-serif` and `--font-serif-display` keep resolving to `--font-sans`.
+
 ## [0.3.0] - 2026-11-25
 
 ### Changed

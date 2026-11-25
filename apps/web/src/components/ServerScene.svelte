@@ -356,9 +356,7 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    font-family: var(--font-mono);
     font-size: var(--fs-data);
-    letter-spacing: var(--tracking-data);
     color: var(--text-muted);
   }
 
@@ -394,8 +392,11 @@
   }
 
   .schematic {
-    border-top: var(--rule-ink);
-    border-bottom: var(--rule-hair);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
+    padding-inline: var(--space-4);
   }
 
   .band {
@@ -407,10 +408,9 @@
   }
 
   .band-label {
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    font-family: var(--font-sans);
+    font-size: var(--fs-data);
+    font-weight: 600;
     color: var(--text-muted);
     padding-top: 0.65rem;
     display: inline-flex;
@@ -443,10 +443,10 @@
     align-items: center;
     gap: var(--space-2);
     min-height: 44px;
-    padding: 0.45rem 0.6rem;
-    background: none;
-    border: 1px solid var(--control-line);
-    border-radius: 0;
+    padding: 0.5rem 0.65rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
     color: var(--text);
     font: inherit;
     text-align: left;
@@ -455,7 +455,7 @@
   }
 
   .node:hover {
-    border-color: var(--text);
+    border-color: var(--line-strong);
   }
 
   .node:focus-visible {
@@ -464,12 +464,12 @@
   }
 
   .node.active {
-    border-color: var(--text);
+    border-color: var(--line-strong);
     box-shadow: inset 2px 0 0 var(--text);
   }
 
   .node-name {
-    font-size: var(--fs-data);
+    font-size: var(--fs-body);
     font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -480,7 +480,6 @@
     display: inline-flex;
     align-items: baseline;
     gap: 6px;
-    font-family: var(--font-mono);
     font-size: var(--fs-data);
     font-variant-numeric: tabular-nums;
     color: var(--text-muted);
@@ -497,10 +496,10 @@
 
   .detail {
     border: 0;
-    background: var(--surface);
-    border-radius: var(--radius-sm);
-    box-shadow: var(--shadow-float);
-    padding: var(--space-3);
+    border-top: var(--rule-hair);
+    background: transparent;
+    border-radius: 0;
+    padding: var(--space-3) 0 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -518,9 +517,7 @@
   }
 
   .detail-state {
-    font-family: var(--font-mono);
     font-size: var(--fs-data);
-    letter-spacing: var(--tracking-data);
     color: var(--ok);
   }
 
@@ -565,15 +562,12 @@
   }
 
   .fact dt {
-    font-family: var(--font-mono);
     font-size: var(--fs-data);
-    letter-spacing: var(--tracking-data);
     color: var(--text-muted);
   }
 
   .fact dd {
     margin: 0;
-    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     font-size: var(--fs-data);
     color: var(--text);

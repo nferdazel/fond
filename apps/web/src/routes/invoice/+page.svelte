@@ -358,15 +358,14 @@
   <title>{t('billing.title')} · fond</title>
 </svelte:head>
 
-<PageHeader title={t('billing.title')} headline={t('page.billing.headline')}>
-  <div class="aside">
-    <span class="aside-count">
-      {invoices.length}
-      {t('invoices.title').toLowerCase()} · {currencyCount}
-      {t('invoices.currencies')}
-    </span>
-    <span>{t('billing.currencyRule')}</span>
-  </div>
+<PageHeader
+  title={t('billing.title')}
+  headline={t('page.billing.headline')}
+  sub={`${invoices.length} ${t('invoices.title').toLowerCase()} · ${currencyCount} ${t('invoices.currencies')} · ${t('billing.currencyRule')}`}
+>
+  <button class="primary" type="button" onclick={startCreate} disabled={clients.length === 0}>
+    + {t('invoices.add')}
+  </button>
 </PageHeader>
 
 <ErrorBanner message={error} />
@@ -384,7 +383,7 @@
         <p class="muted">{t('app.loading')}</p>
       </div>
     {:else}
-      <div class="ledger-header">
+      <div class="ledger-header band-head">
         <h2>{t('invoices.title')}</h2>
         <div class="ledger-controls">
           <button
@@ -395,14 +394,6 @@
           >
             {onlyLate ? t('invoices.showAll') : t('invoices.onlyLate')}
           </button>
-          <button
-            type="button"
-            class="new-btn"
-            onclick={startCreate}
-            disabled={clients.length === 0}
-          >
-            + {t('invoices.add')}
-          </button>
         </div>
       </div>
 
@@ -410,90 +401,92 @@
         <p class="section-warn" role="status">{paymentsWarning}</p>
       {/if}
 
-      <div class="ledger-scroll">
-        <DataTable
-          empty={visibleInvoices.length === 0}
-          emptyText={onlyLate ? t('invoices.noLate') : t('invoices.empty')}
-          emptyHint={onlyLate ? t('invoices.noLateHint') : t('invoices.emptyHint')}
-          caption={t('invoices.title')}
-        >
-          {#snippet emptyAction()}
-            <button
-              type="button"
-              class="primary"
-              onclick={startCreate}
-              disabled={clients.length === 0}
-            >
-              {t('invoices.add')}
-            </button>
-          {/snippet}
-          {#snippet head()}
-            <tr>
-              <th>{t('invoices.number')}</th>
-              <th>{t('invoices.client')}</th>
-              <th class="status-col">{t('invoices.status')}</th>
-              <th class="th-right">{t('invoices.total')}</th>
-              <th class="th-right"><span class="visually-hidden">{t('common.more')}</span></th>
-            </tr>
-          {/snippet}
-          {#snippet body()}
-            {#each visibleInvoices as inv (inv.id)}
-              <tr class:editing={editingId === inv.id}>
-                <td class="cell-number">
-                  <span class="inv-number mono">{inv.number}</span>
-                </td>
-                <td class="cell-client">
-                  <span class="client-name" title={inv.clientName}>{inv.clientName}</span>
-                  <span class="client-sub">
-                    {#if inv.projectName}
-                      {inv.projectName} ·
-                    {/if}
-                    {t('invoices.issued')}
-                    {inv.issuedAt}
-                  </span>
-                </td>
-                <td class="st-cell status-col">
-                  <StatusMark status={inv.status} />
-                  {#if inv.overdue}
-                    <span class="overdue-mark">{t('invoices.overdue')}</span>
-                  {/if}
-                </td>
-                <td class="td-right r-amt">
-                  <span class="curr-tag">{inv.currency}</span>
-                  <span class="amt-figure">{amount(inv.total, inv.currency)}</span>
-                </td>
-                <td class="table-actions">
-                  <a
-                    class="action-btn pdf-btn"
-                    href={invoiceApi.pdfUrl(inv.id)}
-                    target="_blank"
-                    rel="noopener"
-                    title="PDF"
-                  >
-                    {t('invoices.pdf')}
-                  </a>
-
-                  {#if inv.status === 'draft'}
-                    <button class="action-btn send-btn" onclick={() => setStatus(inv, 'sent')}>
-                      {t('invoices.send')}
-                    </button>
-                  {:else if inv.status === 'sent' || inv.status === 'paid'}
-                    <button class="action-btn pay-btn" onclick={() => openPay(inv)}>
-                      {t('invoices.pay')}
-                    </button>
-                  {/if}
-
-                  <button class="action-btn" onclick={() => startEdit(inv)}>
-                    {t('common.edit')}
-                  </button>
-                  <button class="action-btn danger" onclick={() => (pendingDelete = inv)}>
-                    {t('common.delete')}
-                  </button>
-                </td>
+      <div class="ledger-card">
+        <div class="ledger-scroll">
+          <DataTable
+            empty={visibleInvoices.length === 0}
+            emptyText={onlyLate ? t('invoices.noLate') : t('invoices.empty')}
+            emptyHint={onlyLate ? t('invoices.noLateHint') : t('invoices.emptyHint')}
+            caption={t('invoices.title')}
+          >
+            {#snippet emptyAction()}
+              <button
+                type="button"
+                class="primary"
+                onclick={startCreate}
+                disabled={clients.length === 0}
+              >
+                {t('invoices.add')}
+              </button>
+            {/snippet}
+            {#snippet head()}
+              <tr>
+                <th>{t('invoices.number')}</th>
+                <th>{t('invoices.client')}</th>
+                <th class="status-col">{t('invoices.status')}</th>
+                <th class="th-right">{t('invoices.total')}</th>
+                <th class="th-right"><span class="visually-hidden">{t('common.more')}</span></th>
               </tr>
-            {/each}
-          {/snippet}
-        </DataTable>
+            {/snippet}
+            {#snippet body()}
+              {#each visibleInvoices as inv (inv.id)}
+                <tr class:editing={editingId === inv.id}>
+                  <td class="cell-number">
+                    <span class="inv-number mono">{inv.number}</span>
+                  </td>
+                  <td class="cell-client">
+                    <span class="client-name" title={inv.clientName}>{inv.clientName}</span>
+                    <span class="client-sub">
+                      {#if inv.projectName}
+                        {inv.projectName} ·
+                      {/if}
+                      {t('invoices.issued')}
+                      {inv.issuedAt}
+                    </span>
+                  </td>
+                  <td class="st-cell status-col">
+                    <StatusMark status={inv.status} />
+                    {#if inv.overdue}
+                      <span class="overdue-mark">{t('invoices.overdue')}</span>
+                    {/if}
+                  </td>
+                  <td class="td-right r-amt">
+                    <span class="curr-tag">{inv.currency}</span>
+                    <span class="amt-figure">{amount(inv.total, inv.currency)}</span>
+                  </td>
+                  <td class="table-actions">
+                    <a
+                      class="action-btn pdf-btn"
+                      href={invoiceApi.pdfUrl(inv.id)}
+                      target="_blank"
+                      rel="noopener"
+                      title="PDF"
+                    >
+                      {t('invoices.pdf')}
+                    </a>
+
+                    {#if inv.status === 'draft'}
+                      <button class="action-btn send-btn" onclick={() => setStatus(inv, 'sent')}>
+                        {t('invoices.send')}
+                      </button>
+                    {:else if inv.status === 'sent' || inv.status === 'paid'}
+                      <button class="action-btn pay-btn" onclick={() => openPay(inv)}>
+                        {t('invoices.pay')}
+                      </button>
+                    {/if}
+
+                    <button class="action-btn" onclick={() => startEdit(inv)}>
+                      {t('common.edit')}
+                    </button>
+                    <button class="action-btn danger" onclick={() => (pendingDelete = inv)}>
+                      {t('common.delete')}
+                    </button>
+                  </td>
+                </tr>
+              {/each}
+            {/snippet}
+          </DataTable>
+        </div>
       </div>
       {#if visibleInvoices.length > 0}
         <!-- The balance closes the ledger: one line per currency, never a sum. -->
@@ -786,18 +779,6 @@
 </Modal>
 
 <style>
-  .aside {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    line-height: 1.5;
-  }
-
-  .aside-count {
-    color: var(--text);
-    font-variant-numeric: tabular-nums;
-  }
-
   .hint {
     color: var(--text-muted);
     font-size: var(--fs-data);
@@ -854,6 +835,15 @@
     min-width: 0;
   }
 
+  /* The ledger is one card, the same box as the client index on /work. */
+  .ledger-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
+    padding: 0 var(--space-5) var(--space-3);
+  }
+
   /* flex-end, not baseline: a baseline sits where the font's ascent puts it,
      so the fallback face moved this heading 1px against the controls. */
   .ledger-header {
@@ -862,13 +852,13 @@
     justify-content: space-between;
     gap: var(--space-4);
     flex-wrap: wrap;
-    margin-bottom: var(--space-4);
+    margin-bottom: var(--space-3);
   }
 
   .ledger-header h2 {
-    font-family: var(--font-serif);
-    font-weight: 400;
-    font-size: var(--fs-h2);
+    font-family: var(--font-sans);
+    font-weight: 600;
+    font-size: var(--fs-body);
     letter-spacing: var(--tracking-heading);
   }
 
@@ -889,18 +879,6 @@
     color: var(--text);
     text-decoration: underline;
     text-underline-offset: 5px;
-  }
-
-  .new-btn {
-    font-size: var(--fs-data);
-    font-weight: 500;
-    color: var(--text);
-    text-decoration: underline;
-    text-underline-offset: 5px;
-  }
-
-  .new-btn:hover:not(:disabled) {
-    text-decoration-thickness: 2px;
   }
 
   /* The table only scrolls on a phone; at 720 and up it fits. */
@@ -945,13 +923,19 @@
     white-space: nowrap;
   }
 
-  /* The one red string on the screen, and it says the word. */
+  /* The one red string on the screen, and it says the word. Own line under the
+     status so a pill never widens the column for every row. */
   .overdue-mark {
     display: block;
-    margin-top: 2px;
+    width: fit-content;
+    margin-top: 4px;
+    padding: 1px 8px;
+    border-radius: 999px;
     font-size: var(--fs-data);
     font-weight: 500;
     color: var(--mark);
+    background: var(--danger-soft);
+    border: 1px solid var(--danger-line);
   }
 
   .r-amt {
@@ -960,8 +944,7 @@
   }
 
   .curr-tag {
-    font-size: var(--fs-micro);
-    letter-spacing: 0.08em;
+    font-size: var(--fs-data);
     color: var(--text-muted);
     margin-right: 0.45em;
   }
@@ -981,17 +964,25 @@
     font-size: var(--fs-data);
   }
 
+  /* Row actions stay text: C puts buttons in the page head and the card head,
+     never a wall of boxes inside a table. */
   .table-actions .action-btn,
   .table-actions .pdf-btn {
     margin-left: var(--space-3);
+    min-height: var(--control-sm);
+    padding: 0;
     font-size: var(--fs-data);
     font-weight: 500;
     color: var(--text-muted);
+    background: none;
+    border: 0;
   }
 
   .table-actions .action-btn:hover,
   .table-actions .pdf-btn:hover {
     color: var(--text);
+    background: var(--surface-2);
+    text-decoration: none;
   }
 
   .table-actions .action-btn.danger:hover {
@@ -1014,8 +1005,8 @@
   }
 
   .total-currency {
-    font-size: var(--fs-micro);
-    letter-spacing: 0.1em;
+    font-size: var(--fs-data);
+    letter-spacing: 0.02em;
     text-transform: uppercase;
     color: var(--text-muted);
   }
@@ -1023,7 +1014,8 @@
   .total-figure {
     min-width: 9ch;
     text-align: right;
-    font-size: 1.625rem;
+    font-size: var(--fs-figure);
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     letter-spacing: var(--tracking-heading);
     color: var(--text);
@@ -1037,9 +1029,13 @@
 
   /* ── the form: the same fields, on a line instead of in a box ── */
   .desktop-form-panel {
-    padding: 0;
+    padding: var(--space-5);
     position: sticky;
     top: var(--space-5);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
   }
 
   .form-head {
@@ -1047,9 +1043,9 @@
   }
 
   .form-head h2 {
-    font-family: var(--font-serif);
-    font-weight: 400;
-    font-size: var(--fs-h2);
+    font-family: var(--font-sans);
+    font-weight: 600;
+    font-size: var(--fs-body);
     letter-spacing: var(--tracking-heading);
   }
 
@@ -1079,9 +1075,8 @@
   }
 
   .items-header legend {
-    font-size: var(--fs-micro);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    font-size: var(--fs-data);
+    font-weight: 600;
     color: var(--text-muted);
     padding: 0;
   }
@@ -1123,10 +1118,9 @@
   }
 
   .mini-label {
-    font-size: var(--fs-micro);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: var(--fs-data);
     color: var(--text-muted);
+    white-space: nowrap;
   }
 
   .item-qty,
@@ -1268,7 +1262,6 @@
     .action-btn,
     .pdf-btn,
     .filter-btn,
-    .new-btn,
     .item-remove-btn,
     .add-item-btn {
       min-height: var(--control-touch);

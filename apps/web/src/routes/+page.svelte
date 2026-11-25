@@ -352,22 +352,26 @@
 
   /* Statement: label in 1/4, the figure from 4/13. */
   .statement {
-    display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    column-gap: var(--grid-gutter);
-    align-items: baseline;
-    margin: 0 0 var(--space-7);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-5);
+    margin: 0 0 var(--space-4);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
   }
 
   .statement > .band-label {
-    grid-column: 1 / span 3;
+    font-size: var(--fs-body);
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
   }
 
   .statement-body {
-    grid-column: 4 / span 9;
     min-width: 0;
-    /* the figure is fitted to its own column, never the viewport */
-    container-type: inline-size;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -375,24 +379,23 @@
 
   .figure {
     margin: 0;
-    font-family: var(--font-serif-display);
-    font-weight: 300;
-    /* 10 digits at 1184 resolve to about 4.5rem; a longer amount simply gets
-       a smaller figure instead of overflowing the column. */
-    font-size: clamp(2.25rem, calc(126cqw / var(--digits, 10)), var(--fs-figure));
-    line-height: 0.96;
-    letter-spacing: -0.03em;
+    font-family: var(--font-sans);
+    font-weight: 600;
+    font-size: var(--fs-figure);
+    line-height: 1.1;
+    letter-spacing: var(--tracking-heading);
     font-variant-numeric: tabular-nums lining-nums;
     color: var(--text);
     white-space: nowrap;
   }
 
   .figure-cur {
-    font-size: 0.34em;
+    font-size: 0.45em;
+    font-weight: 500;
     letter-spacing: 0;
-    vertical-align: 0.85em;
+    vertical-align: 0.5em;
     color: var(--text-muted);
-    margin-right: 0.35em;
+    margin-right: 0.3em;
   }
 
   .figure-dash {
@@ -403,7 +406,7 @@
 
   .note {
     margin: 0;
-    font-size: var(--fs-data);
+    font-size: var(--fs-body);
     color: var(--text-muted);
     max-width: 34rem;
     display: flex;
@@ -413,41 +416,56 @@
   }
 
   .figure-skeleton {
-    height: clamp(2.25rem, 15cqw, var(--fs-figure));
+    height: var(--fs-figure);
     max-width: 24rem;
+    border-radius: var(--radius-sm);
     background: var(--surface-2);
   }
 
-  /* Four rows: label 1/4, value 4/7, note 7/13. */
+  /* Four rows in one card: label and note left, value right. */
   .rows {
-    margin: 0 0 var(--space-8);
+    margin: 0 0 var(--space-4);
+    padding: 0 var(--space-5);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
     display: flex;
     flex-direction: column;
   }
 
   .row {
     display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    column-gap: var(--grid-gutter);
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-4);
     align-items: baseline;
-    padding: var(--space-5) 0;
+    min-height: 44px;
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .row:last-child {
+    border-bottom: 0;
   }
 
   .row dt {
-    grid-column: 1 / span 3;
-    font-size: var(--fs-micro);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    grid-column: 1;
+    grid-row: 1;
+    font-size: var(--fs-data);
+    font-weight: 500;
     color: var(--text-muted);
   }
 
   .row-value {
-    grid-column: 4 / span 3;
+    grid-column: 2;
+    grid-row: 1;
     margin: 0;
-    font-size: 1.5rem;
+    font-size: 1.25rem;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     letter-spacing: var(--tracking-heading);
     color: var(--text);
+    text-align: right;
   }
 
   .row-value.late {
@@ -455,7 +473,8 @@
   }
 
   .row-note {
-    grid-column: 7 / span 6;
+    grid-column: 1 / -1;
+    grid-row: 2;
     margin: 0;
     font-size: var(--fs-data);
     color: var(--text-muted);
@@ -465,12 +484,17 @@
   .pairs {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--space-7);
-    row-gap: var(--space-8);
+    column-gap: var(--space-4);
+    row-gap: var(--space-4);
   }
 
   .pair {
     min-width: 0;
+    padding: var(--space-5);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
   }
 
   .pair-head {
@@ -482,10 +506,10 @@
   }
 
   .pair-head h2 {
-    font-family: var(--font-serif);
-    font-weight: 400;
-    font-size: var(--fs-h2);
-    letter-spacing: var(--tracking-heading);
+    font-family: var(--font-sans);
+    font-weight: 600;
+    font-size: var(--fs-body);
+    letter-spacing: 0;
   }
 
   .pair-head a {
@@ -507,22 +531,33 @@
   }
 
   th {
-    font-size: var(--fs-micro);
-    letter-spacing: 0.12em;
+    font-size: 0.71875rem;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     font-weight: 500;
     color: var(--text-muted);
     text-align: left;
-    padding: 0 var(--space-3) var(--space-3) 0;
+    padding: 0 var(--space-3) var(--space-2) 0;
+    border-bottom: 1px solid var(--line);
     white-space: nowrap;
   }
 
   td {
-    font-size: var(--fs-body);
-    padding: var(--space-3) var(--space-3) var(--space-3) 0;
-    padding-left: 0;
-    vertical-align: baseline;
+    font-size: 0.84375rem;
+    height: 44px;
+    padding: 0 var(--space-3) 0 0;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--line);
     color: var(--text);
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: 0;
   }
 
   th:last-child,
@@ -558,7 +593,7 @@
   }
 
   .foot {
-    margin: var(--space-8) 0 0;
+    margin: var(--space-5) 0 0;
     font-size: var(--fs-micro);
     letter-spacing: 0.06em;
     color: var(--text-muted);
@@ -574,49 +609,12 @@
   }
 
   @media (max-width: 959px) {
-    .statement > .band-label {
-      grid-column: 1 / -1;
-      margin-bottom: var(--space-2);
-    }
-
-    .statement-body {
-      grid-column: 1 / -1;
-    }
-
-    /* Label and value share a line on a phone; the note drops below. */
-    .row {
-      grid-template-columns: minmax(0, 1fr) auto;
-      column-gap: var(--space-4);
-      padding: var(--space-4) 0;
-    }
-
-    .row dt {
-      grid-column: 1;
-    }
-
-    .row-value {
-      grid-column: 2;
-      text-align: right;
-      grid-row: 1;
-      font-size: 1.25rem;
-    }
-
-    .row-note {
-      grid-column: 1 / -1;
-      margin-top: var(--space-1);
-    }
-
     .pairs {
       grid-template-columns: minmax(0, 1fr);
     }
   }
 
   @media (max-width: 559px) {
-    .figure {
-      /* The column is the phone now; let it decide the size. */
-      font-size: clamp(1.875rem, calc(118cqw / var(--digits, 10)), var(--fs-figure));
-    }
-
     /* The client column folds into the name cell: the table keeps its
        semantics and no cell is wider than the phone. */
     .client-col,

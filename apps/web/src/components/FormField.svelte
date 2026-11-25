@@ -34,17 +34,14 @@
     display: flex;
     gap: var(--space-2);
     align-items: baseline;
-    font-size: var(--fs-micro);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    font-size: var(--fs-data);
+    font-weight: 500;
     color: var(--text-muted);
   }
 
   .hint {
     color: var(--text-muted);
-    font-size: var(--fs-micro);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    font-size: var(--fs-data);
   }
 
   .error {

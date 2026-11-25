@@ -86,21 +86,28 @@
     padding-right: 0;
   }
 
-  /* Column heads: micro, uppercase, tracked. No rule under them. */
+  /* Column heads: 11.5px uppercase inside the card, one hairline under them. */
   :global(table th) {
     font-family: var(--font-sans);
     font-weight: 500;
-    font-size: var(--fs-micro);
-    letter-spacing: 0.12em;
+    font-size: 0.71875rem;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--text-muted);
-    padding-bottom: var(--space-3);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--line);
     white-space: nowrap;
   }
 
   :global(table tbody td) {
     padding-block: var(--space-3);
+    border-bottom: 1px solid var(--line);
+    font-size: 0.84375rem;
     color: var(--text);
+  }
+
+  :global(table tbody tr:last-child td) {
+    border-bottom: 0;
   }
 
   /* Hover answers in ink, not in paint: the row's text goes solid. */

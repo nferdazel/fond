@@ -437,7 +437,7 @@
   }
 
   .section-header h2 {
-    font-size: var(--fs-h3);
+    font-size: var(--fs-body);
     margin: 0;
     font-weight: 600;
   }
@@ -452,8 +452,11 @@
      a list cannot host the table component. */
   .index-empty {
     margin: 0 0 var(--space-3);
-    padding: var(--space-5) 0;
-    border-top: 1px solid var(--line-strong);
+    padding: var(--space-5);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
   }
 
   .index-empty .empty-title,
@@ -493,12 +496,15 @@
     border-color: var(--text);
   }
 
-  /* The index: clients are ruled rows, not cards (Rule 1, Rule 3b) */
+  /* The index: clients sit in one card, one 44px row each. */
   .index {
     list-style: none;
     margin: 0;
-    padding: 0;
-    border-top: var(--rule-ink);
+    padding: 0 var(--space-5);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
   }
 
   .index-row {
@@ -506,7 +512,18 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    border-bottom: var(--rule-hair);
+    min-height: 44px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .index-row:last-child {
+    border-bottom: 0;
+  }
+
+  .index-row.active {
+    margin: 0 calc(-1 * var(--space-5));
+    padding: 0 var(--space-5);
+    background: var(--surface-2);
   }
 
   .row-hit {
@@ -554,7 +571,7 @@
     font-weight: 600;
     letter-spacing: var(--tracking-data);
     line-height: var(--leading-heading);
-    color: var(--text-muted);
+    color: var(--text);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -566,20 +583,9 @@
     color: var(--text);
   }
 
-  /* The one motion on this screen: the row's own rule fades in, no mover. */
+  /* The selected row is a neutral fill; the v6 ink rule is gone. */
   .row-name-rule {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: -4px;
-    height: 2px;
-    background: var(--text);
-    opacity: 0;
-    transition: opacity var(--motion-slow);
-  }
-
-  .index-row.active .row-name-rule {
-    opacity: 1;
+    display: none;
   }
 
   .row-meta {
@@ -645,7 +651,7 @@
     min-width: 8rem;
     padding: var(--space-1);
     background: var(--surface);
-    border: 0;
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     box-shadow: var(--shadow-float);
   }
@@ -671,7 +677,12 @@
   }
 
   .projects-section {
-    margin-bottom: var(--space-6);
+    margin-bottom: var(--space-4);
+    padding: 0 var(--space-5) var(--space-3);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
   }
 
   .project-title {
@@ -717,18 +728,19 @@
     min-height: var(--control-sm);
     padding: 0.15rem 0.5rem;
     font-size: var(--fs-data);
+    color: var(--text-muted);
   }
 
   /* Rule 3: the screen's one accent mark is the active index rule. The global
      button.danger painted 15 Delete controls red, so they read as a warning
      wall. Ink at rest, mark on intent. */
   .action-btn.danger {
-    color: var(--text);
+    color: var(--text-muted);
   }
 
   .action-btn.danger:hover {
     color: var(--mark);
-    border-bottom: 2px solid var(--mark);
+    background: none;
   }
 
   @media (pointer: coarse) {

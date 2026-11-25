@@ -8,14 +8,13 @@ import { readFileSync } from 'node:fs';
  * regressed, computed with the same formula the contrast checker uses.
  *
  * v6 (Ink and whitespace) removed the control box: a field is a line under its
- * value, a button is text. So the two things worth pinning changed with it —
- * the boundary is now the input's bottom border, and every decorative rule is
- * `0 none`. The old assertions (a #hex --line-strong, a 1px button border) would
- * have required re-adding the box the design deleted.
+ * value, a button is text. C (Quiet product) brings the box back for cards and
+ * tables while keeping the control edge on the input's bottom border, so the
+ * thing worth pinning is that a decorative rule never doubles as that edge.
  *
- *   --control-line light #8f8880: 3.50 on #ffffff, 3.38 on #fbfbfa, 3.18 on #f4f4f2
- *   --control-line dark  #756f66: 3.71 on #141413, 3.93 on #0c0c0b, 3.50 on #1a1a18
- *   --line / --line-strong: `0 none` — a rule, never a control edge
+ *   --control-line light #667085: 4.97 on #ffffff, 4.68 on #f7f8fa
+ *   --control-line dark  #98a2b3: 7.0 on #0c111d, 6.3 on #161b26
+ *   --line / --line-strong: colours; --rule-ink / --rule-hair: 1px borders
  */
 const css = readFileSync('src/app.css', 'utf8');
 
@@ -70,11 +69,15 @@ describe('design tokens: control boundaries', () => {
   });
 
   it('keeps --line-strong separate, so a rule never becomes a control edge again', () => {
-    // v6: every decorative rule draws nothing, and only --control-line may
-    // carry a control boundary. A #hex here would quietly reintroduce a border.
-    for (const rule of ['--line', '--line-strong', '--rule-ink', '--rule-hair']) {
-      expect(rawToken(':root', rule), `${rule} must be 0 none`).toBe('0 none');
-    }
+    // C: rules are real again (a card is a 1px border), but the control edge
+    // still has its own token. --line/--line-strong are colours, the two rule
+    // tokens are whole borders built from them, and neither may stand in for
+    // --control-line.
+    expect(rawToken(':root', '--line')).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(rawToken(':root', '--line-strong')).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(rawToken(':root', '--rule-ink')).toBe('1px solid var(--line-strong)');
+    expect(rawToken(':root', '--rule-hair')).toBe('1px solid var(--line)');
+    expect(token(':root', '--control-line')).not.toBe(token(':root', '--line'));
     expect(token(':root', '--control-line')).not.toBe(token(':root', '--surface'));
   });
 

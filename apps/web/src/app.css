@@ -1,85 +1,57 @@
-/* fond: design tokens & foundations (v6: Ink and whitespace). See DESIGN.md.
-   Direction B: the page is a printed statement. No borders, no fills, no rules;
-   hierarchy comes from three type sizes, two weights and space on a 12-column
-   grid. One colour on the screen means "this is late": --mark.
-   One webfont ships locally (Newsreader, OFL 1.1); nothing is fetched at runtime. */
-
-/* Newsreader 300 (display) and 400 (text), subset to Latin. Root-absolute URLs
-   so the emitted CSS resolves from any _app/immutable/assets depth. */
-@font-face {
-  font-family: 'Newsreader';
-  font-style: normal;
-  font-weight: 300;
-  font-display: swap;
-  src: url('/fonts/newsreader-display-300.woff2') format('woff2');
-}
-
-@font-face {
-  font-family: 'Newsreader';
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url('/fonts/newsreader-text-400.woff2') format('woff2');
-}
-
-/* Two metric-matched fallbacks, one per optical size: a single size-adjust
-   cannot match both faces, and a missed font must not move the page. */
-@font-face {
-  font-family: 'Newsreader Fallback';
-  src: local('Georgia'), local('Georgia Regular');
-  size-adjust: 95.8%;
-  ascent-override: 76%;
-  descent-override: 27.6%;
-  line-gap-override: 0%;
-}
-
-@font-face {
-  font-family: 'Newsreader Display Fallback';
-  src: local('Georgia'), local('Georgia Regular');
-  size-adjust: 99.2%;
-  ascent-override: 74%;
-  descent-override: 26.8%;
-  line-gap-override: 0%;
-}
+/* fond: design tokens & foundations (v7: direction C, quiet product).
+   Neutral surfaces, one accent, soft depth. Blue is the primary action and the
+   selected nav item; red is failure only. System sans only, no font files,
+   nothing fetched at runtime. */
 
 :root {
+  /* v7 direction C "quiet product": neutral surfaces, one accent, soft depth. */
   /* Surfaces */
-  --canvas: #fbfbfa;
+  --canvas: #f7f8fa;
   --surface: #ffffff;
-  --surface-2: #f4f4f2;
+  --surface-2: #f2f4f7;
 
   /* Ink */
-  --text: #111111;
-  --text-muted: #6b6b68;
+  --text: #101828;
+  --text-muted: #667085;
   /* Aliases used by newer components. */
   --ink: var(--text);
   --muted: var(--text-muted);
 
-  /* One colour with a meaning: this is late, or this is destructive. */
-  --mark: #a3261b;
-  --ok: #0e7a4a;
+  /* The single accent: primary action and the selected nav item, nothing else. */
+  --accent: #1d4ed8;
+  --accent-soft: #eff4ff;
+  /* Failure only: overdue money, overdue pill, degraded or down host, stale check. */
+  --mark: #b42318;
+  --failure: var(--mark);
+  /* The only tinted surface in the app: the overdue pill's red wash. */
+  --danger-soft: #fef3f2;
+  --danger-line: #fecdca;
+  /* "ok" carries no colour of its own in this direction: it stays neutral. */
+  --ok: var(--text-muted);
 
-  /* Rules exist as tokens but draw nothing in v6. A border of `none` is a
-     no-op, so screens not rebuilt yet lose their rules without being edited. */
-  --line: 0 none;
-  --line-strong: 0 none;
-  --rule-ink: 0 none;
-  --rule-hair: 0 none;
+  /* Rules are real in v7. --line and --line-strong are colours (used as
+     `1px solid var(--line)`); --rule-ink and --rule-hair are whole borders
+     (used bare as `border-top: var(--rule-ink)`). */
+  --line: #e4e7ec;
+  --line-strong: #d0d5dd;
+  --rule-ink: 1px solid var(--line-strong);
+  --rule-hair: 1px solid var(--line);
 
   /* The boundary of a control, not a decorative rule: 3:1 on every surface it
      can land on (WCAG 1.4.11). */
-  --control-line: #8f8880;
+  --control-line: #667085;
 
   /* Floating objects are the only ones allowed a fill and a shadow. */
-  --scrim: rgba(17, 17, 17, 0.34);
-  --shadow-float: 0 18px 48px -12px rgba(17, 17, 17, 0.26);
+  --scrim: rgba(16, 24, 40, 0.34);
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-float: 0 12px 32px -8px rgba(16, 24, 40, 0.18);
 
-  /* Shape: nothing is rounded. */
-  --radius-sm: 0;
-  --radius-md: 0;
-  --radius-lg: 0;
+  /* Shape: 8px on cards and dialogs, 6px on controls. */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
   --border-width: 1px;
-  --border-accent: 0 none;
+  --border-accent: 1px solid var(--accent);
 
   /* Spacing */
   --space-1: 0.25rem;
@@ -94,35 +66,33 @@
 
   /* Layout */
   --measure: 74rem;
-  --page-pad: clamp(1.5rem, 5vw, 3.5rem);
+  --page-pad: clamp(1rem, 2.5vw, 2rem);
   --grid-gutter: 1.5rem;
+  --sidebar-width: 236px;
+  --topbar-height: 56px;
 
   /* Control heights: three, not the five that drifted in v5. */
   --control-sm: 28px;
   --control-md: 34px;
   --control-touch: 44px;
 
-  /* Type: sans for text and numbers, serif for display, mono for machine strings. */
+  /* Type: one system sans for text, numbers and display. No font files, no CDN. */
   --font-sans:
-    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
-    sans-serif;
-  --font-serif:
-    'Newsreader', 'Newsreader Fallback', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
-  --font-serif-display:
-    'Newsreader', 'Newsreader Display Fallback', 'Iowan Old Style', 'Palatino Linotype', Georgia,
-    serif;
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-serif: var(--font-sans);
+  --font-serif-display: var(--font-sans);
   --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, 'Cascadia Mono', Consolas, monospace;
 
   /* Type: six steps from v5 plus micro and display. Nothing outside this file
      sets a size. */
   --fs-micro: 0.6875rem;
   --fs-data: 0.8125rem;
-  --fs-body: 0.9375rem;
-  --fs-h3: 1.125rem;
+  --fs-body: 0.875rem;
+  --fs-h3: 1rem;
   --fs-h2: 1.5rem;
-  --fs-h1: 2rem;
-  --fs-display: clamp(2.5rem, 1.4rem + 4.6vw, 5.75rem);
-  --fs-figure: clamp(2.75rem, 1.6rem + 3.6vw, 4.5rem);
+  --fs-h1: 1.5rem;
+  --fs-display: 1.5rem;
+  --fs-figure: 2.5rem;
 
   /* Tracking follows the step: tight only where the size can carry it. */
   --tracking-data: -0.01em;
@@ -138,20 +108,32 @@
 }
 
 [data-theme='dark'] {
-  --canvas: #0c0c0b;
-  --surface: #141413;
-  --surface-2: #1a1a18;
+  --canvas: #0c111d;
+  --surface: #161b26;
+  --surface-2: #1e2532;
 
-  --text: #f1f0ed;
-  --text-muted: #8e8e88;
+  /* body ink 13.9:1 on canvas, muted 7.0:1 on canvas, 6.3:1 on cards. */
+  --text: #e8ecf2;
+  --text-muted: #98a2b3;
 
-  --mark: #f08475;
-  --ok: #4fc08a;
+  /* Same single blue and red, lifted only enough to stay readable on dark. */
+  --accent: #7ba2ff;
+  --accent-soft: #1b2540;
+  --mark: #f97066;
+  --danger-soft: #2a1618;
+  --danger-line: #5c2a25;
+  --ok: var(--text-muted);
 
-  --control-line: #756f66;
+  --line: #2a3140;
+  --line-strong: #384152;
+  --rule-ink: 1px solid var(--line-strong);
+  --rule-hair: 1px solid var(--line);
+
+  --control-line: #98a2b3;
 
   --scrim: rgba(0, 0, 0, 0.62);
-  --shadow-float: 0 18px 48px -12px rgba(0, 0, 0, 0.7);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-float: 0 12px 32px -8px rgba(0, 0, 0, 0.7);
 
   color-scheme: dark;
 }
@@ -194,11 +176,9 @@ h4 {
 /* The label above a figure and a table's column heads: the only uppercase the
    app allows. */
 .band-label {
-  font-size: var(--fs-micro);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-muted);
+  font-size: var(--fs-data);
   font-weight: 500;
+  color: var(--text-muted);
   line-height: var(--leading-heading);
 }
 
@@ -212,7 +192,6 @@ h4 {
 }
 
 .band-head .band-figure {
-  font-family: var(--font-mono);
   font-size: var(--fs-data);
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
@@ -375,8 +354,9 @@ button:active:not(:disabled) {
 }
 
 button.primary {
-  background: var(--text);
+  background: var(--accent);
   color: var(--canvas);
+  border-radius: var(--radius-sm);
   padding-inline: var(--space-4);
   font-weight: 500;
 }

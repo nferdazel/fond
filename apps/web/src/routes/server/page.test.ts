@@ -102,7 +102,7 @@ describe('server page', () => {
     vi.useRealTimers();
   });
 
-  it('does not claim COPIED when the clipboard is refused', async () => {
+  it('does not claim Copied when the clipboard is refused', async () => {
     vi.stubGlobal(
       'fetch',
       stubFetch({ statusFails: false, monitors: [monitor({ kind: 'push', pushToken: 'abc123' })] })
@@ -113,11 +113,11 @@ describe('server page', () => {
     });
 
     render(ServerPage);
-    const button = await screen.findByText('TOKEN');
+    const button = await screen.findByText('Token');
     button.click();
 
-    await waitFor(() => expect(screen.getByText('FAILED')).toBeInTheDocument());
-    expect(screen.queryByText('COPIED')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Failed')).toBeInTheDocument());
+    expect(screen.queryByText('Copied')).not.toBeInTheDocument();
   });
 
   it('announces the machine state once, not the ticking age', async () => {

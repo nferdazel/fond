@@ -39,7 +39,7 @@
     column-gap: var(--grid-gutter);
     row-gap: var(--space-4);
     align-items: end;
-    margin: 0 0 var(--space-7);
+    margin: 0 0 var(--space-5);
   }
 
   .titles {
@@ -65,11 +65,11 @@
   }
 
   .header-title {
-    font-family: var(--font-serif-display);
-    font-weight: 300;
-    font-size: var(--fs-display);
-    letter-spacing: var(--tracking-display);
-    line-height: 0.98;
+    font-family: var(--font-sans);
+    font-weight: 600;
+    font-size: var(--fs-h1);
+    letter-spacing: var(--tracking-heading);
+    line-height: var(--leading-heading);
     color: var(--text);
     text-wrap: balance;
   }

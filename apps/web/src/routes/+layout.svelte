@@ -19,8 +19,13 @@
   ];
 
   let menuOpen = $state(false);
+  let drawerOpen = $state(false);
 
   const isLoginPage = $derived(page.url.pathname === '/login');
+
+  const currentLabel = $derived(
+    nav.find((item) => isActive(item.href)) ? t(nav.find((item) => isActive(item.href))!.key) : ''
+  );
 
   onMount(() => {
     theme.init();
@@ -39,10 +44,11 @@
     else if (auth.user && onLogin) goto('/');
   });
 
-  // The account menu closes whenever the route changes.
+  // The account menu and the drawer close whenever the route changes.
   $effect(() => {
     void page.url.pathname;
     menuOpen = false;
+    drawerOpen = false;
   });
 
   let menuEl: HTMLDivElement | undefined = $state();
@@ -93,44 +99,70 @@
   <div class="shell">
     <a class="skip-link" href="#konten">{t('nav.skip')}</a>
 
-    <!-- No bar, no rail, nothing pinned: the wordmark and the nav are the first
-         row of the document and they scroll away with it. -->
-    <header class="colophon">
-      <a class="wordmark" href="/">fond<span class="dot">.</span></a>
+    <aside id="sidebar" class="sidebar" class:open={drawerOpen} aria-label={t('nav.mainLabel')}>
+      <a class="wordmark" href="/">fond</a>
 
-      <nav class="tabs" aria-label={t('nav.mainLabel')}>
+      <nav class="nav">
         {#each nav as item (item.href)}
           <a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>
             {t(item.key)}
           </a>
         {/each}
       </nav>
+    </aside>
 
-      <div class="topright">
+    {#if drawerOpen}
+      <button
+        type="button"
+        class="drawer-backdrop"
+        aria-label={t('nav.closeMenu')}
+        onclick={() => (drawerOpen = false)}
+      ></button>
+    {/if}
+
+    <div class="frame">
+      <header class="topbar">
         <button
           type="button"
-          class="themebtn"
-          onclick={() => theme.toggle()}
-          aria-label={theme.current === 'dark' ? t('nav.themeLight') : t('nav.themeDark')}
+          class="drawer-toggle"
+          aria-label={drawerOpen ? t('nav.closeMenu') : t('nav.openMenu')}
+          aria-expanded={drawerOpen}
+          aria-controls="sidebar"
+          onclick={() => (drawerOpen = !drawerOpen)}
         >
-          {theme.current === 'dark' ? 'Light' : 'Dark'}
+          <span class="bar"></span>
+          <span class="bar"></span>
+          <span class="bar"></span>
         </button>
-        <button
-          type="button"
-          class="account"
-          onclick={() => (menuOpen = !menuOpen)}
-          aria-expanded={menuOpen}
-          aria-controls="account-menu"
-          aria-label={t('nav.account')}
-        >
-          {auth.user.displayName}
-        </button>
-      </div>
-    </header>
 
-    <main id="konten" class="content" class:full={page.url.pathname === '/server'} tabindex="-1">
-      {@render children()}
-    </main>
+        <span class="topbar-title">{currentLabel}</span>
+
+        <div class="topbar-right">
+          <button
+            type="button"
+            class="themebtn"
+            onclick={() => theme.toggle()}
+            aria-label={theme.current === 'dark' ? t('nav.themeLight') : t('nav.themeDark')}
+          >
+            {theme.current === 'dark' ? 'Light' : 'Dark'}
+          </button>
+          <button
+            type="button"
+            class="account"
+            onclick={() => (menuOpen = !menuOpen)}
+            aria-expanded={menuOpen}
+            aria-controls="account-menu"
+            aria-label={t('nav.account')}
+          >
+            {auth.user.displayName}
+          </button>
+        </div>
+      </header>
+
+      <main id="konten" class="content" class:full={page.url.pathname === '/server'} tabindex="-1">
+        {@render children()}
+      </main>
+    </div>
 
     {#if menuOpen}
       <div
@@ -150,7 +182,7 @@
       >
         <div class="menu-user">
           <span class="menu-name">{auth.user.displayName}</span>
-          <span class="menu-sub mono">@{auth.user.username}</span>
+          <span class="menu-sub">{auth.user.username}</span>
         </div>
 
         <div class="menu-theme" role="group" aria-label={t('nav.theme')}>
@@ -198,8 +230,7 @@
 
   .boot-fail-title {
     margin: 0;
-    font-family: var(--font-serif);
-    font-weight: 300;
+    font-weight: 600;
     font-size: var(--fs-h2);
     color: var(--text);
   }
@@ -215,76 +246,104 @@
     min-height: 100dvh;
   }
 
+  /* Frame: 236px sidebar, 56px top bar, content on the canvas. */
   .shell {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
     min-height: 100dvh;
     background-color: var(--canvas);
   }
 
-  /* One row: wordmark, nav, tools. Nothing is sticky, nothing has a fill. */
-  .colophon {
-    width: 100%;
-    max-width: calc(var(--measure) + var(--page-pad) * 2);
-    margin-inline: auto;
-    padding: var(--space-5) var(--page-pad) 0;
+  .sidebar {
     display: flex;
-    align-items: baseline;
+    flex-direction: column;
     gap: var(--space-6);
-    user-select: none;
+    width: var(--sidebar-width);
+    padding: var(--space-4) var(--space-3);
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    overflow-y: auto;
   }
 
   .wordmark {
-    font-family: var(--font-serif);
-    font-weight: 400;
-    font-size: 1.625rem;
-    letter-spacing: -0.01em;
-    line-height: 1;
-    text-decoration: none;
-    color: var(--text);
-    flex-shrink: 0;
-  }
-
-  .wordmark .dot {
-    color: var(--text);
-  }
-
-  .tabs {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-6);
-    min-width: 0;
-  }
-
-  .tabs a {
     display: inline-flex;
     align-items: center;
     min-height: 32px;
-    font-size: var(--fs-data);
+    padding: 0 var(--space-2);
+    font-size: 1.125rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+    color: var(--text);
+  }
+
+  .nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .nav a {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-sm);
+    font-size: var(--fs-body);
     font-weight: 500;
     color: var(--text-muted);
     text-decoration: none;
+    transition:
+      color var(--motion),
+      background-color var(--motion);
+  }
+
+  .nav a:hover {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+
+  .nav a[aria-current='page'] {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .frame {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    height: var(--topbar-height);
+    padding: 0 var(--space-4);
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .topbar-title {
+    font-size: var(--fs-body);
+    font-weight: 500;
+    color: var(--text);
     white-space: nowrap;
-    transition: color var(--motion);
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .tabs a:hover {
-    color: var(--text);
-  }
-
-  .tabs a[aria-current='page'] {
-    color: var(--text);
-    text-decoration: underline;
-    text-underline-offset: 5px;
-  }
-
-  .topright {
+  .topbar-right {
     margin-left: auto;
     display: flex;
-    align-items: baseline;
-    gap: var(--space-5);
-    font-size: var(--fs-data);
-    color: var(--text-muted);
+    align-items: center;
+    gap: var(--space-4);
   }
 
   .themebtn,
@@ -294,6 +353,9 @@
     font-weight: 500;
     color: var(--text-muted);
     padding: 0;
+    background: none;
+    border: 0;
+    cursor: pointer;
   }
 
   .themebtn:hover,
@@ -301,17 +363,38 @@
     color: var(--text);
   }
 
+  .drawer-toggle {
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .drawer-toggle .bar {
+    display: block;
+    width: 16px;
+    height: 2px;
+    margin-inline: auto;
+    background: var(--text);
+    border-radius: 1px;
+  }
+
   /* Content */
   .content {
     width: 100%;
-    max-width: calc(var(--measure) + var(--page-pad) * 2);
+    max-width: var(--measure);
     margin-inline: auto;
-    padding: var(--space-7) var(--page-pad) var(--space-8);
+    padding: var(--space-5) var(--page-pad) var(--space-7);
     min-width: 0;
   }
 
-  /* /server owns the viewport: one shift, one screen. It takes whatever the
-     colophon leaves instead of subtracting a guessed height. */
+  /* /server owns the viewport: one shift, one screen. */
   .content.full {
     max-width: none;
     flex: 1;
@@ -319,17 +402,15 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    padding: var(--space-4) var(--page-pad) var(--space-5);
+    padding: var(--space-4) var(--space-5) var(--space-5);
   }
 
-  /* The skip link's own target. */
   .content:focus {
-    outline: 2px solid var(--text);
+    outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
 
-  /* Account menu: a floating sheet, the only filled object in the shell. */
-  /* Click-away only: the scrim belongs to modals, not to a popover. */
+  /* Account menu: the floating sheet above the top bar. */
   .menu-backdrop {
     position: fixed;
     inset: 0;
@@ -338,8 +419,8 @@
 
   .account-menu {
     position: fixed;
-    top: 4.5rem;
-    right: var(--page-pad);
+    top: calc(var(--topbar-height) + var(--space-2));
+    right: var(--space-4);
     z-index: 45;
     width: 15rem;
     display: flex;
@@ -347,7 +428,8 @@
     gap: var(--space-3);
     padding: var(--space-4);
     background: var(--surface);
-    border-radius: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
     box-shadow: var(--shadow-float);
   }
 
@@ -356,13 +438,13 @@
     flex-direction: column;
     gap: 1px;
     padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--line);
     overflow: hidden;
   }
 
   .menu-name {
-    font-family: var(--font-serif);
-    font-size: var(--fs-h3);
-    font-weight: 400;
+    font-size: var(--fs-body);
+    font-weight: 600;
     color: var(--text);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -377,11 +459,10 @@
     white-space: nowrap;
   }
 
-  /* The theme switch is two text rows with aria-pressed, not a segmented control. */
   .menu-theme {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: 2px;
   }
 
   .seg-btn {
@@ -389,17 +470,21 @@
     min-height: var(--control-sm);
     font-size: var(--fs-data);
     color: var(--text-muted);
-    padding: 0;
+    padding: 0 var(--space-2);
+    background: none;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
   }
 
   .seg-btn:hover {
     color: var(--text);
+    background: var(--surface-2);
   }
 
   .seg-btn.active {
-    color: var(--text);
-    text-decoration: underline;
-    text-underline-offset: 5px;
+    color: var(--accent);
+    background: var(--accent-soft);
   }
 
   .menu-logout {
@@ -407,51 +492,66 @@
     min-height: var(--control-md);
     font-size: var(--fs-data);
     color: var(--text-muted);
-    padding: 0;
+    padding: 0 var(--space-2);
+    background: none;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
   }
 
   .menu-logout:hover {
     color: var(--mark);
   }
 
-  /* Phone: the nav wraps onto its own row under the wordmark. */
-  @media (max-width: 719px) {
-    .colophon {
-      flex-wrap: wrap;
-      gap: var(--space-3) var(--space-5);
-      padding-top: var(--space-4);
+  /* Drawer below 900px: the sidebar leaves the grid and slides over content. */
+  @media (max-width: 899px) {
+    .shell {
+      grid-template-columns: minmax(0, 1fr);
     }
 
-    .tabs {
-      order: 3;
-      flex-basis: 100%;
-      gap: var(--space-5);
+    .sidebar {
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 50;
+      transform: translateX(-100%);
+      transition: transform var(--motion-slow);
+      box-shadow: var(--shadow-float);
     }
 
-    .content {
-      padding-top: var(--space-5);
+    .sidebar.open {
+      transform: translateX(0);
+    }
+
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 45;
+      background: var(--scrim);
+      border: 0;
+      padding: 0;
+    }
+
+    .drawer-toggle {
+      display: flex;
+    }
+
+    .topbar {
+      padding-inline: var(--space-3);
     }
 
     .content.full {
-      height: auto;
-      min-height: calc(100dvh - 8rem);
       overflow: visible;
-    }
-
-    .account-menu {
-      top: 4rem;
-      right: var(--page-pad);
-      left: var(--page-pad);
-      width: auto;
+      min-height: calc(100dvh - var(--topbar-height));
     }
   }
 
-  /* Touch: the shell's only controls still get a thumb-sized box. */
+  /* Touch: every shell control still gets a thumb-sized box. */
   @media (pointer: coarse) {
     .themebtn,
     .account,
     .seg-btn,
-    .menu-logout {
+    .menu-logout,
+    .nav a {
       min-height: var(--control-touch);
     }
   }

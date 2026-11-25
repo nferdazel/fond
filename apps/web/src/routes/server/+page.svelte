@@ -645,9 +645,9 @@
                             <strong>{m.latencyMs}</strong><span class="unit">ms</span>
                           </span>
                         {:else if m.kind === 'push'}
-                          <span class="rtt-tag">HEARTBEAT</span>
+                          <span class="rtt-tag">Heartbeat</span>
                         {:else if m.kind === 'tcp'}
-                          <span class="rtt-tag">TCP SOCKET</span>
+                          <span class="rtt-tag">TCP socket</span>
                         {:else}
                           <span class="rtt-muted">—</span>
                         {/if}
@@ -675,7 +675,7 @@
                           title={t('server.copyToken')}
                           onclick={() => copyPushToken(m.id, m.pushToken)}
                         >
-                          {copiedTokenId === m.id ? 'COPIED' : copyFailed ? 'FAILED' : 'TOKEN'}
+                          {copiedTokenId === m.id ? 'Copied' : copyFailed ? 'Failed' : 'Token'}
                         </button>
                       {:else if m.url.startsWith('http://') || m.url.startsWith('https://')}
                         <a
@@ -685,7 +685,7 @@
                           rel="noopener"
                           title="Open Endpoint"
                         >
-                          OPEN ↗
+                          Open ↗
                         </a>
                       {/if}
                     </div>
@@ -700,7 +700,7 @@
             <div class="incidents-group">
               <div class="sec-head">
                 <span class="sec-title">{t('server.incidentsTitle')}</span>
-                <span class="incident-alert-pill">{incidents.length} EVENTS</span>
+                <span class="incident-alert-pill">{incidents.length} events</span>
               </div>
               <ul class="incidents">
                 {#each incidents.slice(0, 6) as inc (inc.id)}
@@ -772,9 +772,9 @@
     align-items: baseline;
     flex-wrap: wrap;
     gap: 0 var(--space-2);
-    font-family: var(--font-mono);
-    font-size: var(--fs-data);
-    line-height: 1.6;
+    font-family: var(--font-sans);
+    font-size: var(--fs-body);
+    line-height: 1.5;
     padding-bottom: var(--space-2);
     border-bottom: var(--rule-hair);
     flex: none;
@@ -782,9 +782,8 @@
   }
 
   .machine-host {
-    font-size: var(--fs-h2);
+    font-size: var(--fs-h3);
     font-weight: 600;
-    letter-spacing: var(--tracking-data);
     color: var(--text);
   }
 
@@ -953,7 +952,7 @@
 
   .meter-figure {
     font-size: var(--fs-h2);
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: var(--tracking-heading);
     line-height: 1.1;
     color: var(--text);
@@ -1024,7 +1023,6 @@
     display: flex;
     gap: var(--space-4);
     margin: var(--space-2) 0 0;
-    font-family: var(--font-mono);
   }
 
   .meter-detail-cells dt {
@@ -1056,7 +1054,8 @@
   }
 
   .right-header h2 {
-    font-size: var(--fs-h3);
+    font-size: var(--fs-body);
+    font-weight: 600;
     margin: 0;
   }
 
@@ -1096,7 +1095,7 @@
   .filter-tabs button.active {
     background: none;
     color: var(--text);
-    font-weight: 500;
+    font-weight: 600;
     border-bottom: 2px solid var(--text);
   }
 
@@ -1104,7 +1103,6 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     font-size: var(--fs-data);
     color: var(--text-muted);
@@ -1143,17 +1141,16 @@
   }
 
   .sec-title {
-    font-size: var(--fs-data);
-    letter-spacing: var(--tracking-data);
-    font-weight: 700;
+    font-size: var(--fs-body);
+    font-weight: 600;
     color: var(--text-muted);
   }
 
   .sec-count {
-    font-family: var(--font-mono);
     font-size: var(--fs-data);
     color: var(--text-muted);
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 
   .services {
@@ -1172,8 +1169,10 @@
     gap: var(--space-2);
     background: transparent;
     border: 0;
+    border-bottom: var(--rule-hair);
     border-radius: 0;
-    padding-block: var(--space-3);
+    min-height: 44px;
+    padding-block: var(--space-2);
     padding-inline: 0.15rem;
   }
 
@@ -1244,7 +1243,7 @@
   }
 
   .svc-name {
-    font-weight: 700;
+    font-weight: 500;
     font-size: var(--fs-data);
     color: var(--text);
     white-space: nowrap;
@@ -1253,9 +1252,8 @@
   }
 
   .svc-type-pill {
-    font-family: var(--font-mono);
     font-size: var(--fs-micro);
-    letter-spacing: 0.12em;
+    letter-spacing: 0.02em;
     text-transform: uppercase;
     font-weight: 500;
     color: var(--text-muted);
@@ -1269,14 +1267,12 @@
   }
 
   .svc-checked {
-    font-family: var(--font-mono);
     font-size: var(--fs-data);
     color: var(--text-muted);
   }
   .http-pill {
-    font-family: var(--font-mono);
     font-size: var(--fs-micro);
-    letter-spacing: 0.12em;
+    letter-spacing: 0.02em;
     text-transform: uppercase;
     font-weight: 500;
     color: var(--text);
@@ -1301,18 +1297,17 @@
   }
 
   .svc-rtt {
-    font-family: var(--font-mono);
     font-size: var(--fs-data);
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
 
   .rtt-val strong {
-    font-weight: 700;
+    font-weight: 600;
   }
 
   .rtt-val.fast {
-    color: var(--ok);
+    color: var(--text);
   }
 
   .rtt-val.slow {
@@ -1320,7 +1315,7 @@
   }
 
   .rtt-val.crit {
-    color: var(--mark);
+    color: var(--text);
   }
 
   .rtt-val .unit {
@@ -1332,8 +1327,6 @@
   .rtt-tag {
     font-size: var(--fs-micro);
     font-weight: 500;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
     color: var(--text-muted);
   }
 
@@ -1342,7 +1335,6 @@
   }
 
   .svc-uptime {
-    font-family: var(--font-mono);
     font-size: var(--fs-data);
     font-variant-numeric: tabular-nums;
     text-align: right;
@@ -1374,9 +1366,7 @@
     min-height: var(--control-sm);
     padding: 0 0.45rem;
     font-size: var(--fs-data);
-    font-family: var(--font-mono);
-    font-weight: 700;
-    letter-spacing: var(--tracking-data);
+    font-weight: 500;
     border-radius: 0;
     border: 0;
     background: none;
@@ -1402,9 +1392,8 @@
   }
 
   .action-link {
-    font-family: var(--font-mono);
     font-size: var(--fs-data);
-    font-weight: 700;
+    font-weight: 500;
     color: var(--text);
     text-decoration: none;
     padding: 2px 4px;
@@ -1426,7 +1415,6 @@
   }
 
   .incident-alert-pill {
-    font-family: var(--font-mono);
     font-size: var(--fs-data);
     font-weight: 600;
     color: var(--text-muted);
@@ -1473,7 +1461,6 @@
   }
 
   .inc-time {
-    font-family: var(--font-mono);
     font-size: var(--fs-data);
     font-variant-numeric: tabular-nums;
     flex: none;
