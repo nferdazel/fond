@@ -18,3 +18,12 @@ paths = [
   # Pola dibuat tahan rename: apps/api-nim/ -> apps/api/.
   '''apps/api(-nim)?/tests/golden/'''
 ]
+
+# RFC 6238 Appendix B publishes this base32 secret as the SHA-1 test vector
+# (ASCII "12345678901234567890"). It is a published constant, not a key: the
+# TOTP test asserts against the RFC's own digits with it. Matching the exact
+# string keeps every other secret in those files scanned.
+regexTarget = "secret"
+regexes = [
+  '''GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'''
+]
