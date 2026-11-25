@@ -73,9 +73,25 @@ proc main() {.async.} =
   registerAuthFilter(conn)
 
   if cfg.migrationsDir.len > 0:
-    let res = runMigrations(conn, cfg.migrationsDir)
-    log.info("migrasi: " & $res.applied.len & " diterapkan, " &
-      $res.skipped.len & " dilewati")
+    # F-04: the runtime role (`DB_USER`) is granted DML only. When a migration
+    # role is configured, the schema change runs on its own short-lived
+    # connection and that connection is closed before the server starts, so the
+    # pool the routes borrow from never holds DDL. Without `FOND_MIGRATION_DB_USER`
+    # the old behaviour stands: migrate on the runtime credentials.
+    var migCfg = cfg
+    if cfg.migrationDbUser.len > 0:
+      migCfg.dbUser = cfg.migrationDbUser
+      migCfg.dbPassword = cfg.migrationDbPassword
+    let migDb = if cfg.migrationDbUser.len > 0: openDb(migCfg) else: conn
+    try:
+      let res = runMigrations(migDb, cfg.migrationsDir)
+      log.info("migrasi (" & migCfg.dbUser & "): " & $res.applied.len & " diterapkan, " &
+        $res.skipped.len & " dilewati")
+    finally:
+      # Closing the migration pool drops the only connection that can change the
+      # schema. The runtime pool below is a separate, DML-only connection.
+      if migDb != conn:
+        migDb.close()
   else:
     log.info("migrasi dilewati (FOND_MIGRATIONS_DIR kosong)")
 

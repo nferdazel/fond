@@ -88,13 +88,14 @@ suite "migrate.nim (N05)":
       require row.isSome
       check row.get.intv("n") == 0
 
-  test "data seed V6/V7/V12/V14: 12 monitor, Postgres Database bertipe tcp":
+  test "data seed V6/V7/V12/V14/V16: 13 monitor, Postgres Database bertipe tcp":
     # V12 mengganti nama 'Postgres TCP' -> 'Postgres Database' (tetap kind tcp),
-    # V14 menghapus pasangan Skyward, V12 menghapus 'Qouver WWW'. Angka 12 adalah
-    # hasil akhir rangkaian seed itu, bukan jumlah baris V6 (10) atau V6+V7 (11).
+    # V14 menghapus pasangan Skyward, V12 menghapus 'Qouver WWW'. Angka 13 adalah
+    # hasil akhir rangkaian seed itu, bukan jumlah baris V6 (10), V6+V7 (11), atau
+    # V6+V7+V16 sebelum V12/V14 menghapus dua baris (12).
     let row = db.queryOne("SELECT count(*) AS n FROM monitor")
     require row.isSome
-    check row.get.intv("n") == 12
+    check row.get.intv("n") == 13
     let tcp = db.queryOne(
       "SELECT kind FROM monitor WHERE name = ?", arg("Postgres Database"))
     require tcp.isSome

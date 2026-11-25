@@ -21,6 +21,11 @@ type
     dbPassword*: string     ## DB_PASSWORD; sentinel "__set_me__" -> gagal bila prod
     cookieSecure*: bool     ## FOND_AUTH_COOKIE_SECURE, default (profile == "prod")
     migrationsDir*: string  ## FOND_MIGRATIONS_DIR; kosong -> migrasi dilewati
+    migrationDbUser*: string
+      ## FOND_MIGRATION_DB_USER; kosong -> migrasi memakai kredensial runtime
+      ## (perilaku lama). Diisi -> langkah migrasi memakai koneksi sendiri
+      ## dengan role pemilik, lalu menutupnya sebelum server menerima request.
+    migrationDbPassword*: string ## FOND_MIGRATION_DB_PASSWORD; hanya dipakai bila user diisi
     serverServices*: string ## FOND_SERVER_SERVICES; daftar "Nama=url" dipisah koma
     procDir*: string        ## FOND_SERVER_PROC_DIR, default /host/proc
     hostRoot*: string       ## FOND_SERVER_HOST_ROOT, default /host
@@ -128,6 +133,8 @@ proc loadConfig*(collectorMode = false): Config =
   result.dbPassword = getEnv("DB_PASSWORD", passwordSentinel)
   result.cookieSecure = envBool("FOND_AUTH_COOKIE_SECURE", profile == "prod")
   result.migrationsDir = getEnv("FOND_MIGRATIONS_DIR", "")
+  result.migrationDbUser = getEnv("FOND_MIGRATION_DB_USER", "")
+  result.migrationDbPassword = getEnv("FOND_MIGRATION_DB_PASSWORD", "")
   # Nilai bawaan sama dengan application.properties versi Java, supaya cutover
   # tidak butuh env baru (dan perilaku lokal pun sama).
   result.serverServices = getEnv("FOND_SERVER_SERVICES",
