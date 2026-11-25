@@ -16,6 +16,7 @@ import std/[options, strutils, tables]
 
 import ../apierror
 import ../db
+import guard
 import repository
 
 export apierror
@@ -69,6 +70,14 @@ proc create*(db: Db, input: MonitorInput): Monitor =
   let kind =
     if input.kind.isSome and input.kind.get.strip.len > 0: input.kind.get
     else: "http"
+  # F-11: a monitor URL is executed by this process, so a metadata/loopback
+  # target is refused at the write boundary (see monitor/guard.nim for why
+  # RFC1918 hosts like the seeded qouver-postgres monitor stay allowed). Order
+  # matters: a forbidden tcp target gets "url is not allowed", any other
+  # unknown kind still gets the kind message below.
+  if (kind == "http" or kind == "tcp") and
+      forbiddenHost(hostFromTarget(kind, input.url.strip)):
+    raise apiError(400, "url is not allowed")
   if kind != "http" and kind != "push":
     raise apiError(400, "kind must be http or push")
   let intervalSec = if input.intervalSec <= 0: 60 else: input.intervalSec

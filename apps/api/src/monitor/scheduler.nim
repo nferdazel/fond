@@ -28,6 +28,7 @@ import ../log
 import ../ops/writer
 import httpx
 import notifier
+import guard
 import repository
 from ../ops/repository import OpsEventRow, fillOpsHourly, openIncident,
   purgeOpsEvents, purgeOpsHourly, resolveIncidents
@@ -188,17 +189,31 @@ proc putaran*(db: Db, cfg: Config) {.async, gcsafe.} =
   # jadi dua penulisan serentak akan menulis ke koneksi yang sama. Dengan 12
   # monitor dan timeout 15 dtk, putaran serial bisa mencapai menit dan
   # deteksi DOWN tertunda jauh melewati interval 60 dtk.
+  #
+  # F-11: target terlarang tidak pernah didial. Pemeriksaannya di sini, bukan di
+  # dalam `probeHttp`/`probeTcp`, supaya dua fungsi itu tetap murni dialer dan
+  # test-nya (t24) bisa memakai server stub loopback — jalur produksi tetap
+  # melewati penjaga ini untuk setiap monitor yang tersimpan, termasuk baris
+  # lama yang dibuat sebelum penjaga ada.
   var probe: seq[Future[HasilProbe]]
-  for m in monitors:
+  var diblokir = newSeq[bool](monitors.len)
+  for i, m in monitors:
     if m.kind != "push":
-      probe.add (if m.kind == "tcp": probeTcp(m.url) else: probeHttp(m.url))
+      if forbiddenHost(hostFromTarget(m.kind, m.url)):
+        diblokir[i] = true
+      else:
+        probe.add (if m.kind == "tcp": probeTcp(m.url) else: probeHttp(m.url))
 
   var idx = 0
-  for m in monitors:
+  for i, m in monitors:
     try:
       let outcome =
         if m.kind == "push":
           cekPush(db, m, cfg.monitorFailThreshold)
+        elif diblokir[i]:
+          catatHasil(db, m,
+            HasilProbe(up: false, error: some("target not allowed")),
+            cfg.monitorFailThreshold)
         else:
           let fut = probe[idx]
           inc idx # sebelum `await`: kalau probe ini melempar, monitor berikutnya

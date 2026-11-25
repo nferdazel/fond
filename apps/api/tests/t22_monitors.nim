@@ -19,6 +19,7 @@ import ../src/config
 import ../src/db as dbmod
 import ../src/http
 import ../src/migrate
+import ../src/monitor/guard
 import ../src/monitor/repository as mrepo
 import ../src/monitor/service as msvc
 import ../src/monitor/wire
@@ -208,6 +209,67 @@ suite "monitor service":
     check msvc.incidents(db, 0).len == 1
     check msvc.incidents(db, 500).len == 3
     check msvc.incidents(db, 50)[0].cause.get == "sebab-3"
+
+suite "guard SSRF (F-11)":
+  test "forbiddenHost: loopback, any, link-local, metadata, IPv6 khusus":
+    for h in ["127.0.0.1", "127.9.9.9", "0.0.0.0", "0.1.2.3", "169.254.169.254",
+        "::", "::1", "0:0:0:0:0:0:0:1", "fe80::1", "fc00::1", "fd12:3456::1",
+        "localhost", "LOCALHOST.", "localhost.localdomain", "metadata",
+        "metadata.google.internal", "::ffff:127.0.0.1"]:
+      check forbiddenHost(h)
+
+  test "forbiddenHost: bentuk numerik alternatif (inet_aton)":
+    # Resolver menerima semua ini sebagai loopback; penjaga harus setara.
+    for h in ["127.1", "127.0.1", "2130706433", "0x7f000001", "017700000001",
+        "0x7f.1", "::ffff:7f00:1", "0:0:0:0:0:ffff:7f00:1",
+        "0000:0000:0000:0000:0000:ffff:7f00:1", "::FFFF:169.254.1.1"]:
+      check forbiddenHost(h)
+
+  test "forbiddenHost: ejaan lain dari ::1 tetap sama alamatnya":
+    # Galih C1: semua ini 16 byte yang sama dengan ::1 dan dial loopback.
+    for h in ["0::1", "::01", "0:0:0:0:0:0:0:01",
+        "0000:0000:0000:0000:0000:0000:0000:0001"]:
+      check forbiddenHost(h)
+
+  test "forbiddenHost: RFC1918 dan host biasa tetap boleh":
+    # qouver-postgres adalah monitor internal yang disengaja (lihat guard.nim).
+    for h in ["qouver-postgres", "10.0.0.5", "192.168.1.10", "172.16.0.1",
+        "example.test", "a", "u", "8.8.8.8", "1.1"]:
+      check not forbiddenHost(h)
+
+  test "forbiddenHost: IPv6 publik dan non-loopback tetap boleh":
+    for h in ["::2", "2001:db8::1"]:
+      check not forbiddenHost(h)
+
+  test "forbiddenHost: zone id tidak menyamarkan kelas alamat":
+    check forbiddenHost("fe80::1%eth0")
+    check not forbiddenHost("2001:db8::1%eth0")
+
+  test "hostFromTarget: URL, port, userinfo, IPv6 bracket, tcp":
+    check hostFromTarget("http", "https://example.test/x?y=1") == "example.test"
+    check hostFromTarget("http", "https://user:pw@Host.Example:8443/x") ==
+      "Host.Example"   # host dikembalikan apa adanya; guard yang menormalkan
+    check hostFromTarget("http", "http://[::1]:8080/x") == "::1"
+    check hostFromTarget("tcp", "qouver-postgres:5432") == "qouver-postgres"
+    check hostFromTarget("tcp", "127.0.0.1:5432") == "127.0.0.1"
+
+  test "create menolak target terlarang, menerima yang publik":
+    resetSchema(db)
+    for (url, kind) in [("http://127.0.0.1/x", "http"),
+        ("https://169.254.169.254/", "http"),
+        ("http://localhost:8099/api/ping", "http"),
+        ("localhost:5432", "tcp")]:
+      try:
+        discard msvc.create(db, msvc.MonitorInput(name: "Terlarang",
+          url: url, kind: some(kind)))
+        check false
+      except msvc.ApiError as e:
+        check e.status == 400
+        check e.msg == "url is not allowed"
+    # Fixture lama (url tanpa skema) dan target publik tetap lolos.
+    check msvc.create(db, msvc.MonitorInput(name: "Boleh 1",
+      url: "https://example.test/x")).id > 0
+    check msvc.create(db, msvc.MonitorInput(name: "Boleh 2", url: "u")).id > 0
 
 suite "monitor wire":
   test "status: null vs nilai, uptime tetap number":
