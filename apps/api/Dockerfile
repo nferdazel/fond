@@ -54,7 +54,12 @@ RUN nim c -d:release --hints:off src/fond.nim
 # ── Stage 2: runtime ──
 FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
+# Upgrade dulu, baru pasang: digest mengunci byte image, bukan isi arsip Debian.
+# bookworm-slim yang di-pin tanggal 24 Nov 2026 masih membawa libpam, libzstd1
+# dan zlib1g sebelum perbaikan HIGH-nya masuk bookworm-security, jadi gerbang
+# trivy menolak image karena paket yang tidak pernah muncul di source repo ini.
 RUN apt-get update \
+ && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends libpq5 libssl3 ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
