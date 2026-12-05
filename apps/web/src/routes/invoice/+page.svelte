@@ -381,8 +381,7 @@
 
 {#if !loading && clients.length === 0}
   <p class="state-line">
-    {t('invoices.needClient')}
-    <a class="link" href={resolve('/work')}>{t('nav.clients')}</a>
+    <a class="link" href={resolve('/work')}>{t('invoices.needClient')}</a>
   </p>
 {/if}
 
@@ -926,8 +925,7 @@
 
   .total-currency {
     font-size: var(--fr-t-label);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    font-weight: 500;
     color: var(--fr-muted);
   }
 

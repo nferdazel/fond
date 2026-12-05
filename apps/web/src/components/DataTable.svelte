@@ -89,10 +89,8 @@
   /* Column heads: the frame's label size, one rule under them. */
   :global(table th) {
     font-family: var(--font-sans);
-    font-weight: 600;
+    font-weight: 500;
     font-size: var(--fs-data);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
     color: var(--text-muted);
     padding-bottom: var(--space-2);
     border-bottom: 1px solid var(--line-strong);

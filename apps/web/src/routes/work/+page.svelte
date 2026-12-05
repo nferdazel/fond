@@ -186,7 +186,8 @@
         </p>
       {:else if clients.length === 0}
         <div class="state-line">
-          <p><b>{t('clients.empty')}</b> {t('clients.emptyHint')}</p>
+          <p><b>{t('clients.empty')}</b></p>
+          <p>{t('clients.emptyHint')}</p>
           <button
             type="button"
             class="act"

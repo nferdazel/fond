@@ -153,7 +153,7 @@ export const en: Dict = {
   'invoices.description': 'Description',
   'invoices.empty': 'No invoices yet',
   'invoices.emptyHint': 'Issued invoices appear here with their status, total and due date.',
-  'invoices.needClient': 'Create a client first on the Clients page.',
+  'invoices.needClient': 'Create a client on Work first',
   'invoices.deleteTitle': 'Delete invoice',
   'invoices.deleteMessage': 'Delete invoice {number}?',
   'invoices.send': 'Send',

@@ -91,7 +91,9 @@ export function longDate(date: Date = new Date()): string {
 /** One decimal, no sign: `3.9`. */
 export function percent(part: number, whole: number): string {
   if (!Number.isFinite(part) || !Number.isFinite(whole) || whole <= 0) return '0.0';
-  return ((part / whole) * 100).toFixed(1);
+  // Minute buckets can round above the window when the window is short. The
+  // share of an observed window cannot exceed the whole window.
+  return Math.min(100, (part / whole) * 100).toFixed(1);
 }
 
 /** Hours with one decimal: `7.6`, `192.4`. */

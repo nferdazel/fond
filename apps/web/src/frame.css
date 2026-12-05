@@ -183,7 +183,7 @@
 }
 .rail nav a[aria-current='page'] {
   color: var(--fr-on-ink);
-  font-weight: 600;
+  font-weight: 500;
   border-left-color: var(--fr-on-ink);
 }
 .rail__foot {
@@ -197,7 +197,7 @@
 .rail__foot b {
   display: block;
   color: var(--fr-on-ink);
-  font-weight: 600;
+  font-weight: 500;
 }
 .rail__foot .rail__who {
   display: block;
@@ -213,7 +213,7 @@
   background: none;
   color: var(--fr-on-ink);
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   text-align: left;
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -246,9 +246,7 @@
 }
 .shell .page b {
   color: var(--fr-ink);
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-weight: 500;
 }
 
 .shell .band {
@@ -294,9 +292,7 @@
 }
 .shell .ph .lab {
   font-size: var(--fr-t-label);
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-weight: 500;
 }
 .shell .ph .meta {
   font-size: var(--fr-t-label);
@@ -310,7 +306,7 @@
 .shell .act {
   font: inherit;
   font-size: var(--fr-t-label);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--fr-ink);
   background: none;
   border: 0;
@@ -384,8 +380,7 @@
 .shell .big .cur {
   font-family: var(--fr-ft);
   font-size: var(--fr-t-label);
-  font-weight: 700;
-  letter-spacing: 0.1em;
+  font-weight: 500;
   align-self: flex-start;
   line-height: 1.9;
 }
@@ -766,7 +761,7 @@
 }
 .shell .state-line button {
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--fr-ink);
   background: none;
   border: 0;
@@ -775,6 +770,13 @@
   text-decoration: underline;
   text-underline-offset: 4px;
   cursor: pointer;
+}
+
+/* A state line that ends in one action puts it on its own line, flush with
+   the sentence above it: the indent only makes sense for an inline reload. */
+.shell .state-line > button {
+  margin-top: var(--fr-s3);
+  margin-left: 0;
 }
 .shell .skeleton {
   height: 2px;
