@@ -157,8 +157,38 @@ export type InvoiceRow = {
   number: string;
   clientName: string;
   status: string;
+  /** Subtotal before tax. Same value the old `total` carried, named honestly. */
   total: number;
   currency: string;
+  subtotal: number;
+  taxAmount: number;
+  totalWithTax: number;
+  paid: number;
+  /** `totalWithTax - paid`, never negative. The number the bar is drawn from. */
+  remaining: number;
+  issuedAt: string;
+  dueAt: string;
+  lateDays: number;
+  overdue: boolean;
+  exchangeRate: number;
+};
+
+/** Still owed per currency. Never summed across currencies, so no rate is applied. */
+export type OutstandingRow = {
+  currency: string;
+  totalWithTax: number;
+  paid: number;
+  remaining: number;
+  count: number;
+};
+
+/** The check register's own counts, computed by the server from `check_result`. */
+export type ChecksRow = {
+  monitors: number;
+  up: number;
+  lastRunAt: string | null;
+  observedHours: number;
+  windowHours: number;
 };
 
 export type Summary = {
@@ -170,4 +200,6 @@ export type Summary = {
   incomeIdr: number;
   activeProjects: ProjectRow[];
   openInvoices: InvoiceRow[];
+  outstanding: OutstandingRow[];
+  checks: ChecksRow;
 };

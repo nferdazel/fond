@@ -1,0 +1,976 @@
+/* fond, round 5: the frame.
+ *
+ * Ported from the approved design artifact
+ * (workloop/items/fond/2026-12-04-grafana-frame/build/frame.css). Layout and values are
+ * unchanged; two mechanical adaptations make it safe inside this app:
+ *
+ *   1. Frame tokens are namespaced `--fr-*`. app.css already owns `--ink` / `--muted`
+ *      and every other page reads those, so a second system must not overwrite them.
+ *   2. Content rules are scoped under `.shell` and chrome rules under `.rail`, because
+ *      app.css is still shared with the CRUD pages. `.panel` in particular already
+ *      exists in app.css (the invoice form aside), so it is only styled inside the
+ *      frame's own `.shell`.
+ *
+ * The design strikes body/html rules; here they become `.shell` and `.rail` so the
+ * rest of the app keeps its 14px system stack.
+ *
+ * What was taken from Grafana is the FRAME only: one persistent rail, rows of bounded
+ * panels. Not its numeric looseness: four type sizes and one accent per screen.
+ *
+ * Type: Anton + Public Sans, radius 0, no shadow, no gradient, 2px ink rules.
+ * Colour: #ffffff paper, #0a0a0a ink, #e9e9e6 grey, #4a4a4a muted, #ffd400 status only.
+ * Spacing: 4 8 12 16 24 32 48 64.
+ */
+
+@font-face {
+  font-family: 'Anton';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('/fonts/anton-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Public Sans';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url('/fonts/public-sans-var.woff2') format('woff2');
+}
+
+:root {
+  --fr-white: #ffffff;
+  --fr-ink: #0a0a0a;
+  --fr-grey: #e9e9e6;
+  --fr-muted: #4a4a4a;
+  --fr-status: #ffd400;
+  --fr-rule: #8a8a84; /* 3.5:1 on white, for rules that carry a reading */
+  --fr-on-ink: #ffffff;
+  --fr-s1: 4px;
+  --fr-s2: 8px;
+  --fr-s3: 12px;
+  --fr-s4: 16px;
+  --fr-s5: 24px;
+  --fr-s6: 32px;
+  --fr-s7: 48px;
+  --fr-s8: 64px;
+
+  /* exactly four sizes. Everything on both screens is one of these. */
+  --fr-t-display: 64px;
+  --fr-t-lede: 19px;
+  --fr-t-body: 17px;
+  --fr-t-label: 14px;
+
+  --fr-rail: 240px;
+  --fr-fd: 'Anton', Impact, system-ui, sans-serif;
+  --fr-ft: 'Public Sans', system-ui, sans-serif;
+}
+
+.shell {
+  background: var(--fr-white);
+  color: var(--fr-ink);
+  font-family: var(--fr-ft);
+  font-size: var(--fr-t-body);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  max-width: 1160px;
+  padding: var(--fr-s6) var(--fr-s7) var(--fr-s7);
+}
+
+.shell :where(h1, h2, h3, p, ul, ol, dl, dd, dt) {
+  margin: 0;
+}
+.shell :where(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+.shell a,
+.rail a {
+  color: inherit;
+  text-decoration: none;
+}
+.shell :focus-visible,
+.rail :focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.sr {
+  font-size: var(--fr-t-label);
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── the rail: persistent, ink, 240px ─────────────────────────────────────────
+   Grafana spends 272px. 240 keeps the same hierarchy and gives the content the
+   other 32px; the navigation is four words, it does not need a fifth of the page.
+   ─────────────────────────────────────────────────────────────────────────── */
+.rail {
+  position: fixed;
+  inset-block: 0;
+  left: 0;
+  width: var(--fr-rail);
+  z-index: 10;
+  background: var(--fr-ink);
+  color: var(--fr-on-ink);
+  font-family: var(--fr-ft);
+  font-size: var(--fr-t-body);
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--fr-s5);
+}
+.rail__mark {
+  padding: 0 var(--fr-s5) var(--fr-s4);
+  border-bottom: 1px solid var(--fr-muted);
+  margin-bottom: var(--fr-s3);
+}
+.rail__mark a {
+  font-family: var(--fr-fd);
+  font-weight: 400;
+  font-size: var(--fr-t-lede);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.rail nav {
+  border-bottom: 1px solid var(--fr-muted);
+  padding-bottom: var(--fr-s3);
+}
+.rail nav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--fr-s5);
+  font-size: var(--fr-t-body);
+  color: var(--fr-grey);
+  border-left: 2px solid transparent;
+  margin-left: -2px;
+}
+.rail nav a:hover {
+  color: var(--fr-on-ink);
+}
+.rail nav a[aria-current='page'] {
+  color: var(--fr-on-ink);
+  font-weight: 600;
+  border-left-color: var(--fr-on-ink);
+}
+.rail__foot {
+  margin-top: auto;
+  padding: var(--fr-s4) var(--fr-s5) 0;
+  border-top: 1px solid var(--fr-muted);
+  font-size: var(--fr-t-label);
+  color: var(--fr-grey);
+  line-height: 1.4;
+}
+.rail__foot b {
+  display: block;
+  color: var(--fr-on-ink);
+  font-weight: 600;
+}
+.rail__foot .rail__who {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail__action {
+  display: block;
+  padding: 0;
+  margin-top: var(--fr-s2);
+  border: 0;
+  background: none;
+  color: var(--fr-on-ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.rail__action:hover {
+  text-decoration-thickness: 2px;
+}
+.rail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fr-s1) var(--fr-s3);
+}
+
+/* ── the content: rows of panels, not one column ────────────────────────── */
+.main {
+  margin-left: var(--fr-rail);
+  min-height: 100dvh;
+  background: var(--fr-white);
+}
+
+.shell .page {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--fr-s4);
+  font-size: var(--fr-t-label);
+  color: var(--fr-muted);
+  padding-bottom: var(--fr-s2);
+}
+.shell .page b {
+  color: var(--fr-ink);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.shell .band {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--fr-s7);
+  row-gap: 0;
+  padding-bottom: var(--fr-s6);
+}
+.shell .band:last-of-type {
+  padding-bottom: 0;
+}
+.shell .c4 {
+  grid-column: span 4;
+}
+.shell .c5 {
+  grid-column: span 5;
+}
+.shell .c7 {
+  grid-column: span 7;
+}
+.shell .c8 {
+  grid-column: span 8;
+}
+.shell .c12 {
+  grid-column: span 12;
+}
+
+/* a panel is a labelled region closed by a 2px rule at the top. No fill, no side
+   borders, no radius: it is a row cut out of the sheet, not a card. */
+.shell .panel {
+  border-top: 2px solid var(--fr-ink);
+  padding-top: var(--fr-s3);
+  min-width: 0;
+}
+.shell .ph {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--fr-s3) var(--fr-s4);
+  padding-bottom: var(--fr-s2);
+  flex-wrap: wrap;
+}
+.shell .ph .lab {
+  font-size: var(--fr-t-label);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.shell .ph .meta {
+  font-size: var(--fr-t-label);
+  color: var(--fr-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+/* a caption that states a ledger's scale: normal flow, so a wrapped line stays inside
+   its own box instead of being overpainted by the next rule */
+.shell .scale {
+  font-size: var(--fr-t-label);
+  color: var(--fr-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  padding-top: var(--fr-s1);
+}
+
+/* an inline link inside running text: 18px tall is honest for a mouse and not for a
+   thumb, so it grows only where the pointer is coarse. */
+.shell .link {
+  border-bottom: 2px solid currentColor;
+  display: inline-flex;
+  align-items: center;
+}
+@media (pointer: coarse) {
+  .shell .link {
+    min-height: 44px;
+  }
+}
+
+/* ── the statement: one figure carries the page, still not four equal cells ── */
+.shell .statement {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: var(--fr-s7);
+  align-items: end;
+}
+.shell .big {
+  font-family: var(--fr-fd);
+  font-weight: 400;
+  font-size: var(--fr-t-display);
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  display: flex;
+  align-items: baseline;
+  gap: var(--fr-s3);
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+  margin-top: var(--fr-s1);
+  border-bottom: 2px solid var(--fr-status);
+  padding-bottom: var(--fr-s2);
+}
+.shell .big .cur {
+  font-family: var(--fr-ft);
+  font-size: var(--fr-t-label);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  align-self: flex-start;
+  line-height: 1.9;
+}
+.shell .big .plus {
+  font-size: var(--fr-t-lede);
+  letter-spacing: 0;
+  color: var(--fr-muted);
+}
+.shell .sub {
+  font-size: var(--fr-t-label);
+  color: var(--fr-muted);
+  margin-top: var(--fr-s2);
+  line-height: 1.45;
+  max-width: 44ch;
+}
+.shell .sub b {
+  color: var(--fr-ink);
+  font-weight: 600;
+}
+
+.shell .facts {
+  min-width: 0;
+}
+.shell .facts div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--fr-s4);
+  align-items: baseline;
+  padding-block: var(--fr-s1);
+  border-bottom: 1px solid var(--fr-grey);
+}
+.shell .facts div:first-child {
+  border-top: 1px solid var(--fr-ink);
+}
+.shell .facts dt {
+  font-size: var(--fr-t-label);
+  color: var(--fr-muted);
+}
+.shell .facts dd {
+  font-size: var(--fr-t-body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.shell .facts dd small {
+  font-size: var(--fr-t-label);
+  color: var(--fr-muted);
+  margin-left: var(--fr-s2);
+}
+
+/* ── the ledger: length is the amount still owed, on one stated scale ─────── */
+.shell .ledger a {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 118px 132px;
+  grid-template-areas: 'd n b a' 'd m b a';
+  gap: 0 var(--fr-s4);
+  align-items: center;
+  padding-block: var(--fr-s2);
+  border-bottom: 1px solid var(--fr-grey);
+}
+.shell .ledger li:last-child a {
+  border-bottom: 0;
+}
+.shell .ledger a:hover {
+  background: var(--fr-grey);
+}
+.shell .when {
+  grid-area: d;
+  align-self: start;
+  font-family: var(--fr-fd);
+  font-weight: 400;
+  font-size: var(--fr-t-lede);
+  line-height: 1;
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.shell .when em {
+  display: block;
+  font-family: var(--fr-ft);
+  font-style: normal;
+  font-size: var(--fr-t-label);
+  color: var(--fr-muted);
+  margin-top: var(--fr-s1);
+  line-height: 1.2;
+}
+.shell .who {
+  grid-area: n;
+  align-self: end;
+  font-size: var(--fr-t-body);
+  font-weight: 600;
+  line-height: 1.3;
+}
+.shell .meta {
+  grid-area: m;
+  font-size: var(--fr-t-label);
+  color: var(--fr-muted);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+.shell .amt {
+  grid-area: a;
+  font-size: var(--fr-t-body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+  align-self: center;
+  line-height: 1.3;
+}
+.shell .amt small {
+  display: block;
+  font-size: var(--fr-t-label);
+  color: var(--fr-muted);
+}
+.shell .measure {
+  grid-area: b;
+  position: relative;
+  height: 8px;
+  align-self: center;
+}
+.shell .fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 8px;
+  background: var(--fr-ink);
+  min-width: 2px;
+}
+.shell .settled .who,
+.shell .settled .amt,
+.shell .settled .when,
+.shell .settled .meta {
+  color: var(--fr-muted);
+}
+.shell .settled .who {
+  font-weight: 500;
+}
+.shell .ledger-group + .ledger-group {
+  margin-top: var(--fr-s4);
+  border-top: 2px solid var(--fr-ink);
+  padding-top: var(--fr-s2);
+}
+
+/* ── a register row: name, a measure, and a state WORD in a fixed right slot ── */
+.shell .regrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px;
+  gap: var(--fr-s4);
+  align-items: baseline;
+  padding-block: var(--fr-s2);
+  border-bottom: 1px solid var(--fr-grey);
+}
+.shell .regrow:last-child {
+  border-bottom: 0;
+}
+.shell .regrow .nm {
+  font-size: var(--fr-t-body);
+  line-height: 1.3;
+}
+.shell .regrow .nm span {
+  display: block;
+  font-size: var(--fr-t-label);
+  color: var(--fr-muted);
+  line-height: 1.35;
+  margin-top: 1px;
+}
+/* the fixed slot: always a word, never a hue. Width is fixed so the column can be
+   read vertically as a list of states without moving the eye sideways. */
+.shell .state {
+  font-size: var(--fr-t-body);
+  text-align: right;
+  white-space: nowrap;
+  color: var(--fr-muted);
+}
+.shell .regrow.is-open .state,
+.shell .regrow.is-open .nm,
+.shell .regrow.has-incident .state,
+.shell .regrow.has-incident .nm {
+  color: var(--fr-ink);
+  font-weight: 600;
+}
+/* the one filled surface in a panel: the row the incident panel above is about. A second
+   open incident keeps the weight of ink and its state word, but not a second yellow block,
+   because five filled rows are a wall and no longer point at one thing. */
+.shell .regrow.is-open {
+  background: var(--fr-status);
+  padding-inline: var(--fr-s2);
+  margin-inline: calc(var(--fr-s2) * -1);
+  border-bottom-color: var(--fr-ink);
+}
+/* a money column sizes to its figures; only a state WORD gets the fixed 88px slot */
+.shell .regrow.money {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* ── latency: a bar is the answer time, on one scale stated in the panel head ── */
+.shell .axis {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px;
+  gap: var(--fr-s4);
+  padding-block: var(--fr-s2) var(--fr-s1);
+  border-bottom: 1px solid var(--fr-ink);
+}
+.shell .axis__track {
+  position: relative;
+  height: 14px;
+}
+.shell .axis__track span {
+  position: absolute;
+  top: 0;
+  font-size: var(--fr-t-label);
+  color: var(--fr-muted);
+  transform: translateX(-50%);
+  font-variant-numeric: tabular-nums;
+}
+.shell .axis__track span:first-child {
+  transform: none;
+}
+.shell .axis__track span:last-child {
+  transform: translateX(-100%);
+}
+.shell .axis__unit {
+  font-size: var(--fr-t-label);
+  color: var(--fr-muted);
+  text-align: right;
+}
+.shell .lat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px;
+  gap: var(--fr-s4);
+  align-items: center;
+  padding-block: var(--fr-s2);
+  border-bottom: 1px solid var(--fr-grey);
+}
+.shell .lat:last-child {
+  border-bottom: 0;
+}
+.shell .lat .nm {
+  font-size: var(--fr-t-body);
+  line-height: 1.3;
+}
+.shell .lat .nm span {
+  display: block;
+  font-size: var(--fr-t-label);
+  color: var(--fr-muted);
+  line-height: 1.35;
+  margin-top: 1px;
+}
+.shell .track {
+  position: relative;
+  height: 10px;
+  grid-column: 1;
+  grid-row: 2;
+  margin-top: var(--fr-s1);
+}
+.shell .bar {
+  position: absolute;
+  inset-block: 1px;
+  left: 0;
+  background: var(--fr-ink);
+  min-width: 2px;
+}
+.shell .lat.is-open .nm,
+.shell .lat.is-open .state {
+  font-weight: 600;
+}
+.shell .lat.is-open .state {
+  color: var(--fr-ink);
+}
+.shell .lat.is-open {
+  background: var(--fr-status);
+  padding-inline: var(--fr-s2);
+  margin-inline: calc(var(--fr-s2) * -1);
+  border-bottom-color: var(--fr-ink);
+}
+/* no reading is not a slow reading: the track stays empty and shows a short muted
+   stub at zero, so an absent measurement is visibly absent and not drawn as a bar.
+   On a filled status row the stub is dropped. */
+.shell .track.empty::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 10px;
+  height: 2px;
+  background: var(--fr-muted);
+}
+.shell .lat.is-open .track.empty::before {
+  display: none;
+}
+
+/* ── the incident: a paragraph with a meta line, AWS's grammar, once ───────── */
+.shell .inc {
+  margin-top: var(--fr-s3);
+}
+.shell .inc__meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--fr-s5);
+  padding-bottom: var(--fr-s3);
+  border-bottom: 1px solid var(--fr-grey);
+}
+.shell .inc__meta dt {
+  font-size: var(--fr-t-label);
+  color: var(--fr-muted);
+  margin-bottom: 2px;
+}
+.shell .inc__meta dd {
+  font-size: var(--fr-t-body);
+  font-variant-numeric: tabular-nums;
+}
+.shell .inc p {
+  font-size: var(--fr-t-body);
+  line-height: 1.55;
+  max-width: 74ch;
+  margin-top: var(--fr-s3);
+}
+.shell .inc p + p {
+  margin-top: var(--fr-s2);
+}
+.shell .inc em {
+  font-style: normal;
+  border-bottom: 2px solid var(--fr-status);
+  font-weight: 600;
+}
+
+/* ── coverage: the absence is stated, never drawn ─────────────────────────── */
+.shell .cover .lede {
+  font-size: var(--fr-t-lede);
+  line-height: 1.35;
+  margin-bottom: var(--fr-s2);
+}
+.shell .cover p {
+  font-size: var(--fr-t-label);
+  color: var(--fr-muted);
+  line-height: 1.5;
+}
+.shell .cover p + p {
+  margin-top: var(--fr-s2);
+}
+.shell .cover b {
+  color: var(--fr-ink);
+  font-weight: 600;
+}
+
+.shell .foot {
+  border-top: 1px solid var(--fr-grey);
+  margin-top: var(--fr-s6);
+  padding-top: var(--fr-s2);
+  display: flex;
+  gap: var(--fr-s5);
+  flex-wrap: wrap;
+  font-size: var(--fr-t-label);
+  color: var(--fr-muted);
+  line-height: 1.4;
+}
+
+/* ── states: loading, error, empty. No fill, no card; a rule and a sentence. ── */
+.shell .state-line {
+  font-size: var(--fr-t-body);
+  color: var(--fr-muted);
+  max-width: 52ch;
+  line-height: 1.5;
+  padding-block: var(--fr-s2);
+}
+.shell .state-line b {
+  color: var(--fr-ink);
+  font-weight: 600;
+}
+.shell .state-line button {
+  font: inherit;
+  font-weight: 600;
+  color: var(--fr-ink);
+  background: none;
+  border: 0;
+  padding: 0;
+  margin-left: var(--fr-s2);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.shell .skeleton {
+  height: 2px;
+  background: var(--fr-grey);
+  margin-block: var(--fr-s5);
+}
+.shell .skeleton.short {
+  width: 40%;
+}
+.shell .skeleton.tall {
+  height: 56px;
+  background: var(--fr-grey);
+  opacity: 0.5;
+}
+
+/* ── 1180: the rail narrows, the ledger measure goes ──────────────────────── */
+/* The rail costs the content 240px, so the widest row that still holds a name, a
+   measure and an amount is 1180 and above. Below that the measure goes first, because
+   it is the newest element and the words still carry the proportion. */
+@media (max-width: 1180px) {
+  :root {
+    --fr-rail: 200px;
+  }
+  .shell {
+    padding-inline: var(--fr-s6);
+  }
+  .shell .band {
+    column-gap: var(--fr-s6);
+  }
+  .shell .ledger a {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    grid-template-areas: 'd n a' 'd m a' 'd b a';
+  }
+  /* The bar is the mechanism, so it keeps a row of its own instead of being
+     dropped. A grey track under it makes a full-width fill read as a full bar,
+     not as a rule. */
+  .shell .measure {
+    grid-area: b;
+    display: block;
+    height: 8px;
+    margin-top: var(--fr-s1);
+    background: var(--fr-grey);
+  }
+  .shell .statement {
+    gap: var(--fr-s6);
+  }
+}
+
+/* ── 1024: three panels per row becomes two, the rail stays ───────────────── */
+@media (max-width: 1024px) {
+  .shell .c4,
+  .shell .c5,
+  .shell .c7,
+  .shell .c8 {
+    grid-column: span 6;
+  }
+}
+
+/* ── 900: the rail becomes a top strip ─────────────────────────────────────── */
+/* A fixed left rail is not honest at 900px: it would take a third of the page to hold
+   four words. Below this the rail turns into a masthead strip and the content takes the
+   full width. This is the one place the frame stops being Grafana's frame. */
+@media (max-width: 900px) {
+  :root {
+    --fr-rail: 0px;
+  }
+  .rail {
+    position: sticky;
+    inset-block: auto;
+    top: 0;
+    width: auto;
+    height: auto;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--fr-s3);
+    padding: 0 var(--fr-s4);
+    border-bottom: 2px solid var(--fr-ink);
+  }
+  .rail__mark {
+    padding: 0;
+    border: 0;
+    margin: 0;
+  }
+  .rail__mark a {
+    min-height: 48px;
+  }
+  .rail nav {
+    display: flex;
+    gap: 0;
+    border: 0;
+    padding: 0;
+    margin-left: auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .rail nav::-webkit-scrollbar {
+    display: none;
+  }
+  .rail nav a {
+    padding: 0 var(--fr-s2);
+    border-left: 0;
+    margin: 0;
+    min-height: 48px;
+    border-bottom: 2px solid transparent;
+  }
+  .rail nav a[aria-current='page'] {
+    border-left: 0;
+    border-bottom-color: var(--fr-on-ink);
+  }
+  /* the foot is the only way to log out: it stays, compact, in the strip. */
+  .rail__foot {
+    margin: 0;
+    padding: 0 0 0 var(--fr-s3);
+    border-top: 0;
+    border-left: 1px solid var(--fr-muted);
+    display: flex;
+    align-items: center;
+    flex: none;
+  }
+  .rail__foot b,
+  .rail__foot .rail__who {
+    display: none;
+  }
+  .rail__actions {
+    flex-wrap: nowrap;
+    gap: var(--fr-s3);
+  }
+  .rail__action {
+    margin: 0;
+    min-height: 48px;
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+  }
+  .main {
+    margin-left: 0;
+  }
+  .shell {
+    padding-inline: var(--fr-s5);
+  }
+}
+
+/* ── 820 / 640: one panel per row, and the ledger stacks ─────────────────── */
+@media (max-width: 820px) {
+  :root {
+    --fr-t-display: clamp(44px, 12vw, 58px);
+  }
+  .shell .c4,
+  .shell .c5,
+  .shell .c7,
+  .shell .c8,
+  .shell .c12 {
+    grid-column: span 12;
+  }
+  .shell .band {
+    row-gap: var(--fr-s6);
+    padding-bottom: var(--fr-s6);
+  }
+  .shell .statement,
+  .shell .inc__meta {
+    grid-template-columns: 1fr;
+    gap: var(--fr-s4);
+  }
+  .shell .statement {
+    gap: var(--fr-s5);
+  }
+  .shell .big .plus {
+    width: 100%;
+  }
+  .shell .axis {
+    display: none;
+  }
+  /* a scale caption is a sentence, not a number: it wraps on a narrow panel */
+  .shell .ph .meta {
+    white-space: normal;
+    text-align: left;
+  }
+}
+@media (max-width: 640px) {
+  /* Two rows in the strip: the mark and the account actions on top, the four
+     destinations below. Four words and a logout do not fit on one 390px line. */
+  .rail nav {
+    order: 3;
+    flex-basis: 100%;
+    margin-left: 0;
+    border-top: 1px solid var(--fr-muted);
+  }
+  .rail nav a {
+    border-bottom: 2px solid transparent;
+  }
+  .rail nav a[aria-current='page'] {
+    border-bottom-color: var(--fr-on-ink);
+  }
+  .rail__foot {
+    padding-left: var(--fr-s3);
+  }
+  .shell {
+    padding: var(--fr-s5) var(--fr-s4) var(--fr-s6);
+  }
+  /* The measure survives on a phone. Rows become two stacked lines, and the bar keeps a
+     band of its own under the amount, so a length is still the thing being read. */
+  .shell .ledger a {
+    display: block;
+    padding-block: var(--fr-s3);
+  }
+  .shell .when {
+    display: flex;
+    align-items: baseline;
+    gap: var(--fr-s2);
+    margin-bottom: var(--fr-s1);
+  }
+  .shell .when em {
+    margin-top: 0;
+  }
+  .shell .who,
+  .shell .meta,
+  .shell .amt {
+    display: block;
+  }
+  .shell .who {
+    margin-top: 2px;
+  }
+  .shell .meta {
+    margin-top: 2px;
+  }
+  .shell .amt {
+    text-align: left;
+    margin-top: var(--fr-s1);
+  }
+  .shell .amt small {
+    display: inline;
+    margin-left: var(--fr-s2);
+  }
+  .shell .measure {
+    display: block;
+    height: 8px;
+    margin-top: var(--fr-s2);
+  }
+  .shell .page {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+  .shell .inc__meta {
+    gap: var(--fr-s3);
+  }
+  .shell .foot {
+    gap: var(--fr-s3) var(--fr-s4);
+  }
+}
+
+/* Touch: the frame's controls get a thumb-sized box. */
+@media (pointer: coarse) {
+  .rail__action {
+    min-height: 44px;
+  }
+  .shell .state-line button {
+    min-height: 44px;
+  }
+}

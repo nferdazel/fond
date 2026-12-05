@@ -7,9 +7,10 @@
 ## dari Postgres sudah berbentuk teks dengan skala yang benar (`1600500.00`),
 ## jadi tidak perlu — dan tidak boleh — melewati float.
 
-import std/options
+import std/[options]
 
 import ../db
+import ../timestamp
 
 type
   ProjectRow* = object
@@ -17,12 +18,35 @@ type
     name*, clientName*, status*: string
 
   InvoiceRow* = object
+    ## Satu invoice yang belum lunas, dengan angka mentah yang dibutuhkan
+    ## ringkasan. Perhitungan pajak/sisa ada di `service.nim`.
     id*: int64
     number*, clientName*, status*, currency*: string
     total*: string
       ## Subtotal item invoice (`SUM(invoice_item.amount)`), teks numeric apa
-      ## adanya: `500.00`. Java menamainya `subtotal`, lalu mengekspornya
-      ## sebagai `total` — di sini namanya langsung mengikuti kontrak JSON.
+      ## adanya: `500.00`. Arti lama (`total`) dipertahankan.
+    taxRate*, exchangeRate*: string
+      ## `tax_rate` dan `exchange_rate` invoice apa adanya.
+    paid*: string
+      ## Total pembayaran dalam **mata uang invoice**: nilai nominal bila
+      ## pembayaran sejenis, atau `amount_idr / exchange_rate` bila beda mata
+      ## uang. Pembagian dilakukan di SQL karena `money.nim` tidak punya
+      ## pembagian, dan numeric Postgres tetap desimal eksak (bukan float).
+    issuedAt*, dueAt*: string
+      ## `YYYY-MM-DD`.
+    daysLate*: int
+      ## Selisih hari lewat `dueAt` (boleh 0); nol untuk yang lunas diatur service.
+    pastDue*: bool
+      ## `dueAt < CURRENT_DATE` — dipakai service untuk `overdue`.
+
+  ChecksRow* = object
+    ## Angka panel coverage dari tabel `check_result`.
+    monitors*, up*: int64
+    lastRunAt*: Option[string]
+    observedHours*, windowHours*: string
+      ## Teks numeric apa adanya, dua desimal: `7.58`, `192.39`. Dua desimal
+      ## dipilih supaya rasio yang ditampilkan desain (3,9%) bisa dihitung dari
+      ## nilai ini tanpa berubah jadi 4,0%.
 
 proc countClients*(db: Db): int64 =
   int64(db.queryOne("SELECT count(*) AS n FROM client").get.intv("n"))
@@ -52,15 +76,25 @@ proc activeProjects*(db: Db): seq[ProjectRow] =
       clientName: row.str("client_name"),
       status: row.str("status"))
 
-proc openInvoices*(db: Db): seq[InvoiceRow] =
-  ## Invoice yang belum lunas (draft/sent), terbaru dulu, maksimum 8.
+proc openInvoiceRows*(db: Db): seq[InvoiceRow] =
+  ## Semua invoice draft/sent, terbaru dulu. **Tanpa LIMIT**: blok `outstanding`
+  ## harus menjumlahkan seluruh utang, bukan delapan baris yang tampil; service
+  ## yang memotong daftar tampilan ke delapan (parity lama).
   let rows = db.queryRows(
     "SELECT i.id, i.number, c.name AS client_name, i.status, i.currency, " &
+    "i.tax_rate, i.exchange_rate, " &
+    "to_char(i.issued_at, 'YYYY-MM-DD') AS issued_at, " &
+    "to_char(i.issued_at + i.due_days, 'YYYY-MM-DD') AS due_at, " &
+    "GREATEST(CURRENT_DATE - (i.issued_at + i.due_days), 0) AS days_late, " &
+    "(i.issued_at + i.due_days < CURRENT_DATE) AS past_due, " &
     "(SELECT COALESCE(SUM(ii.amount),0) FROM invoice_item ii " &
-    " WHERE ii.invoice_id = i.id) AS total " &
+    " WHERE ii.invoice_id = i.id) AS total, " &
+    "COALESCE((SELECT ROUND(SUM(CASE WHEN p.currency = i.currency " &
+    "  THEN p.amount ELSE p.amount_idr / NULLIF(i.exchange_rate, 0) END), 2) " &
+    " FROM payment p WHERE p.invoice_id = i.id), 0) AS paid " &
     "FROM invoice i JOIN client c ON c.id = i.client_id " &
     "WHERE i.status IN ('draft','sent') " &
-    "ORDER BY i.issued_at DESC LIMIT 8")
+    "ORDER BY i.issued_at DESC")
   for row in rows:
     result.add InvoiceRow(
       id: int64(row.intv("id")),
@@ -68,4 +102,44 @@ proc openInvoices*(db: Db): seq[InvoiceRow] =
       clientName: row.str("client_name"),
       status: row.str("status"),
       currency: row.str("currency"),
+      taxRate: row.str("tax_rate"),
+      exchangeRate: row.str("exchange_rate"),
+      paid: row.str("paid"),
+      issuedAt: row.str("issued_at"),
+      dueAt: row.str("due_at"),
+      daysLate: row.intv("days_late"),
+      pastDue: row.boolv("past_due"),
       total: row.str("total"))
+
+proc checksRow*(db: Db): ChecksRow =
+  ## Register cek: jumlah monitor, monitor yang hasil terakhirnya up, cek
+  ## terakhir, dan cakupan waktu.
+  ##
+  ## `observedHours` = waktu yang benar-benar teramati: menit yang punya minimal
+  ## satu `check_result` dibagi 60, **bukan** banyak baris. Satu bucket jam akan
+  ## menghitung celah di dalam jam itu sebagai teramati (di fond_v7_demo: 10 jam,
+  ## padahal yang benar-benar teramati 7,6 jam — ada lubang 6 dan 19 menit).
+  ## `windowHours` = jarak `min(checked_at)`..`max(...)`. Bucket memakai UTC
+  ## supaya tidak bergantung TimeZone sesi Postgres (di sini Asia/Jakarta, di
+  ## produksi UTC). Keduanya numeric teks dua desimal.
+  let row = db.queryOne(
+    "SELECT " &
+    "(SELECT count(*) FROM monitor) AS monitors, " &
+    "(SELECT count(*) FROM monitor m LEFT JOIN LATERAL (" &
+    "  SELECT up FROM check_result c WHERE c.monitor_id = m.id " &
+    "  ORDER BY c.checked_at DESC, c.id DESC LIMIT 1) r ON true " &
+    " WHERE r.up) AS up, " &
+    tsSql("(SELECT max(checked_at) FROM check_result)") & " AS last_run_at, " &
+    "COALESCE(round((SELECT count(DISTINCT date_trunc('minute', " &
+    "  checked_at AT TIME ZONE 'UTC'))::numeric / 60 FROM check_result), 2), 0.0) " &
+    "  AS observed_hours, " &
+    "round(COALESCE(extract(epoch FROM (" &
+    "  (SELECT max(checked_at) FROM check_result) - " &
+    "  (SELECT min(checked_at) FROM check_result))) / 3600, 0.0)::numeric, 2) " &
+    "  AS window_hours").get
+  ChecksRow(
+    monitors: int64(row.intv("monitors")),
+    up: int64(row.intv("up")),
+    lastRunAt: row.optStr("last_run_at").map(formatTimestamp),
+    observedHours: row.str("observed_hours"),
+    windowHours: row.str("window_hours"))

@@ -186,7 +186,7 @@ export const en: Dict = {
 
   'billing.title': 'Billing',
 
-  'overview.clients': 'Clients',
+  'overview.clients': 'clients',
   'overview.projects': 'Projects',
   'overview.income': 'Income',
   'overview.openInvoices': 'Open invoices',
@@ -202,10 +202,10 @@ export const en: Dict = {
   'overview.stageInvoices': 'Invoiced',
   'overview.stageSettled': 'Settled',
   'overview.recentLedger': 'Open Invoices Ledger',
-  'overview.noActiveProjects': 'No active projects currently in flight.',
+  'overview.noActiveProjects': 'Nothing is in flight.',
   'overview.noOpenInvoices': 'No open invoices awaiting payment.',
   'overview.rateEffective': 'eff. rate',
-  'overview.plus': 'Plus',
+  'overview.plus': '+',
   'overview.ofPaid': 'paid of',
   'overview.for': 'for',
   'overview.withWork': 'have work in flight',
@@ -286,7 +286,7 @@ export const en: Dict = {
   'server.live': 'Live',
   'server.reconnecting': 'reconnecting',
   'server.awaitingFirstCheck': 'Awaiting first check',
-  'server.streamLost': 'Live stream lost',
+  'server.streamLost': 'The live stream is lost.',
   'server.statusFailed': 'Host metrics could not be loaded.',
   'server.monitorsFailed': 'Monitors could not be loaded.',
   'server.incidentsFailed': 'Incidents could not be loaded.',
@@ -317,7 +317,139 @@ export const en: Dict = {
   'work.projectsFailed': 'Projects could not be loaded.',
   'error.notFoundTitle': 'Page not found',
   'error.notFoundBody': 'That address does not exist in this app.',
-  'nav.pages': 'Pages'
+  'nav.pages': 'Pages',
+
+  /* ── round 5: the frame. Both screens, one catalog. ─────────────────────── */
+  'app.name': 'Fond',
+  'theme.light': 'Light',
+  'theme.dark': 'Dark',
+  'currency.IDR': 'Rupiah',
+  'currency.USD': 'US dollars',
+
+  'overview.hidden': 'fond overview, {date}',
+  'overview.pageMeta': '{open} open invoices · {work} jobs · {checks} checks',
+  'overview.overdueNow': 'Overdue now',
+  'overview.position': 'Position',
+  'overview.daysLate': '{days} days late',
+  'overview.daysLateShort': 'days late',
+  'overview.neverSent': 'never sent · {days} days past its date',
+  'overview.dueOn': 'due {date}',
+  'overview.oneInvoice': '1 invoice',
+  'overview.manyInvoices': '{count} invoices',
+  'overview.partPaid': 'the part paid one holds {paid} of {total}',
+  'overview.paidInFull': 'paid in full',
+  'overview.nothingPaid': 'nothing paid',
+  'overview.paidNote': '{amount} paid',
+  'overview.nothingOverdue': 'Nothing is late.',
+  'overview.nextDue': 'The nearest due date is {date}.',
+  'overview.stillOwed': 'Still owed',
+  'overview.nothingOwed': 'Nothing owed',
+  'overview.collected': 'Collected',
+  'overview.paymentsToDate': 'to date',
+  'overview.of': 'of',
+  'overview.observed': 'observed',
+  'overview.checksLabel': 'Checks',
+  'overview.noChecks': 'No check register yet',
+  'overview.work': 'Work',
+  'overview.running': 'running',
+  'overview.openMeta': '{open} open · {draft} never sent',
+  'overview.ledgerScale': '{currency} · bar 0 to {max}, the largest unpaid amount',
+  'overview.loadFailed': 'The summary could not be loaded.',
+  'overview.checksUnavailable':
+    'The check list could not be loaded. The counts above come from the summary; no host is named here.',
+  'overview.incidentsUnavailable':
+    'Open incidents could not be loaded, so the incident marks are missing.',
+  'overview.checksRefused':
+    '{unmeasured} targets have no reading. {refused} of them are refused by the checker’s address guard, so their state is unknown, not healthy.',
+  'overview.checksUnmeasured': '{count} targets have no reading yet.',
+  'overview.checksAllRead': 'Every target has a reading.',
+  'overview.wholeRegister': 'The whole register is on Server.',
+  'overview.workInFlight': 'Work in flight',
+  'overview.workUnavailable':
+    'Project prices could not be loaded; the names are shown without an amount.',
+  'overview.coverage': 'Coverage',
+  'overview.coverageUnavailable':
+    'The check window could not be measured, so coverage is not claimed.',
+  'overview.ofHours': 'of {hours} hours',
+  'overview.coverageBody':
+    'The window is {window} hours and {observed} of those were actually observed. The register holds {monitors} monitors, {up} of them answering at the last completing run.',
+  'overview.coverageDecision':
+    'No history strip is drawn here, because most of the window would be empty and the hole would read as a pattern instead of a fault. The collector is unfixed; that is a question for Fredi, not a design decision.',
+  'overview.footAmounts':
+    'Amounts are what is still owed, after tax and after booked part payments',
+  'overview.footScales':
+    'Each currency has its own scale, stated above its ledger. No exchange rate is applied',
+  'overview.footChecks': 'Checks are the {date} run, the last that completed',
+  'overview.openSince': 'open incident since {time}',
+  'overview.checkedAt': 'checked {time}',
+  'overview.since': 'since {date}',
+  'overview.noPrice': 'no price',
+
+  'server.hidden': 'fond checks, register of {total} hosts',
+  'server.pageMeta': '{total} hosts · last completing run {last}',
+  'server.answering': 'Answering',
+  'server.openIncident': 'Open incident',
+  'server.registerFailed': 'The check register could not be loaded.',
+  'server.register': 'Register',
+  'server.emptyRegister': 'No monitor is registered yet, so there is nothing to draw.',
+  'server.registerScale': 'answer time, {last} · scale 0 to {max} ms',
+  'server.unmeasuredCount': '{count} targets are unmeasured, not healthy.',
+  'server.unmeasuredBody':
+    'These are local targets that the address guard refuses, or targets that returned no reading. An empty track says “not measured”, which is a different fact from “fast”.',
+  'server.allMeasured': 'Every target answered at the last completing run.',
+  'server.unresolvedDays': 'unresolved · {days} days',
+  'server.unresolvedDay': 'unresolved · {days} day',
+  'server.incidentsUnavailable':
+    'The incident list could not be loaded, so no incident is claimed.',
+  'server.noOpenIncident': 'No incident is open.',
+  'server.incidentTarget': 'Target',
+  'server.incidentCause': 'Cause',
+  'server.incidentOpenSince': 'Open since',
+  'server.noIncidentCause': 'no cause recorded',
+  'server.incidentBodyOne':
+    '{target} has not answered since {time}. The first check returned {cause}. It is the oldest open incident in the register.',
+  'server.incidentOthers': '{count} more incidents are open in the same register.',
+  'server.incidentBodyTwo':
+    'The last run that completed, {time}, still records it as {word} rather than as down.',
+  'server.incidentBodyTwoMissing': 'The last run that completed was {time}.',
+  'server.unmeasured': 'unmeasured',
+  'server.noReadingWord': 'no reading',
+  'server.failingSince': 'failing since {time}',
+  'server.noAnswer': 'no answer',
+  'server.slowest': 'slowest',
+  'server.fastest': 'fastest',
+  'server.counted': 'Counted',
+  'server.monitorsLabel': 'Monitors',
+  'server.answeringLabel': 'Answering',
+  'server.unmeasuredLabel': 'Unmeasured',
+  'server.incidentsLabel': 'Incidents',
+  'server.stillOpen': 'still open',
+  'server.countedNote':
+    'Counted from check_result: {observed} hours observed inside a {window}-hour window. The answering figure says nothing about the hours in which nothing was attempted.',
+  'server.countedNoteMissing':
+    'The window could not be measured, so no coverage figure is claimed.',
+  'server.coverage': 'Coverage',
+  'server.coverageBody':
+    'The window is {window} hours; {observed} hours were observed. The register holds {monitors} monitors, {up} of them answering at the last completing run.',
+  'server.coverageDecisionBold': 'No history strip is drawn, and that is a decision.',
+  'server.coverageDecisionBody':
+    'A missing mark must be visibly missing, but drawing it from this data would turn a fault into a texture. Uptime bars stay out until the collector holds a real window.',
+  'server.plottingRule': 'Plotting rule',
+  'server.ruleAnswerTime': 'Answer time',
+  'server.ruleBarLength': 'bar length',
+  'server.ruleNoReading': 'No reading',
+  'server.ruleEmptyTrack': 'empty track',
+  'server.ruleStillOwed': 'Still owed',
+  'server.ruleState': 'State',
+  'server.ruleAWord': 'a word',
+  'server.ruleCurrency': 'Currency',
+  'server.ruleOneScaleEach': 'one scale each',
+  'server.ruleBody':
+    'An absent reading is never drawn as a short bar: an empty track with a stub at zero says “not measured”, which is a different fact from “fast”.',
+  'server.footScale':
+    'Scale fixed at {max} ms: a short bar is a fast answer, an empty track is no answer',
+  'server.footCoverage':
+    'No uptime bars or history strips: the register holds {percent}% of the window'
 };
 /**
  * Lightweight runes-based i18n. One catalog, English.

@@ -7,12 +7,16 @@
 ## `std/json` tidak punya pembuat node tak-dikutip, jadi teks desimal di-parse
 ## ulang dengan `rawIntegers`/`rawFloats`.
 
-import std/json
+import std/[json, options]
 
+import ../money
 import service
 
 proc jmoney(token: string): JsonNode =
   parseJson(token, rawIntegers = true, rawFloats = true)
+
+proc jmoney(m: Money): JsonNode =
+  jmoney(m.toPlainString)
 
 proc summaryNode*(s: Summary): JsonNode =
   result = newJObject()
@@ -40,7 +44,38 @@ proc summaryNode*(s: Summary): JsonNode =
     item["number"] = %inv.number
     item["clientName"] = %inv.clientName
     item["status"] = %inv.status
+    # `total` tetap subtotal item apa adanya: arti lama tidak berubah.
     item["total"] = jmoney(inv.total)
     item["currency"] = %inv.currency
+    item["subtotal"] = jmoney(inv.subtotal)
+    item["taxAmount"] = jmoney(inv.taxAmount)
+    item["totalWithTax"] = jmoney(inv.totalWithTax)
+    item["paid"] = jmoney(inv.paid)
+    item["remaining"] = jmoney(inv.remaining)
+    item["issuedAt"] = %inv.issuedAt
+    item["dueAt"] = %inv.dueAt
+    item["lateDays"] = %inv.lateDays
+    item["overdue"] = %inv.overdue
+    item["exchangeRate"] = jmoney(inv.exchangeRate)
     terbuka.add item
   result["openInvoices"] = terbuka
+
+  var utang = newJArray()
+  for row in s.outstanding:
+    var item = newJObject()
+    item["currency"] = %row.currency
+    item["totalWithTax"] = jmoney(row.totalWithTax)
+    item["paid"] = jmoney(row.paid)
+    item["remaining"] = jmoney(row.remaining)
+    item["count"] = %row.count
+    utang.add item
+  result["outstanding"] = utang
+
+  var cek = newJObject()
+  cek["monitors"] = %s.checks.monitors
+  cek["up"] = %s.checks.up
+  cek["lastRunAt"] = (if s.checks.lastRunAt.isSome:
+      %s.checks.lastRunAt.get else: newJNull())
+  cek["observedHours"] = jmoney(s.checks.observedHours)
+  cek["windowHours"] = jmoney(s.checks.windowHours)
+  result["checks"] = cek

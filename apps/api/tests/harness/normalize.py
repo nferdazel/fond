@@ -28,6 +28,7 @@ MASK = {
     "diskFreeBytes": "<num>",
     "latencyMs": "<num>",
     "millis": "<num>",
+    "lateDays": "<num>",
     "uptime24h": "<num>",
     "statusCode": "<code>",
     "up": "<bool>",
@@ -49,7 +50,16 @@ def mask(node):
                 else:
                     out[k] = mask(v)
             return out
-        return {k: (MASK[k] if k in MASK else mask(v)) for k, v in node.items()}
+        out = {}
+        for k, v in node.items():
+            # `up` di monitor boolean, tapi `checks.up` di ringkasan angka.
+            if k == "up" and isinstance(v, bool):
+                out[k] = "<bool>"
+            elif k in MASK:
+                out[k] = MASK[k]
+            else:
+                out[k] = mask(v)
+        return out
     if isinstance(node, list):
         return [mask(x) for x in node]
     return node

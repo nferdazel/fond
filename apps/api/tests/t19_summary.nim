@@ -17,6 +17,7 @@ import std/[json, options, os, strutils, unittest]
 import ../src/config
 import ../src/db as dbmod
 import ../src/migrate
+import ../src/money
 import ../src/summary/[repository, service, wire]
 import ./helpers
 
@@ -37,13 +38,15 @@ proc buatProject(clientId: int64, nama: string, status = "active"): int64 =
     arg(int(clientId)), arg(nama), arg(status)).get.intv("id"))
 
 proc buatInvoice(clientId: int64, nomor: string, status: string,
-    issuedAt: string, currency = "IDR",
+    issuedAt: string, currency = "IDR", dueDays = 14,
+    taxRate = "0", exchangeRate = "1",
     items: seq[tuple[qty, unit, amount: string]] = @[]): int64 =
   let id = int64(db.queryOne(
-    "INSERT INTO invoice (client_id, number, status, currency, issued_at) " &
-    "VALUES (?, ?, ?, ?, ?::date) RETURNING id",
+    "INSERT INTO invoice (client_id, number, status, currency, issued_at, " &
+    "due_days, tax_rate, exchange_rate) " &
+    "VALUES (?, ?, ?, ?, ?::date, ?, ?::numeric, ?::numeric) RETURNING id",
     arg(int(clientId)), arg(nomor), arg(status), arg(currency),
-    arg(issuedAt)).get.intv("id"))
+    arg(issuedAt), arg(dueDays), arg(taxRate), arg(exchangeRate)).get.intv("id"))
   for it in items:
     discard db.exec(
       "INSERT INTO invoice_item (invoice_id, description, quantity, unit_price, amount) " &
@@ -51,11 +54,27 @@ proc buatInvoice(clientId: int64, nomor: string, status: string,
       arg(int(id)), arg(it.qty), arg(it.unit), arg(it.amount))
   id
 
-proc buatPembayaran(invoiceId: int64, amountIdr: string) =
+proc buatPembayaran(invoiceId: int64, amountIdr: string,
+    amount = "", currency = "IDR", exchangeRate = "1") =
+  ## `amount` kosong = sama dengan `amount_idr` (pembayaran IDR biasa).
+  let nominal = if amount.len == 0: amountIdr else: amount
   discard db.exec(
-    "INSERT INTO payment (invoice_id, paid_at, amount, currency, amount_idr) " &
-    "VALUES (?, CURRENT_DATE, ?::numeric, 'IDR', ?::numeric)",
-    arg(int(invoiceId)), arg(amountIdr), arg(amountIdr))
+    "INSERT INTO payment (invoice_id, paid_at, amount, currency, exchange_rate, amount_idr) " &
+    "VALUES (?, CURRENT_DATE, ?::numeric, ?, ?::numeric, ?::numeric)",
+    arg(int(invoiceId)), arg(nominal), arg(currency), arg(exchangeRate),
+    arg(amountIdr))
+
+proc buatMonitor(nama: string, active = true): int64 =
+  int64(db.queryOne(
+    "INSERT INTO monitor (name, url, kind, interval_sec, active) " &
+    "VALUES (?, ?, 'http', 60, ?) RETURNING id",
+    arg(nama), arg("https://" & nama & ".example.test/"), arg(active)).get.intv("id"))
+
+proc buatCek(monitorId: int64, menitLalu: int, up: bool) =
+  discard db.exec(
+    "INSERT INTO check_result (monitor_id, checked_at, up) " &
+    "VALUES (?, now() - (? || ' minutes')::interval, ?)",
+    arg(int(monitorId)), arg(menitLalu), arg(up))
 
 suite "ringkasan (summary)":
   setup:
@@ -116,6 +135,163 @@ suite "ringkasan (summary)":
     check s.openInvoices.len == 1
     check s.openInvoices[0].total == "0"
 
+  test "field aditif: PPN, pembayaran, sisa, tanggal, dan overdue":
+    let c = buatKlien("PT Pajak")
+    discard buatInvoice(c, "INV-2026-0010", "sent", "2026-01-10",
+      dueDays = 14, taxRate = "0.11",
+      items = @[("1", "18500000.00", "18500000.00")])
+    let inv4 = buatInvoice(c, "INV-2026-0011", "draft", "2026-01-15",
+      dueDays = 30, taxRate = "0.11",
+      items = @[("1", "1000.00", "1000.00")])
+    discard buatInvoice(c, "INV-2026-0012", "sent", "2026-01-20",
+      items = @[("1", "300.00", "300.00")])
+    discard buatInvoice(c, "INV-2026-0013", "sent", "2026-01-25",
+      dueDays = 0, items = @[("1", "900.00", "900.00")])
+    buatPembayaran(inv4, "500.00")
+
+    let s = loadSummary(db)
+    let inv = s.openInvoices[0] # terbaru dulu: INV-2026-0013
+    check inv.number == "INV-2026-0013"
+    check inv.subtotal == parseMoney("900.00")
+    check inv.taxAmount == parseMoney("0.00")
+    check inv.totalWithTax == parseMoney("900.00")
+    check inv.paid == parseMoney("0.00")
+    check inv.remaining == parseMoney("900.00")
+
+    let pajak = s.openInvoices[1] # INV-2026-0012
+    check pajak.taxAmount == parseMoney("0.00")
+
+    let draft = s.openInvoices[2] # INV-2026-0011
+    check draft.subtotal == parseMoney("1000.00")
+    check draft.taxAmount == parseMoney("110.00")
+    check draft.totalWithTax == parseMoney("1110.00")
+    check draft.paid == parseMoney("500.00")
+    check draft.remaining == parseMoney("610.00")
+    check draft.issuedAt == "2026-01-15"
+    check draft.dueAt == "2026-02-14"
+    # Draft sudah lewat jatuh tempo, jadi lateDays > 0, tapi tidak pernah
+    # dihitung overdue karena statusnya bukan `sent`.
+    check draft.overdue == false
+    check draft.lateDays > 0
+
+  test "remaining tidak pernah negatif walau dibayar lebih":
+    let c = buatKlien("PT Lebih")
+    let inv = buatInvoice(c, "INV-2026-0020", "sent", "2026-01-01",
+      dueDays = 14, items = @[("1", "100.00", "100.00")])
+    buatPembayaran(inv, "150.00")
+
+    let s = loadSummary(db)
+    check s.openInvoices[0].paid == parseMoney("150.00")
+    check s.openInvoices[0].remaining == parseMoney("0.00")
+    check s.openInvoices[0].lateDays == 0
+    # Invoice lunas tidak ikut outstanding.
+    check s.outstanding.len == 0
+
+  test "outstanding: satu entri per mata uang, tanpa penjumlahan lintas mata uang":
+    let c = buatKlien("PT Dua Mata Uang")
+    let idr1 = buatInvoice(c, "INV-2026-0030", "sent", "2026-01-02",
+      taxRate = "0.11", items = @[("1", "1000.00", "1000.00")])
+    discard buatInvoice(c, "INV-2026-0031", "draft", "2026-01-03",
+      taxRate = "0.11", items = @[("1", "500.00", "500.00")])
+    let usd = buatInvoice(c, "INV-2026-0032", "sent", "2026-01-04",
+      currency = "USD", exchangeRate = "16000",
+      items = @[("1", "500.00", "500.00")])
+    # Invoice lunas tidak boleh ikut.
+    let lunas = buatInvoice(c, "INV-2026-0033", "sent", "2026-01-05",
+      items = @[("1", "300.00", "300.00")])
+    buatPembayaran(idr1, "500.00")
+    buatPembayaran(usd, "100.00", amount = "100.00", currency = "USD",
+      exchangeRate = "16000")
+    buatPembayaran(lunas, "300.00")
+
+    let s = loadSummary(db)
+    check s.outstanding.len == 2
+    check s.outstanding[0].currency == "IDR"
+    check s.outstanding[0].count == 2
+    check s.outstanding[0].totalWithTax == parseMoney("1665.00") # 1110 + 555
+    check s.outstanding[0].paid == parseMoney("500.00")
+    check s.outstanding[0].remaining == parseMoney("1165.00")
+    check s.outstanding[1].currency == "USD"
+    check s.outstanding[1].count == 1
+    check s.outstanding[1].totalWithTax == parseMoney("500.00")
+    check s.outstanding[1].paid == parseMoney("100.00")
+    check s.outstanding[1].remaining == parseMoney("400.00")
+
+  test "pembayaran beda mata uang dikonversi ke mata uang invoice":
+    let c = buatKlien("PT Valas")
+    let inv = buatInvoice(c, "INV-2026-0040", "sent", "2026-01-01",
+      currency = "USD", exchangeRate = "16000",
+      items = @[("1", "100.00", "100.00")])
+    # 800.000 IDR = 50 USD di kurs invoice.
+    buatPembayaran(inv, "800000.00", amount = "800000.00", currency = "IDR")
+
+    let s = loadSummary(db)
+    check s.openInvoices[0].paid == parseMoney("50.00")
+    check s.openInvoices[0].remaining == parseMoney("50.00")
+
+  test "overdue hanya sent, belum lunas, dan sudah lewat dueAt":
+    let c = buatKlien("PT Telat")
+    discard buatInvoice(c, "INV-2026-0050", "sent", "2020-01-01",
+      dueDays = 14, items = @[("1", "100.00", "100.00")])
+    discard buatInvoice(c, "INV-2026-0051", "sent", "2020-01-01", dueDays = 0,
+      items = @[("1", "100.00", "100.00")])
+    let lunas = buatInvoice(c, "INV-2026-0052", "sent", "2020-01-01",
+      items = @[("1", "100.00", "100.00")])
+    discard buatInvoice(c, "INV-2026-0053", "draft", "2020-01-01",
+      items = @[("1", "100.00", "100.00")])
+    buatPembayaran(lunas, "100.00")
+
+    let s = loadSummary(db)
+    for inv in s.openInvoices:
+      if inv.number == "INV-2026-0052":
+        check inv.overdue == false
+        check inv.lateDays == 0
+      elif inv.number == "INV-2026-0053":
+        check inv.overdue == false # draft tidak pernah overdue
+      else:
+        check inv.overdue == true
+        check inv.lateDays > 0
+
+  test "checks: observedHours dihitung dari jam teramati, bukan count baris":
+    let dasar = db.queryOne("SELECT count(*) AS n FROM monitor").get.intv("n")
+    let m1 = buatMonitor("Monitor Satu")
+    discard buatMonitor("Monitor Dua", active = false)
+    # Tiga cek di menit yang sama = satu menit teramati, bukan tiga.
+    for _ in 1 .. 30:
+      buatCek(m1, 60, true)
+    # Menit lain: total dua menit teramati.
+    buatCek(m1, 59, false)
+
+    let s = loadSummary(db)
+    check s.checks.monitors == dasar + 2
+    # Terakhir dicek = monitor yang up terakhir; m1 cek terakhirnya down.
+    check s.checks.up == 0
+    check s.checks.lastRunAt.isSome
+    # 31 baris, tapi hanya 2 menit yang teramati → 0.03 jam. Kalau dihitung
+    # per baris, hasilnya 0.52 dan test ini merah.
+    check s.checks.observedHours == "0.03"
+    # Jarak cek pertama..terakhir = 1 menit → 0.02 jam.
+    check s.checks.windowHours == "0.02"
+
+  test "checks: satu monitor up terakhir dihitung, windowHours dari jarak cek":
+    let dasar = db.queryOne("SELECT count(*) AS n FROM monitor").get.intv("n")
+    let m1 = buatMonitor("Monitor Naik")
+    let m2 = buatMonitor("Monitor Turun")
+    var menit = 0
+    while menit <= 60:
+      buatCek(m1, 120 - menit, menit < 60)
+      buatCek(m2, 120 - menit, false)
+      menit += 1
+    buatCek(m1, 60, true)
+
+    let s = loadSummary(db)
+    check s.checks.monitors == dasar + 2
+    check s.checks.up == 1
+    # 62 menit teramati (0..60 plus 60) = 1.02 jam; yang dipatok di sini adalah
+    # jamnya terisi, bukan jumlah baris.
+    check s.checks.observedHours == "1.02"
+    check s.checks.windowHours == "1.00"
+
   test "bentuk JSON: uang token angka apa adanya, field lengkap":
     let c = buatKlien("PT Alpha")
     let inv = buatInvoice(c, "INV-2026-0001", "sent", "2026-01-01",
@@ -133,5 +309,26 @@ suite "ringkasan (summary)":
     let teks = $node
     check "\"incomeIdr\":1600500.00" in teks
     check "\"total\":500.00" in teks
+    check "\"subtotal\":500.00" in teks
+    check "\"totalWithTax\":500.00" in teks
+    check "\"paid\":1600500.00" in teks
+    check "\"remaining\":0.00" in teks
     check "\"incomeIdr\":\"1600500.00\"" notin teks
     check "\"total\":\"500.00\"" notin teks
+    check "\"remaining\":\"0.00\"" notin teks
+
+    # Blok baru di root. Invoice di atas dibayar penuh, jadi `outstanding`
+    # kosong: lunas bukan utang.
+    check node["outstanding"].kind == JArray
+    check node["outstanding"].len == 0
+    check node["checks"].kind == JObject
+    let jumlahMonitor =
+      db.queryOne("SELECT count(*) AS n FROM monitor").get.intv("n")
+    check node["checks"]["monitors"].getInt == jumlahMonitor
+    check node["checks"]["up"].getInt == 0
+    check node["checks"]["lastRunAt"].kind == JNull
+    check node["checks"]["observedHours"].getFloat == 0.0
+    check node["checks"]["windowHours"].getFloat == 0.0
+    # Skala dua desimal dipertahankan walau nol: token `0.00`, bukan `0`.
+    check "\"observedHours\":0.00" in teks
+    check "\"windowHours\":0.00" in teks
