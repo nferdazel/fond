@@ -171,7 +171,10 @@
   }
 
   // Same order as the full register on /server: the incident the page names first, then
-  // the slowest reading, then the targets with no reading. The panel shows six.
+  // the slowest reading, then the targets with no reading. The panel shows a bounded
+  // slice and states how many of how many it shows; the register link carries the rest.
+  const CHECK_ROWS = 8;
+
   function checkRank(m: MonitorStatus): number {
     if (m.id === leadIncident?.monitorId) return 0;
     return m.latencyMs !== null ? 1 : 2;
@@ -183,7 +186,10 @@
       if (byRank !== 0) return byRank;
       return (b.latencyMs ?? 0) - (a.latencyMs ?? 0);
     });
-    return sorted.slice(0, 6);
+    // A dashboard lists what needs attention, and the sort already puts an
+    // incident first. The full register is one link away, and the panel head
+    // states how many of how many are shown, so the cut is never silent.
+    return sorted.slice(0, CHECK_ROWS);
   });
 
   const slowestId = $derived(
@@ -226,7 +232,7 @@
   const projectById = $derived(
     Object.fromEntries((projects ?? []).map((p) => [p.id, p])) as Record<number, Project>
   );
-  const workRows = $derived(activeProjects.slice(0, 6));
+  const workRows = $derived(activeProjects);
 
   function workMeta(id: number, clientName: string): string {
     const project = projectById[id];
@@ -459,7 +465,13 @@
     <section class="panel c4" aria-labelledby="ov-checks">
       <div class="ph">
         <span class="lab" id="ov-checks">{t('overview.checksLabel')}</span>
-        {#if checks || monitors}<span class="meta">{lastRun}</span>{/if}
+        {#if monitors && monitors.length > checkRows.length}
+          <span class="meta">
+            {t('overview.checksShown', { shown: checkRows.length, total: monitors.length })}
+          </span>
+        {:else if checks || monitors}
+          <span class="meta">{lastRun}</span>
+        {/if}
       </div>
 
       {#if monitorsFailed}
@@ -548,7 +560,9 @@
   <div class="foot">
     <span>{t('overview.footAmounts')}</span>
     <span>{t('overview.footScales')}</span>
-    <span>{t('overview.footChecks', { date: lastRun })}</span>
+    <span>
+      {lastRun === '—' ? t('overview.footNoRun') : t('overview.footChecks', { date: lastRun })}
+    </span>
   </div>
 {/if}
 

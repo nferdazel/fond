@@ -38,13 +38,26 @@
 }
 
 :root {
-  --fr-white: #ffffff;
-  --fr-ink: #0a0a0a;
-  --fr-grey: #e9e9e6;
-  --fr-muted: #4a4a4a;
-  --fr-status: #ffd400;
-  --fr-rule: #8a8a84; /* 3.5:1 on white, for rules that carry a reading */
+  /* The frame reads the app's palette, so the whole product follows one theme.
+     Paper, ink, grey and muted come from app.css; only the values that must
+     stay fixed in both themes are literal here. */
+  --fr-white: var(--canvas);
+  --fr-ink: var(--text);
+  --fr-grey: var(--surface-2);
+  --fr-muted: var(--text-muted);
+  --fr-status: var(--status);
+  --fr-rule: var(--line-strong); /* 3.5:1 on white, for rules that carry a reading */
   --fr-on-ink: #ffffff;
+  /* The rail is ink in both themes. It must not follow --fr-ink: in dark that
+     token is the light text colour, and a light rail on dark paper reads as a
+     second page, not as the frame. */
+  --fr-rail-bg: #0a0a0a;
+  /* Secondary text on the rail. It cannot follow --fr-grey, because that token
+     is the paper's grey and the paper inverts in dark. #a3a39c is 7.1:1 on ink. */
+  --fr-rail-muted: #a3a39c;
+  /* Text and rules on the one yellow surface. Yellow is light in both themes,
+     so its text is ink in both. */
+  --fr-on-status: #0a0a0a;
   --fr-s1: 4px;
   --fr-s2: 8px;
   --fr-s3: 12px;
@@ -65,6 +78,12 @@
   --fr-ft: 'Public Sans', system-ui, sans-serif;
 }
 
+/* The rail needs one value the app palette cannot give it: on dark paper a
+   near-black rail disappears, so it lifts one step above the canvas. */
+[data-theme='dark'] {
+  --fr-rail-bg: #181816;
+}
+
 .shell {
   background: var(--fr-white);
   color: var(--fr-ink);
@@ -72,7 +91,9 @@
   font-size: var(--fr-t-body);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  max-width: 1160px;
+  /* The frame fills the window beside the rail. A 1160px cap left 200px of empty
+     paper at 1440 and made a dashboard read like a printed page. */
+  max-width: none;
   padding: var(--fr-s6) var(--fr-s7) var(--fr-s7);
 }
 
@@ -119,7 +140,7 @@
   left: 0;
   width: var(--fr-rail);
   z-index: 10;
-  background: var(--fr-ink);
+  background: var(--fr-rail-bg);
   color: var(--fr-on-ink);
   font-family: var(--fr-ft);
   font-size: var(--fr-t-body);
@@ -153,7 +174,7 @@
   min-height: 44px;
   padding: 0 var(--fr-s5);
   font-size: var(--fr-t-body);
-  color: var(--fr-grey);
+  color: var(--fr-rail-muted);
   border-left: 2px solid transparent;
   margin-left: -2px;
 }
@@ -170,7 +191,7 @@
   padding: var(--fr-s4) var(--fr-s5) 0;
   border-top: 1px solid var(--fr-muted);
   font-size: var(--fr-t-label);
-  color: var(--fr-grey);
+  color: var(--fr-rail-muted);
   line-height: 1.4;
 }
 .rail__foot b {
@@ -283,6 +304,37 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
+}
+/* An action in a page strip or a panel head is a word with a rule under it,
+   never a filled box: a box here competes with the panel's own top rule. */
+.shell .act {
+  font: inherit;
+  font-size: var(--fr-t-label);
+  font-weight: 600;
+  color: var(--fr-ink);
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+.shell .act:hover:not(:disabled) {
+  text-decoration-thickness: 2px;
+}
+.shell .act:disabled {
+  color: var(--fr-muted);
+  text-decoration: none;
+  cursor: not-allowed;
+}
+/* the right side of the page strip: a fact and, when the screen has one, an action */
+.shell .page__end {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: var(--fr-s2) var(--fr-s5);
+  flex-wrap: wrap;
 }
 /* a caption that states a ledger's scale: normal flow, so a wrapped line stays inside
    its own box instead of being overpainted by the next rule */
@@ -507,11 +559,20 @@
   white-space: nowrap;
   color: var(--fr-muted);
 }
-.shell .regrow.is-open .state,
-.shell .regrow.is-open .nm,
 .shell .regrow.has-incident .state,
 .shell .regrow.has-incident .nm {
   color: var(--fr-ink);
+  font-weight: 600;
+}
+/* On the yellow rows the text is ink in both themes, because the fill is light
+   in both. --fr-ink would follow the theme and turn white here. */
+.shell .regrow.is-open .state,
+.shell .regrow.is-open .nm,
+.shell .regrow.is-open .nm span,
+.shell .lat.is-open .state,
+.shell .lat.is-open .nm,
+.shell .lat.is-open .nm span {
+  color: var(--fr-on-status);
   font-weight: 600;
 }
 /* the one filled surface in a panel: the row the incident panel above is about. A second
@@ -521,7 +582,7 @@
   background: var(--fr-status);
   padding-inline: var(--fr-s2);
   margin-inline: calc(var(--fr-s2) * -1);
-  border-bottom-color: var(--fr-ink);
+  border-bottom-color: var(--fr-on-status);
 }
 /* a money column sizes to its figures; only a state WORD gets the fixed 88px slot */
 .shell .regrow.money {
@@ -600,13 +661,13 @@
   font-weight: 600;
 }
 .shell .lat.is-open .state {
-  color: var(--fr-ink);
+  color: var(--fr-on-status);
 }
 .shell .lat.is-open {
   background: var(--fr-status);
   padding-inline: var(--fr-s2);
   margin-inline: calc(var(--fr-s2) * -1);
-  border-bottom-color: var(--fr-ink);
+  border-bottom-color: var(--fr-on-status);
 }
 /* no reading is not a slow reading: the track stays empty and shows a short muted
    stub at zero, so an absent measurement is visibly absent and not drawn as a bar.

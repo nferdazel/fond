@@ -86,23 +86,23 @@
     padding-right: 0;
   }
 
-  /* Column heads: 11.5px uppercase inside the card, one hairline under them. */
+  /* Column heads: the frame's label size, one rule under them. */
   :global(table th) {
     font-family: var(--font-sans);
-    font-weight: 500;
-    font-size: 0.71875rem;
-    letter-spacing: 0.06em;
+    font-weight: 600;
+    font-size: var(--fs-data);
+    letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--text-muted);
     padding-bottom: var(--space-2);
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--line-strong);
     white-space: nowrap;
   }
 
   :global(table tbody td) {
     padding-block: var(--space-3);
     border-bottom: 1px solid var(--line);
-    font-size: 0.84375rem;
+    font-size: var(--fs-body);
     color: var(--text);
   }
 

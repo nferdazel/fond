@@ -8,7 +8,6 @@
   import { paymentApi } from '$lib/payments';
   import { i18n, t } from '$lib/i18n.svelte';
   import type { Client, Invoice, InvoiceInput, InvoiceItemInput, Project } from '$lib/types';
-  import PageHeader from '$components/PageHeader.svelte';
   import DataTable from '$components/DataTable.svelte';
   import FormField from '$components/FormField.svelte';
   import ErrorBanner from '$components/ErrorBanner.svelte';
@@ -361,37 +360,48 @@
   <title>{t('billing.title')} · fond</title>
 </svelte:head>
 
-<PageHeader
-  title={t('billing.title')}
-  headline={t('page.billing.headline')}
-  sub={`${invoices.length} ${t('invoices.title').toLowerCase()} · ${currencyCount} ${t('invoices.currencies')} · ${t('billing.currencyRule')}`}
->
-  <button class="primary" type="button" onclick={startCreate} disabled={clients.length === 0}>
-    + {t('invoices.add')}
-  </button>
-</PageHeader>
+<h1 class="sr">{t('billing.title')}</h1>
+
+<div class="page">
+  <span><b>{t('billing.title')}</b></span>
+  <div class="page__end">
+    <span>
+      {invoices.length}
+      {t('invoices.title').toLowerCase()} ·
+      {currencyCount}
+      {t('invoices.currencies')}
+    </span>
+    <button type="button" class="act" onclick={startCreate} disabled={clients.length === 0}>
+      + {t('invoices.add')}
+    </button>
+  </div>
+</div>
 
 <ErrorBanner message={error} />
 
 {#if !loading && clients.length === 0}
-  <p class="hint">{t('invoices.needClient')} <a href={resolve('/work')}>{t('nav.clients')}</a>.</p>
+  <p class="state-line">
+    {t('invoices.needClient')}
+    <a class="link" href={resolve('/work')}>{t('nav.clients')}</a>
+  </p>
 {/if}
 
 <div class="crud-layout">
   <!-- INVOICE ACCOUNTING LEDGER TABLE -->
-  <section class="ledger-section">
+  <section class="panel ledger-section" aria-labelledby="inv-ledger">
     {#if loading}
-      <div class="loading-state" aria-busy="true">
-        <div class="draw-line" aria-hidden="true"></div>
-        <p class="muted">{t('app.loading')}</p>
+      <div aria-busy="true">
+        <div class="ph"><span class="lab" id="inv-ledger">{t('invoices.title')}</span></div>
+        <div class="skeleton tall" aria-hidden="true"></div>
+        <div class="skeleton short" aria-hidden="true"></div>
       </div>
     {:else}
-      <div class="ledger-header band-head">
-        <h2>{t('invoices.title')}</h2>
+      <div class="ph">
+        <span class="lab" id="inv-ledger">{t('invoices.title')}</span>
         <div class="ledger-controls">
           <button
             type="button"
-            class="filter-btn"
+            class="act"
             aria-pressed={onlyLate}
             onclick={() => (onlyLate = !onlyLate)}
           >
@@ -401,97 +411,90 @@
       </div>
 
       {#if paymentsWarning}
-        <p class="section-warn" role="status">{paymentsWarning}</p>
+        <p class="state-line" role="status">{paymentsWarning}</p>
       {/if}
 
-      <div class="ledger-card">
-        <div class="ledger-scroll">
-          <DataTable
-            empty={visibleInvoices.length === 0}
-            emptyText={onlyLate ? t('invoices.noLate') : t('invoices.empty')}
-            emptyHint={onlyLate ? t('invoices.noLateHint') : t('invoices.emptyHint')}
-            caption={t('invoices.title')}
-          >
-            {#snippet emptyAction()}
-              <button
-                type="button"
-                class="primary"
-                onclick={startCreate}
-                disabled={clients.length === 0}
-              >
-                {t('invoices.add')}
-              </button>
-            {/snippet}
-            {#snippet head()}
-              <tr>
-                <th>{t('invoices.number')}</th>
-                <th>{t('invoices.client')}</th>
-                <th class="status-col">{t('invoices.status')}</th>
-                <th class="th-right">{t('invoices.total')}</th>
-                <th class="th-right"><span class="visually-hidden">{t('common.more')}</span></th>
+      <div class="ledger-scroll">
+        <DataTable
+          empty={visibleInvoices.length === 0}
+          emptyText={onlyLate ? t('invoices.noLate') : t('invoices.empty')}
+          emptyHint={onlyLate ? t('invoices.noLateHint') : t('invoices.emptyHint')}
+          caption={t('invoices.title')}
+        >
+          {#snippet emptyAction()}
+            <button type="button" class="act" onclick={startCreate} disabled={clients.length === 0}>
+              {t('invoices.add')}
+            </button>
+          {/snippet}
+          {#snippet head()}
+            <tr>
+              <th>{t('invoices.number')}</th>
+              <th>{t('invoices.client')}</th>
+              <th class="status-col">{t('invoices.status')}</th>
+              <th class="th-right">{t('invoices.total')}</th>
+              <th class="th-right"><span class="visually-hidden">{t('common.more')}</span></th>
+            </tr>
+          {/snippet}
+          {#snippet body()}
+            {#each visibleInvoices as inv (inv.id)}
+              <tr class:editing={editingId === inv.id}>
+                <td class="cell-number">
+                  <span class="inv-number">{inv.number}</span>
+                </td>
+                <td class="cell-client">
+                  <span class="client-name" title={inv.clientName}>{inv.clientName}</span>
+                  <span class="client-sub">
+                    {#if inv.projectName}
+                      {inv.projectName} ·
+                    {/if}
+                    {t('invoices.issued')}
+                    {inv.issuedAt}
+                  </span>
+                </td>
+                <td class="st-cell status-col">
+                  <StatusMark status={inv.status} />
+                  {#if inv.overdue}
+                    <span class="overdue-mark">{t('invoices.overdue')}</span>
+                  {/if}
+                </td>
+                <td class="td-right r-amt">
+                  <span class="curr-tag">{inv.currency}</span>
+                  <span class="amt-figure">{amount(inv.total, inv.currency)}</span>
+                </td>
+                <td class="table-actions">
+                  <!-- eslint-disable svelte/no-navigation-without-resolve -- API path, not a route -->
+                  <a
+                    class="act pdf-btn"
+                    href={invoiceApi.pdfUrl(inv.id)}
+                    target="_blank"
+                    rel="noopener"
+                    title="PDF"
+                  >
+                    {t('invoices.pdf')}
+                  </a>
+                  <!-- eslint-enable svelte/no-navigation-without-resolve -->
+
+                  {#if inv.status === 'draft'}
+                    <button class="act send-btn" onclick={() => setStatus(inv, 'sent')}>
+                      {t('invoices.send')}
+                    </button>
+                  {:else if inv.status === 'sent' || inv.status === 'paid'}
+                    <button class="act pay-btn" onclick={() => openPay(inv)}>
+                      {t('invoices.pay')}
+                    </button>
+                  {/if}
+
+                  <button class="act" onclick={() => startEdit(inv)}>
+                    {t('common.edit')}
+                  </button>
+                  <button class="act danger" onclick={() => (pendingDelete = inv)}>
+                    {t('common.delete')}
+                  </button>
+                </td>
               </tr>
-            {/snippet}
-            {#snippet body()}
-              {#each visibleInvoices as inv (inv.id)}
-                <tr class:editing={editingId === inv.id}>
-                  <td class="cell-number">
-                    <span class="inv-number mono">{inv.number}</span>
-                  </td>
-                  <td class="cell-client">
-                    <span class="client-name" title={inv.clientName}>{inv.clientName}</span>
-                    <span class="client-sub">
-                      {#if inv.projectName}
-                        {inv.projectName} ·
-                      {/if}
-                      {t('invoices.issued')}
-                      {inv.issuedAt}
-                    </span>
-                  </td>
-                  <td class="st-cell status-col">
-                    <StatusMark status={inv.status} />
-                    {#if inv.overdue}
-                      <span class="overdue-mark">{t('invoices.overdue')}</span>
-                    {/if}
-                  </td>
-                  <td class="td-right r-amt">
-                    <span class="curr-tag">{inv.currency}</span>
-                    <span class="amt-figure">{amount(inv.total, inv.currency)}</span>
-                  </td>
-                  <td class="table-actions">
-                    <!-- eslint-disable svelte/no-navigation-without-resolve -- API path, not a route -->
-                    <a
-                      class="action-btn pdf-btn"
-                      href={invoiceApi.pdfUrl(inv.id)}
-                      target="_blank"
-                      rel="noopener"
-                      title="PDF"
-                    >
-                      {t('invoices.pdf')}
-                    </a>
-                    <!-- eslint-enable svelte/no-navigation-without-resolve -->
-
-                    {#if inv.status === 'draft'}
-                      <button class="action-btn send-btn" onclick={() => setStatus(inv, 'sent')}>
-                        {t('invoices.send')}
-                      </button>
-                    {:else if inv.status === 'sent' || inv.status === 'paid'}
-                      <button class="action-btn pay-btn" onclick={() => openPay(inv)}>
-                        {t('invoices.pay')}
-                      </button>
-                    {/if}
-
-                    <button class="action-btn" onclick={() => startEdit(inv)}>
-                      {t('common.edit')}
-                    </button>
-                    <button class="action-btn danger" onclick={() => (pendingDelete = inv)}>
-                      {t('common.delete')}
-                    </button>
-                  </td>
-                </tr>
-              {/each}
-            {/snippet}
-          </DataTable>
-        </div>
+            {/each}
+          {/snippet}
+        </DataTable>
       </div>
       {#if visibleInvoices.length > 0}
         <!-- The balance closes the ledger: one line per currency, never a sum. -->
@@ -509,10 +512,15 @@
     {/if}
   </section>
 
-  <!-- DESKTOP FORM PANEL -->
-  <aside class="panel desktop-form-panel">
+  <!-- DESKTOP FORM PANEL: the same top rule as the ledger it sits beside -->
+  <aside class="panel form-panel">
     {@render invoiceFormSnippet()}
   </aside>
+</div>
+
+<div class="foot">
+  <span>{t('billing.currencyRule')}</span>
+  <span>{t('billing.footLate')}</span>
 </div>
 
 <!-- MOBILE BOTTOM SHEET MODAL UNTUK FORM -->
@@ -535,12 +543,12 @@
          heading stacked under it reads as two forms. The panel has no title of
          its own, so it keeps this one. -->
     {#if !inModal}
-      <div class="form-head">
-        <h2>
+      <div class="ph">
+        <span class="lab">
           {editingId === null
             ? t('billing.new')
             : `${t('billing.edit')} ${invoices.find((i) => i.id === editingId)?.number ?? ''}`}
-        </h2>
+        </span>
       </div>
     {/if}
 
@@ -784,44 +792,11 @@
 </Modal>
 
 <style>
-  .hint {
-    color: var(--text-muted);
-    font-size: var(--fs-data);
-    margin: 0 0 var(--space-5);
-  }
-
-  .muted {
-    color: var(--text-muted);
-  }
-
-  /* One hairline draws once while the band loads. No shimmer, no skeleton. */
-  .loading-state {
-    padding: var(--space-5) 0;
-  }
-
-  .draw-line {
-    height: 1px;
-    width: 100%;
-    background: var(--text);
-    transform-origin: left;
-    animation: drawOnce var(--motion-slow) ease-out both;
-    margin-bottom: var(--space-3);
-  }
-
-  @keyframes drawOnce {
-    from {
-      transform: scaleX(0.05);
-    }
-    to {
-      transform: scaleX(1);
-    }
-  }
-
   /* Table on the left, the form on its own column when there is room. */
   .crud-layout {
     display: grid;
-    grid-template-columns: 1fr 22rem;
-    gap: var(--space-7);
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    gap: var(--fr-s6);
     align-items: start;
   }
 
@@ -831,7 +806,7 @@
     }
 
     /* Below the wide breakpoint the same form opens in the dialog. */
-    .desktop-form-panel {
+    .form-panel {
       display: none;
     }
   }
@@ -840,61 +815,21 @@
     min-width: 0;
   }
 
-  /* The ledger is one card, the same box as the client index on /work. */
-  .ledger-card {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-card);
-    padding: 0 var(--space-5) var(--space-3);
-  }
-
-  /* flex-end, not baseline: a baseline sits where the font's ascent puts it,
-     so the fallback face moved this heading 1px against the controls. */
-  .ledger-header {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: var(--space-4);
-    flex-wrap: wrap;
-    margin-bottom: var(--space-3);
-  }
-
-  .ledger-header h2 {
-    font-family: var(--font-sans);
-    font-weight: 600;
-    font-size: var(--fs-body);
-    letter-spacing: var(--tracking-heading);
-  }
-
   .ledger-controls {
     display: flex;
-    align-items: flex-end;
-    gap: var(--space-5);
+    align-items: baseline;
+    gap: var(--fr-s5);
     flex-wrap: wrap;
   }
 
-  .filter-btn {
-    font-size: var(--fs-data);
-    font-weight: 500;
-    color: var(--text-muted);
-  }
-
-  .filter-btn[aria-pressed='true'] {
-    color: var(--text);
-    text-decoration: underline;
-    text-underline-offset: 5px;
-  }
-
-  /* The table only scrolls on a phone; at 720 and up it fits. */
   .ledger-scroll {
     min-width: 0;
   }
 
   .inv-number {
     font-family: var(--font-mono);
-    font-size: var(--fs-data);
-    color: var(--text);
+    font-size: var(--fr-t-label);
+    color: var(--fr-ink);
     white-space: nowrap;
   }
 
@@ -904,43 +839,33 @@
 
   .client-name {
     display: block;
-    max-width: 16rem;
+    max-width: 22rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-size: var(--fs-body);
-    color: var(--text);
+    color: var(--fr-ink);
   }
 
   .client-sub {
     display: block;
     margin-top: 2px;
-    font-size: var(--fs-data);
-    color: var(--text-muted);
-  }
-
-  /* A date is one token: it wraps as a unit or not at all. */
-  .sub-date {
-    white-space: nowrap;
+    font-size: var(--fr-t-label);
+    color: var(--fr-muted);
   }
 
   .st-cell {
     white-space: nowrap;
   }
 
-  /* The one red string on the screen, and it says the word. Own line under the
-     status so a pill never widens the column for every row. */
+  /* The one red string on the screen, and it says the word. No pill: on this
+     sheet a rounded fill is a second design language. */
   .overdue-mark {
     display: block;
     width: fit-content;
-    margin-top: 4px;
-    padding: 1px 8px;
-    border-radius: 999px;
-    font-size: var(--fs-data);
-    font-weight: 500;
+    margin-top: 2px;
+    font-size: var(--fr-t-label);
+    font-weight: 600;
     color: var(--mark);
-    background: var(--danger-soft);
-    border: 1px solid var(--danger-line);
   }
 
   .r-amt {
@@ -949,8 +874,8 @@
   }
 
   .curr-tag {
-    font-size: var(--fs-data);
-    color: var(--text-muted);
+    font-size: var(--fr-t-label);
+    color: var(--fr-muted);
     margin-right: 0.45em;
   }
 
@@ -966,104 +891,72 @@
   .table-actions {
     white-space: nowrap;
     text-align: right;
-    font-size: var(--fs-data);
+    font-size: var(--fr-t-label);
   }
 
-  /* Row actions stay text: C puts buttons in the page head and the card head,
-     never a wall of boxes inside a table. */
-  .table-actions .action-btn,
-  .table-actions .pdf-btn {
-    margin-left: var(--space-3);
-    min-height: var(--control-sm);
-    padding: 0;
-    font-size: var(--fs-data);
-    font-weight: 500;
-    color: var(--text-muted);
-    background: none;
-    border: 0;
+  /* Row actions stay words: a wall of boxes inside a ledger is noise. */
+  .table-actions .act {
+    margin-left: var(--fr-s3);
   }
 
-  .table-actions .action-btn:hover,
-  .table-actions .pdf-btn:hover {
-    color: var(--text);
-    background: var(--surface-2);
-    text-decoration: none;
+  .table-actions .act:first-child {
+    margin-left: 0;
   }
 
-  .table-actions .action-btn.danger:hover {
+  .table-actions .act.danger:hover:not(:disabled) {
     color: var(--mark);
   }
 
   /* The balance: label left of the figure, right-aligned under the money column. */
   .ledger-total {
-    margin-top: var(--space-5);
+    margin-top: var(--fr-s5);
+    padding-top: var(--fr-s2);
+    border-top: 2px solid var(--fr-ink);
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: var(--space-2);
+    gap: var(--fr-s1);
   }
 
   .total-line {
     display: flex;
     align-items: baseline;
-    gap: var(--space-4);
+    gap: var(--fr-s4);
   }
 
   .total-currency {
-    font-size: var(--fs-data);
-    letter-spacing: 0.02em;
+    font-size: var(--fr-t-label);
+    letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: var(--text-muted);
+    color: var(--fr-muted);
   }
 
   .total-figure {
     min-width: 9ch;
     text-align: right;
-    font-size: var(--fs-figure);
+    font-size: var(--fr-t-lede);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    letter-spacing: var(--tracking-heading);
-    color: var(--text);
+    color: var(--fr-ink);
   }
 
-  .section-warn {
-    margin: 0 0 var(--space-3);
-    color: var(--mark);
-    font-size: var(--fs-data);
-  }
-
-  /* ── the form: the same fields, on a line instead of in a box ── */
-  .desktop-form-panel {
-    padding: var(--space-5);
+  /* ── the form: the fields, ruled from the panel's own top line ── */
+  .form-panel {
+    padding-top: var(--fr-s3);
     position: sticky;
-    top: var(--space-5);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-card);
-  }
-
-  .form-head {
-    margin-bottom: var(--space-4);
-  }
-
-  .form-head h2 {
-    font-family: var(--font-sans);
-    font-weight: 600;
-    font-size: var(--fs-body);
-    letter-spacing: var(--tracking-heading);
+    top: var(--fr-s5);
   }
 
   .invoice-form {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: var(--fr-s4);
   }
 
   .grid-2 {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-4);
+    gap: var(--fr-s4);
   }
 
   .line-items-fieldset {
@@ -1076,43 +969,43 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    margin-bottom: var(--space-2);
+    margin-bottom: var(--fr-s2);
   }
 
   .items-header legend {
-    font-size: var(--fs-data);
+    font-size: var(--fr-t-label);
     font-weight: 600;
-    color: var(--text-muted);
+    color: var(--fr-muted);
     padding: 0;
   }
 
   .items-count {
-    font-size: var(--fs-data);
-    color: var(--text-muted);
+    font-size: var(--fr-t-label);
+    color: var(--fr-muted);
   }
 
   .items-list {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
-    margin-bottom: var(--space-3);
+    gap: var(--fr-s3);
+    margin-bottom: var(--fr-s3);
   }
 
   .item-row {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--fr-s2);
   }
 
   .item-desc {
     width: 100%;
-    font-size: var(--fs-body);
+    font-size: var(--fr-t-body);
   }
 
   .item-calc-group {
     display: grid;
     grid-template-columns: 4rem 6rem minmax(0, 1fr) 2rem;
-    gap: var(--space-3);
+    gap: var(--fr-s3);
     align-items: end;
   }
 
@@ -1123,15 +1016,15 @@
   }
 
   .mini-label {
-    font-size: var(--fs-data);
-    color: var(--text-muted);
+    font-size: var(--fr-t-label);
+    color: var(--fr-muted);
     white-space: nowrap;
   }
 
   .item-qty,
   .item-price {
     font-family: var(--font-mono);
-    font-size: var(--fs-data);
+    font-size: var(--fr-t-label);
   }
 
   .item-total-preview {
@@ -1139,21 +1032,21 @@
     flex-direction: column;
     gap: 2px;
     text-align: right;
-    padding-bottom: var(--space-2);
+    padding-bottom: var(--fr-s2);
   }
 
   .calc-val {
-    font-size: var(--fs-data);
-    color: var(--text);
+    font-size: var(--fr-t-label);
+    color: var(--fr-ink);
     font-variant-numeric: tabular-nums;
   }
 
   .item-remove-btn {
     min-height: var(--control-sm);
     padding: 0;
-    font-size: var(--fs-h3);
+    font-size: var(--fr-t-body);
     line-height: 1;
-    color: var(--text-muted);
+    color: var(--fr-muted);
   }
 
   .item-remove-btn:hover:not(:disabled) {
@@ -1162,52 +1055,54 @@
 
   .add-item-btn {
     align-self: flex-start;
-    font-size: var(--fs-data);
-    color: var(--text);
+    font-size: var(--fr-t-label);
+    color: var(--fr-ink);
   }
 
-  /* Totals: label left, figure right, no rule above them. */
+  /* Totals: label left, figure right, a rule between the rows. */
   .totals-ledger {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
     padding: 0;
+    border-top: 1px solid var(--fr-grey);
   }
 
   .summary-line {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: var(--space-4);
-    font-size: var(--fs-data);
+    gap: var(--fr-s4);
+    padding-block: var(--fr-s1);
+    border-bottom: 1px solid var(--fr-grey);
+    font-size: var(--fr-t-label);
   }
 
   .summary-k {
-    color: var(--text-muted);
+    color: var(--fr-muted);
   }
 
   .summary-v {
-    color: var(--text);
+    color: var(--fr-ink);
     font-variant-numeric: tabular-nums;
   }
 
   .fx-line {
-    font-size: var(--fs-micro);
-    color: var(--text-muted);
+    color: var(--fr-muted);
   }
 
   .grand-total-line {
-    margin-top: var(--space-1);
+    margin-top: var(--fr-s1);
+    border-bottom: 2px solid var(--fr-ink);
   }
 
   .grand-k {
-    font-size: var(--fs-data);
-    color: var(--text);
+    font-size: var(--fr-t-label);
+    color: var(--fr-ink);
   }
 
   .grand-v {
-    font-size: var(--fs-h3);
-    color: var(--text);
+    font-size: var(--fr-t-lede);
+    color: var(--fr-ink);
     font-variant-numeric: tabular-nums;
   }
 
@@ -1215,8 +1110,8 @@
     display: flex;
     justify-content: flex-end;
     align-items: baseline;
-    gap: var(--space-4);
-    margin-top: var(--space-2);
+    gap: var(--fr-s4);
+    margin-top: var(--fr-s2);
   }
 
   /* ── payment modal ── */
@@ -1224,8 +1119,10 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: var(--space-4);
-    margin-bottom: var(--space-5);
+    gap: var(--fr-s4);
+    margin-bottom: var(--fr-s5);
+    padding-bottom: var(--fr-s3);
+    border-bottom: 1px solid var(--fr-grey);
   }
 
   .pay-target-meta {
@@ -1235,8 +1132,8 @@
   }
 
   .pay-client {
-    font-size: var(--fs-data);
-    color: var(--text-muted);
+    font-size: var(--fr-t-label);
+    color: var(--fr-muted);
   }
 
   .pay-amount-due {
@@ -1247,29 +1144,27 @@
   }
 
   .pay-big-amt {
-    font-size: var(--fs-h3);
+    font-size: var(--fr-t-lede);
     font-weight: 400;
-    color: var(--text);
+    color: var(--fr-ink);
     font-variant-numeric: tabular-nums;
   }
 
   .payment-form {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: var(--fr-s4);
   }
 
   .pay-actions {
-    margin-top: var(--space-3);
+    margin-top: var(--fr-s3);
   }
 
   @media (pointer: coarse) {
-    .action-btn,
     .pdf-btn,
-    .filter-btn,
     .item-remove-btn,
     .add-item-btn {
-      min-height: var(--control-touch);
+      min-height: 44px;
     }
   }
 
@@ -1323,9 +1218,9 @@
         'number total'
         'client status'
         'actions actions';
-      column-gap: var(--space-4);
-      row-gap: var(--space-1);
-      padding: var(--space-4) 0;
+      column-gap: var(--fr-s4);
+      row-gap: var(--fr-s1);
+      padding: var(--fr-s4) 0;
     }
 
     .ledger-scroll :global(table tbody td) {
@@ -1354,13 +1249,12 @@
     .ledger-scroll :global(td.table-actions) {
       grid-area: actions;
       text-align: left;
-      margin-top: var(--space-2);
+      margin-top: var(--fr-s2);
     }
 
-    .ledger-scroll :global(td.table-actions .action-btn),
-    .ledger-scroll :global(td.table-actions .pdf-btn) {
+    .ledger-scroll :global(td.table-actions .act) {
       margin-left: 0;
-      margin-right: var(--space-4);
+      margin-right: var(--fr-s4);
     }
 
     .ledger-total {
@@ -1370,8 +1264,8 @@
 
   .scroll-hint {
     display: none;
-    margin: var(--space-2) 0 0;
-    font-size: var(--fs-data);
-    color: var(--text-muted);
+    margin: var(--fr-s2) 0 0;
+    font-size: var(--fr-t-label);
+    color: var(--fr-muted);
   }
 </style>

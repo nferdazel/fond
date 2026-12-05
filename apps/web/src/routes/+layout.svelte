@@ -22,16 +22,11 @@
 
   const isLoginPage = $derived(page.url.pathname === '/login');
 
-  // The two screens rebuilt in round 5 own the frame's shell (rail + panel rows).
-  // Everything else keeps the quiet-product content column it already has.
-  const isFramePage = $derived(page.url.pathname === '/' || page.url.pathname === '/server');
-
   const today = longDate();
 
   onMount(() => {
-    // Legacy pages (work, invoice) still read the theme tokens in app.css. The
-    // frame is paper-only and hardcodes its colours, so a saved dark preference
-    // cannot leak into it.
+    // One palette for the whole app: the frame reads the same tokens, so a saved
+    // dark preference now reaches every screen instead of only the CRUD pages.
     theme.init();
     auth.init();
     auth.load();
@@ -92,27 +87,21 @@
       <b>{today}</b>
       <span class="rail__who">{auth.user.displayName}</span>
       <div class="rail__actions">
-        {#if !isFramePage}
-          <button
-            type="button"
-            class="rail__action"
-            onclick={() => theme.toggle()}
-            aria-label={theme.current === 'dark' ? t('nav.themeLight') : t('nav.themeDark')}
-          >
-            {theme.current === 'dark' ? t('theme.light') : t('theme.dark')}
-          </button>
-        {/if}
+        <button
+          type="button"
+          class="rail__action"
+          onclick={() => theme.toggle()}
+          aria-label={theme.current === 'dark' ? t('nav.themeLight') : t('nav.themeDark')}
+        >
+          {theme.current === 'dark' ? t('theme.light') : t('theme.dark')}
+        </button>
         <button type="button" class="rail__action" onclick={logout}>{t('nav.logout')}</button>
       </div>
     </div>
   </aside>
 
   <div class="main">
-    {#if isFramePage}
-      <main id="konten" class="shell" tabindex="-1">{@render children()}</main>
-    {:else}
-      <main id="konten" class="legacy" tabindex="-1">{@render children()}</main>
-    {/if}
+    <main id="konten" class="shell" tabindex="-1">{@render children()}</main>
   </div>
 
   <Toast />
@@ -151,17 +140,6 @@
     min-height: 100dvh;
   }
 
-  /* Pages outside the round-5 frame keep the quiet-product canvas, the centred
-     measure and the 14px stack they were built against. */
-  .legacy {
-    min-height: 100dvh;
-    background: var(--canvas);
-    max-width: var(--measure);
-    margin-inline: auto;
-    padding: var(--space-5) var(--page-pad) var(--space-7);
-  }
-
-  .legacy:focus,
   .shell:focus {
     outline: none;
   }

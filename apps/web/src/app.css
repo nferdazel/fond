@@ -4,22 +4,28 @@
    nothing fetched at runtime. */
 
 :root {
-  /* v7 direction C "quiet product": neutral surfaces, one accent, soft depth. */
+  /* One system: the paper-and-ink palette of the frame. The legacy screens keep
+     their own components, but the tokens below now resolve to the same colours,
+     so Billing and Work read as the same product as Overview and Server.
+
+     Paper, ink, one status colour. No tinted surfaces, no soft depth. */
   /* Surfaces */
-  --canvas: #f7f8fa;
+  --canvas: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f2f4f7;
+  --surface-2: #e9e9e6;
 
   /* Ink */
-  --text: #101828;
-  --text-muted: #667085;
+  --text: #0a0a0a;
+  --text-muted: #4a4a4a;
   /* Aliases used by newer components. */
   --ink: var(--text);
   --muted: var(--text-muted);
 
-  /* The single accent: primary action and the selected nav item, nothing else. */
-  --accent: #1d4ed8;
-  --accent-soft: #eff4ff;
+  /* An action is ink on paper, never a second colour: the frame reserves yellow
+     for status. --accent stays defined so component code compiles unchanged. */
+  --accent: #0a0a0a;
+  --accent-soft: #e9e9e6;
+  --status: #ffd400;
   /* Failure only: overdue money, overdue pill, degraded or down host, stale check. */
   --mark: #b42318;
   --failure: var(--mark);
@@ -29,27 +35,29 @@
   /* "ok" carries no colour of its own in this direction: it stays neutral. */
   --ok: var(--text-muted);
 
-  /* Rules are real in v7. --line and --line-strong are colours (used as
+  /* Rules are real. --line and --line-strong are colours (used as
      `1px solid var(--line)`); --rule-ink and --rule-hair are whole borders
-     (used bare as `border-top: var(--rule-ink)`). */
-  --line: #e4e7ec;
-  --line-strong: #d0d5dd;
+     (used bare as `border-top: var(--rule-ink)`). They use the frame's warm
+     greys, not a cool grey from another palette. */
+  --line: #e9e9e6;
+  --line-strong: #8a8a84;
   --rule-ink: 1px solid var(--line-strong);
   --rule-hair: 1px solid var(--line);
 
   /* The boundary of a control, not a decorative rule: 3:1 on every surface it
      can land on (WCAG 1.4.11). */
-  --control-line: #667085;
+  --control-line: #6b6b66;
 
-  /* Floating objects are the only ones allowed a fill and a shadow. */
-  --scrim: rgba(16, 24, 40, 0.34);
-  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.05);
-  --shadow-float: 0 12px 32px -8px rgba(16, 24, 40, 0.18);
+  /* Floating objects are the only ones allowed a fill and a shadow. A panel
+     is not floating: it gets no fill and no shadow. */
+  --scrim: rgba(10, 10, 10, 0.34);
+  --shadow-card: none;
+  --shadow-float: 0 12px 32px -8px rgba(10, 10, 10, 0.18);
 
-  /* Shape: 8px on cards and dialogs, 6px on controls. */
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  /* Shape: the frame is square. No card, control or dialog rounds a corner. */
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
   --border-width: 1px;
   --border-accent: 1px solid var(--accent);
 
@@ -76,22 +84,26 @@
   --control-md: 34px;
   --control-touch: 44px;
 
-  /* Type: one system sans for text, numbers and display. No font files, no CDN. */
+  /* Type: one system sans for text, numbers and display. The faces are self-hosted
+     (see the @font-face rules in frame.css), so the app and the frame share one
+     voice; the system stack stays as the fallback. */
   --font-sans:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    'Public Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
   --font-serif: var(--font-sans);
   --font-serif-display: var(--font-sans);
   --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, 'Cascadia Mono', Consolas, monospace;
 
-  /* Type: six steps from v5 plus micro and display. Nothing outside this file
-     sets a size. */
-  --fs-micro: 0.6875rem;
-  --fs-data: 0.8125rem;
-  --fs-body: 0.875rem;
-  --fs-h3: 1rem;
-  --fs-h2: 1.5rem;
-  --fs-h1: 1.5rem;
-  --fs-display: 1.5rem;
+  /* Type: four working steps, the same four the frame uses. 14 for labels and
+     tabular data, 17 for text and row names, 19 for a heading, and one display
+     size for the single figure that carries a screen. */
+  --fs-micro: 0.875rem;
+  --fs-data: 0.875rem;
+  --fs-body: 1.0625rem;
+  --fs-h3: 1.1875rem;
+  --fs-h2: 1.1875rem;
+  --fs-h1: 1.1875rem;
+  --fs-display: 1.1875rem;
   --fs-figure: 2.5rem;
 
   /* Tracking follows the step: tight only where the size can carry it. */
@@ -108,31 +120,32 @@
 }
 
 [data-theme='dark'] {
-  --canvas: #0c111d;
-  --surface: #161b26;
-  --surface-2: #1e2532;
+  /* Same paper-and-ink system at night: near-black paper, warm off-white ink. */
+  --canvas: #0c0c0c;
+  --surface: #141413;
+  --surface-2: #1e1e1c;
 
-  /* body ink 13.9:1 on canvas, muted 7.0:1 on canvas, 6.3:1 on cards. */
-  --text: #e8ecf2;
-  --text-muted: #98a2b3;
+  /* body ink 15.8:1 on canvas, muted 7.1:1 on canvas, 6.5:1 on cards. */
+  --text: #f2f2ef;
+  --text-muted: #a3a39c;
 
-  /* Same single blue and red, lifted only enough to stay readable on dark. */
-  --accent: #7ba2ff;
-  --accent-soft: #1b2540;
+  /* An action stays ink on paper in both themes: no second colour appears. */
+  --accent: #f2f2ef;
+  --accent-soft: #1e1e1c;
   --mark: #f97066;
-  --danger-soft: #2a1618;
+  --danger-soft: #2a1616;
   --danger-line: #5c2a25;
   --ok: var(--text-muted);
 
-  --line: #2a3140;
-  --line-strong: #384152;
+  --line: #2a2a27;
+  --line-strong: #6f6f68;
   --rule-ink: 1px solid var(--line-strong);
   --rule-hair: 1px solid var(--line);
 
-  --control-line: #98a2b3;
+  --control-line: #a3a39c;
 
   --scrim: rgba(0, 0, 0, 0.62);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-card: none;
   --shadow-float: 0 12px 32px -8px rgba(0, 0, 0, 0.7);
 
   color-scheme: dark;

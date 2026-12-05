@@ -25,15 +25,11 @@
 <span class="status-mark is-{status}">{labels[status] ?? status}</span>
 
 <style>
-  /* C: a status is a neutral pill. "paid", "active" and "online" carry no
-     colour of their own; only the failure states get the red pill. */
+  /* A status is a word in the frame, not a pill: the shape carried no
+     information that the word does not. Only a failure keeps the mark. */
   .status-mark {
     display: inline-block;
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: var(--fs-data);
-    background: var(--surface-2);
-    border: 1px solid var(--line);
+    font-size: var(--fs-body);
     color: var(--text-muted);
     white-space: nowrap;
   }
@@ -46,7 +42,6 @@
 
   .status-mark.is-void {
     color: var(--mark);
-    background: var(--danger-soft);
-    border-color: var(--danger-line);
+    font-weight: 600;
   }
 </style>

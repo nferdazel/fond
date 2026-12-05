@@ -178,9 +178,11 @@ export const en: Dict = {
   'billing.charge': 'Bill',
   'billing.income': 'Income (IDR)',
   'billing.currencyRule': 'Totals are kept apart by currency. Nothing is ever added across them.',
+  'billing.footLate': 'A late invoice is past its due date and still unpaid.',
 
   'overview.title': 'Overview',
   'work.title': 'Work',
+  'work.footRate': 'Rate is project price divided by hours.',
   'work.all': 'All',
   'work.confirmDelete': 'Delete "{name}"?',
 
@@ -349,6 +351,7 @@ export const en: Dict = {
   'overview.of': 'of',
   'overview.observed': 'observed',
   'overview.checksLabel': 'Checks',
+  'overview.checksShown': '{shown} of {total} shown',
   'overview.noChecks': 'No check register yet',
   'overview.work': 'Work',
   'overview.running': 'running',
@@ -380,6 +383,7 @@ export const en: Dict = {
   'overview.footScales':
     'Each currency has its own scale, stated above its ledger. No exchange rate is applied',
   'overview.footChecks': 'Checks are the {date} run, the last that completed',
+  'overview.footNoRun': 'No check has completed a run yet',
   'overview.openSince': 'open incident since {time}',
   'overview.checkedAt': 'checked {time}',
   'overview.since': 'since {date}',

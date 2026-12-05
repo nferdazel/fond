@@ -217,11 +217,12 @@
 
   .wordmark {
     margin: 0;
-    font-family: var(--font-sans);
-    font-size: var(--fs-h1);
-    font-weight: 600;
-    line-height: 1.05;
-    letter-spacing: var(--tracking-display);
+    font-family: var(--fr-fd);
+    font-weight: 400;
+    font-size: clamp(40px, 6vw, var(--fr-t-display));
+    line-height: 0.95;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     color: var(--text);
   }
 
