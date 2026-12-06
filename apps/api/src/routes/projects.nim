@@ -97,6 +97,13 @@ proc projectInput(o: RawObject): tuple[inp: ProjectInput, problems: seq[string]]
   if javaLen(name) > 200:
     ps.add "name: size must be between 0 and 200"
   let status = o.strValue("status")
+  # `project.status` dulu menerima teks bebas, sehingga `completed` dan `done`
+  # sama-sama bisa masuk dan `activeProjects` (`status <> 'done'`) menghitung
+  # project yang sudah selesai sebagai aktif. Tiga kata ini satu-satunya yang
+  # dipakai form dan panel; kata lain ditolak di sini, bukan disimpan.
+  const validProjectStatus = ["active", "paused", "done"]
+  if status.isSome and status.get notin validProjectStatus:
+    ps.add "status: must be one of active, paused, done"
   let price = moneyText(o, "price", ps, 14, 2)
   let hours = moneyText(o, "hours", ps, 8, 2)
   let currency = o.strValue("currency")

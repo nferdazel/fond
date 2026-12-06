@@ -325,6 +325,7 @@ proc respond*(req: Request, code: HttpCode, content: string,
   var adaFrame = false
   var adaReferrer = false
   var adaReqId = false
+  var adaCache = false
   if headers != nil:
     for kunci, nilaiList in headers.table:
       for nilai in nilaiList:
@@ -341,6 +342,8 @@ proc respond*(req: Request, code: HttpCode, content: string,
           adaReferrer = true
         if kLower == "x-request-id":
           adaReqId = true
+        if kLower == "cache-control":
+          adaCache = true
         kepala.add kunci & ": " & nilai & "\r\n"
   if not adaNosniff:
     kepala.add "X-Content-Type-Options: nosniff\r\n"
@@ -348,6 +351,12 @@ proc respond*(req: Request, code: HttpCode, content: string,
     kepala.add "X-Frame-Options: DENY\r\n"
   if not adaReferrer:
     kepala.add "Referrer-Policy: strict-origin-when-cross-origin\r\n"
+  if not adaCache:
+    # API ini hanya menyajikan data panel yang sudah login. Tanpa header ini,
+    # browser boleh menyimpan respons GET dan menampilkannya lagi setelah
+    # logout, dan cache bersama di jalur (proxy) boleh menyimpan data klien.
+    # Handler yang memang ingin boleh di-cache mengeset header sendiri.
+    kepala.add "Cache-Control: no-store\r\n"
   if not adaReqId and req.reqId.len > 0:
     kepala.add "X-Request-Id: " & req.reqId & "\r\n"
   # RFC 7230 §3.3.2: respons tanpa badan (204/304/1xx) tidak boleh membawa

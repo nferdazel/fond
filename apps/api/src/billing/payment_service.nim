@@ -17,8 +17,14 @@ import payment_repo as pay
 import settle
 
 proc requireInvoice(db: Db, invoiceId: int) =
-  if invoiceRepo.findById(db, invoiceId).isNone:
+  let found = invoiceRepo.findById(db, invoiceId)
+  if found.isNone:
     raiseApi(Http400, "invoice not found")
+  # `settleIfPaid` sengaja tidak menghidupkan invoice `void`, jadi pembayaran
+  # yang dicatat ke sana tidak pernah mengubah status dan hanya menambah angka
+  # pendapatan. Invoice batal bukan tujuan pembayaran.
+  if found.get.status == "void":
+    raiseApi(Http409, "invoice is already voided")
 
 proc resolveRate(currency: string, exchangeRate: Option[Money]): Money =
   ## Kurs efektif: IDR tak butuh kurs; mata uang lain wajib kurs > 0 — tanpa itu

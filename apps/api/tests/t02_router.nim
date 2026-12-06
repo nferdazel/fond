@@ -463,6 +463,59 @@ suite "client IP extraction & proxy terpercaya (routes/auth.nim)":
     let ctx = Ctx(req: Request(headers: h, remoteAddress: "203.0.113.99"))
     check extractClientIp(ctx) == "203.0.113.99"
 
+  test "loopback selalu dipercaya tanpa konfigurasi CIDR":
+    check isTrustedProxy("127.0.0.1")
+    check isTrustedProxy("::1")
+    check isTrustedProxy("::ffff:127.0.0.1")
+
+  test "CIDR gateway container dipercaya, di luar CIDR tidak":
+    # Produksi: peer API adalah gateway pasta 10.89.0.0/24, bukan 127.0.0.1.
+    check isTrustedProxy("10.89.0.73", "10.89.0.0/24")
+    check isTrustedProxy("10.89.0.1", "10.0.0.0/8, 10.89.0.0/24")
+    check not isTrustedProxy("10.89.1.5", "10.89.0.0/24")
+    check not isTrustedProxy("10.90.0.1", "10.89.0.0/24")
+    # Prefix byte penuh, bukan prefix string: 10.8.0.0/8 bukan 10.89.
+    check not isTrustedProxy("10.89.0.73", "10.8.0.0/16")
+    # /0 mencakup semua alamat.
+    check isTrustedProxy("203.0.113.9", "0.0.0.0/0")
+
+  test "CIDR rusak diabaikan, tidak melempar":
+    check not isTrustedProxy("10.89.0.73", "bukan-cidr")
+    check not isTrustedProxy("10.89.0.73", "10.89.0.0/")
+    check not isTrustedProxy("10.89.0.73", "10.89.0.0/abc")
+    check not isTrustedProxy("10.89.0.73", "999.1.1.1/8")
+    check not isTrustedProxy("10.89.0.73", ",,,")
+    # Entri rusak di tengah daftar tidak membatalkan entri yang sah.
+    check isTrustedProxy("10.89.0.73", "bukan-cidr,10.89.0.0/24")
+
+  test "prefix bukan kelipatan 8 tidak melempar dan cocok dengan benar":
+    ## `byte(0xFF shl n)` melempar RangeDefect bila n bukan kelipatan 8. Test ini
+    ## menjaga jalur topeng byte-parsial, yang dipakai CIDR seperti /25 dan /20.
+    check isTrustedProxy("10.89.0.73", "10.89.0.0/25")
+    check not isTrustedProxy("10.89.0.200", "10.89.0.0/25")
+    check isTrustedProxy("10.89.15.255", "10.89.0.0/20")
+    check not isTrustedProxy("10.89.16.0", "10.89.0.0/20")
+    check isTrustedProxy("192.168.3.9", "192.168.0.0/22")
+    check not isTrustedProxy("192.168.4.0", "192.168.0.0/22")
+
+  test "peer proxy terpercaya: CF header dihormati, dari luar diabaikan":
+    var h = newHttpHeaders()
+    h["cf-connecting-ip"] = "203.0.113.50"
+    let dariGateway = Ctx(req: Request(headers: h, remoteAddress: "10.89.0.73"))
+    check extractClientIp(dariGateway, "10.89.0.0/24") == "203.0.113.50"
+    # Peer yang tidak dipercaya mengabaikan header yang sama sekali.
+    let dariLuar = Ctx(req: Request(headers: h, remoteAddress: "198.51.100.7"))
+    check extractClientIp(dariLuar, "10.89.0.0/24") == "198.51.100.7"
+
+  test "peer gateway tanpa CIDR dikonfigurasi mengabaikan header":
+    ## Inilah bug produksi: default kosong harus tetap aman (fail-closed),
+    ## bukan mempercayai header dari alamat apa pun.
+    var h = newHttpHeaders()
+    h["x-forwarded-for"] = "1.2.3.4"
+    let ctx = Ctx(req: Request(headers: h, remoteAddress: "10.89.0.73"))
+    check extractClientIp(ctx) == "10.89.0.73"
+    check extractClientIp(ctx, "10.89.0.0/24") == "1.2.3.4"
+
   test "tabel bucket login tidak tumbuh tanpa batas":
     ## Dulu prune hanya jalan bila entri KEDALUWARSA, jadi banjir IP yang masih
     ## hidup menumbuhkan tabel selamanya. Batas keras: tetap di bawah 1024 +

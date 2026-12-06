@@ -12,7 +12,8 @@
 ## Cookie juga di-diff literal oleh harness, jadi bentuknya dikunci di
 ## `auth/cookie.nim` (perhatikan `Version=1` bawaan RESTEasy).
 
-import std/[algorithm, asyncdispatch, httpcore, json, options, strutils, tables, times]
+import std/[algorithm, asyncdispatch, httpcore, json, net, options, strutils,
+  tables, times]
 
 import ../auth/[cookie, repository, service]
 import ../config
@@ -20,7 +21,7 @@ import ../db
 import ../http
 
 const
-  loginLimit = 20         ## percobaan login per jendela
+  loginLimit* = 20        ## percobaan login per jendela; diekspor untuk test
   loginWindowSec = 60.0
   minPasswordLen = 12
   maxPasswordLen = 200
@@ -38,20 +39,103 @@ type
 var
   loginBuckets: Table[string, LoginBucket]
 
-proc isTrustedProxy*(ip: string): bool =
-  ip == "127.0.0.1" or ip == "::1" or ip == "::ffff:127.0.0.1" or ip == "localhost"
+const loopbackNames = ["127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost"]
+
+proc ipBytes(ip: string): seq[byte] =
+  ## Byte alamat untuk perbandingan prefix, IPv4 4 byte dan IPv6 16 byte.
+  ## IPv4-mapped (`::ffff:a.b.c.d`) dinormalkan ke 4 byte supaya CIDR IPv4
+  ## seperti `10.89.0.0/24` tetap cocok bila kernel melaporkan peer mapped.
+  try:
+    let parsed = parseIpAddress(ip)
+    case parsed.family
+    of IPv4:
+      for b in parsed.address_v4: result.add b
+    of IPv6:
+      var v6: seq[byte]
+      for b in parsed.address_v6: v6.add b
+      var mapped = true
+      for i in 0 ..< 10:
+        if v6[i] != 0: mapped = false
+      if mapped and v6[10] == 0xff and v6[11] == 0xff:
+        for i in 12 ..< 16: result.add v6[i]
+      else:
+        result = v6
+  except ValueError:
+    result = @[]
+
+proc samePrefix(a, b: seq[byte], bits: int): bool =
+  ## Bandingkan `bits` bit pertama. Byte penuh dulu (bukan prefix string:
+  ## `10.89.0.1` tidak boleh cocok dengan `10.8.0.0/8`).
+  if a.len != b.len or a.len == 0:
+    return false
+  if bits < 0 or bits > a.len * 8:
+    return false
+  let fullBytes = bits div 8
+  let sisa = bits mod 8
+  for i in 0 ..< fullBytes:
+    if a[i] != b[i]: return false
+  if sisa > 0:
+    # `0xFF shl n` bernilai > 255, dan konversi `byte(...)` yang kelebihan
+    # melempar RangeDefect. Topeng dulu, baru konversi.
+    let mask = byte((0xFF shl (8 - sisa)) and 0xFF)
+    if (a[fullBytes] and mask) != (b[fullBytes] and mask): return false
+  true
+
+proc cidrMatches(ip, cidr: string): bool =
+  ## Satu entri CIDR. Entri rusak (tanpa `/`, prefix bukan angka, alamat tidak
+  ## sah) hanya tidak cocok — tidak melempar, tidak menghentikan start.
+  let slash = cidr.find('/')
+  if slash <= 0 or slash == cidr.high:
+    return false
+  let netPart = cidr[0 ..< slash].strip()
+  let bitsPart = cidr[slash + 1 .. ^1].strip()
+  var bits: int
+  try:
+    bits = parseInt(bitsPart)
+  except ValueError:
+    return false
+  let peer = ipBytes(ip)
+  let target = ipBytes(netPart)
+  samePrefix(peer, target, bits)
+
+proc isTrustedProxy*(ip: string, trustedCidrs = ""): bool =
+  ## Peer yang boleh memberi header `CF-Connecting-IP` / `X-Forwarded-For`.
+  ## Loopback SELALU dipercaya (Caddy di host yang sama). CIDR tambahan datang
+  ## dari `FOND_TRUSTED_PROXY_CIDRS`, karena API berjalan di container dan
+  ## peer-nya gateway pasta, bukan 127.0.0.1.
+  let peer = ip.strip()
+  if peer in loopbackNames:
+    return true
+  if trustedCidrs.len == 0:
+    return false
+  for raw in trustedCidrs.split(','):
+    let item = raw.strip()
+    if item.len == 0:
+      continue
+    if cidrMatches(peer, item):
+      return true
+  false
 
 proc jumlahBucketLogin*(): int =
   ## Jumlah IP yang sedang di-throttle; dipakai test batas memori.
   {.cast(gcsafe).}:
     result = loginBuckets.len
 
-proc extractClientIp*(ctx: Ctx): string =
+proc resetLoginThrottle*() =
+  ## Hanya untuk test. Tabel bucket bersifat proses-global, jadi test yang
+  ## mengharapkan 429 harus mulai dari keadaan kosong: test lain di berkas yang
+  ## sama sudah membuat bucket, dan `resetAt` yang jatuh di tengah loop membuat
+  ## hitungan mulai dari 1 lagi sehingga 429 tidak pernah datang.
+  {.cast(gcsafe).}:
+    loginBuckets.clear()
+
+proc extractClientIp*(ctx: Ctx, trustedCidrs = ""): string =
   let remote = ctx.req.remoteAddress()
   let effectiveRemote = if remote.len > 0: remote else: "127.0.0.1"
 
-  # Hanya percaya header forwarded/cloudflare jika koneksi berasal dari proxy terpercaya (127.0.0.1 / ::1)
-  if isTrustedProxy(effectiveRemote):
+  # Header forwarded/cloudflare hanya dipercaya bila peer-nya proxy terpercaya:
+  # loopback, atau CIDR di FOND_TRUSTED_PROXY_CIDRS (gateway container).
+  if isTrustedProxy(effectiveRemote, trustedCidrs):
     let tbl = ctx.req.headers.table
     if tbl.hasKey("cf-connecting-ip") and tbl["cf-connecting-ip"].len > 0:
       # Cloudflare MENIMPA header ini di edge, jadi isinya tidak bisa dipalsukan
@@ -181,7 +265,7 @@ proc registerRoutes*(db: Db, cfg: Config) =
     if problems.len > 0:
       await badRequest(ctx, problems.join("; "))
       return
-    let ip = extractClientIp(ctx)
+    let ip = extractClientIp(ctx, cfg.trustedProxyCidrs)
     if not bolehCobaLogin(ip):
       # 429 dengan bentuk error yang sama seperti 4xx lain (`application/json`
       # polos). Ini penyimpangan SENGAJA dari Java (Java tidak membatasi sama

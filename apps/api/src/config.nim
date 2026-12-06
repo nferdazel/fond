@@ -81,6 +81,13 @@ type
       ## "collector mati" oleh selfCheck.
     totpSecret*: string
       ## FOND_TOTP_SECRET: 2FA secret, empty = disabled.
+    trustedProxyCidrs*: string
+      ## FOND_TRUSTED_PROXY_CIDRS: daftar CIDR IPv4/IPv6 dipisah koma untuk peer
+      ## yang boleh memberi header `CF-Connecting-IP` / `X-Forwarded-For`.
+      ## Kosong = hanya loopback (perilaku lama). Produksi menjalankan API di
+      ## container, jadi peer-nya gateway pasta `10.89.0.0/24`, bukan 127.0.0.1:
+      ## tanpa nilai ini header Cloudflare diabaikan dan throttle login menjadi
+      ## satu bucket global.
 
 const
   passwordSentinel* = "__set_me__"
@@ -183,6 +190,11 @@ proc loadConfig*(collectorMode = false): Config =
   # F-03: secret TOTP dibaca di sini, bukan di rute, sesuai aturan §6 AGENTS.
   # Spasi/newline dari berkas env dibuang; kosong berarti 2FA mati.
   result.totpSecret = getEnv("FOND_TOTP_SECRET", "").strip
+
+  # Daftar CIDR peer proxy. Kosong = loopback saja. Nilai tidak sah dibuang saat
+  # parse (lihat routes/auth.nim), bukan menggagalkan start: salah ketik CIDR
+  # tidak boleh mematikan panel, cukup membuat header diabaikan.
+  result.trustedProxyCidrs = getEnv("FOND_TRUSTED_PROXY_CIDRS", "").strip
 
   if profile == "prod" and not (collectorMode and result.collectorDryRun) and
       (result.dbPassword.len == 0 or result.dbPassword == passwordSentinel):

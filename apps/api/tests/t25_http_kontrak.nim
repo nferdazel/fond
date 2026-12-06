@@ -385,6 +385,46 @@ suite "kontrak HTTP lintas modul":
     check hasil[2].code == 400
     check hasil[3].code == 201
 
+  test "status project di luar active/paused/done -> 400":
+    resetSchema(db)
+    discard bootstrapOwner(db, "harness", "Harness Owner",
+      "harness@example.test", "harness-secret")
+    let session = login(db, "harness", "harness-secret").get.token
+    ensureServer()
+
+    let base = "http://127.0.0.1:" & $TestPort
+    let jsonHdr = newHttpHeaders({"Content-Type": "application/json",
+      "Cookie": cookieName & "=" & session})
+
+    var cid = 0
+    proc mkClient() {.async.} =
+      let klien = await oneRequest(HttpPost, base & "/api/clients",
+        "{\"name\":\"PT Status\"}", jsonHdr)
+      cid = parseJson(klien.body)["id"].getInt
+    waitFor mkClient()
+
+    proc buat(status: string): Future[ReqResult] {.async.} =
+      await oneRequest(HttpPost, base & "/api/projects",
+        "{\"clientId\":" & $cid & ",\"name\":\"P\",\"status\":\"" & status &
+        "\"}", jsonHdr)
+
+    var hasil: seq[tuple[status: string, code: int, body: string]]
+    proc skenario() {.async.} =
+      for s in ["active", "paused", "done", "completed", "", "ACTIVE"]:
+        let r = await buat(s)
+        hasil.add (s, ord(r.code), r.body)
+
+    waitFor skenario()
+    # Tiga kata kanonik diterima; `completed` adalah sinonim yang dulu lolos dan
+    # membuat `activeProjects` (status <> 'done') menghitungnya sebagai aktif.
+    check hasil[0].code == 201
+    check hasil[1].code == 201
+    check hasil[2].code == 201
+    check hasil[3].code == 400
+    check "status: must be one of active, paused, done" in hasil[3].body
+    check hasil[4].code == 400
+    check hasil[5].code == 400
+
   test "A-51: kegagalan DB project -> 500 polos lewat HTTP":
     resetSchema(db)
     discard bootstrapOwner(db, "harness", "Harness Owner",
@@ -462,30 +502,39 @@ suite "kontrak HTTP lintas modul":
   # proses, jadi setelah kena 429 test yang butuh login akan ikut tertahan.
   test "login dibatasi (A-34): percobaan beruntun berhenti di 429":
     ensureServer()
+    # Bucket throttle bersifat proses-global, dan tiap percobaan butuh detik
+    # (bcrypt). Menembak 25 request sungguhan berarti jendela 60 detik bisa
+    # habis di tengah loop, lalu hitungan mulai dari 1 lagi — test merah di
+    # mesin lambat dan hijau di mesin cepat. Isi bucket sampai batas secara
+    # langsung (unit), lalu buktikan bentuk 429-nya lewat satu request.
+    resetLoginThrottle()
+    var ditolak = -1
+    for i in 1 .. loginLimit + 1:
+      if not bolehCobaLogin("127.0.0.1"):
+        ditolak = i
+        break
+    check ditolak == loginLimit + 1
+    check not bolehCobaLogin("127.0.0.1")
+    # IP lain tidak ikut tertahan: batas per-IP, bukan global.
+    check bolehCobaLogin("203.0.113.77")
 
     let base = "http://127.0.0.1:" & $TestPort
     let hdr = newHttpHeaders({"Content-Type": "application/json"})
     var
-      kode: seq[int]
       body429 = ""
       ct429 = ""
+      kode = 0
 
     proc skenario() {.async.} =
-      for _ in 0 ..< 25:
-        let r = await oneRequest(HttpPost, base & "/api/auth/login",
-          "{\"username\":\"harness\",\"password\":\"salah\"}", hdr)
-        kode.add ord(r.code)
-        if r.code == Http429:
-          body429 = r.body
-          ct429 = r.ct
-          break
+      let r = await oneRequest(HttpPost, base & "/api/auth/login",
+        "{\"username\":\"harness\",\"password\":\"salah\"}", hdr)
+      kode = ord(r.code)
+      body429 = r.body
+      ct429 = r.ct
 
     waitFor skenario()
 
-    # Test lain di berkas ini juga sudah login, jadi jumlah pasti 401 sebelum 429
-    # tidak dipatok — yang penting: dibatasi, dan tak lebih dari batas 20.
-    check kode.len > 0
-    check kode[^1] == 429
-    check kode.count(401) <= 20
+    check kode == 429
     check ct429 == "application/json"
     check body429 == """{"error":"too many login attempts"}"""
+    resetLoginThrottle()

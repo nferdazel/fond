@@ -189,6 +189,17 @@ suite "validasi":
     expectApi(Http404, "payment not found"):
       paySvc.delete(db, 999999)
 
+  test "pembayaran ke invoice void ditolak 409, bukan dicatat tanpa efek":
+    resetSchema(db)
+    let inv = makeInvoice("100000")
+    discard invSvc.updateStatus(db, inv.id, some("void"))
+    # Sebelum ini pembayaran diterima: settle melewati invoice void, jadi baris
+    # tersimpan, status tidak berubah, dan pendapatan ikut naik.
+    expectApi(Http409, "invoice is already voided"):
+      discard paySvc.create(db, payInput(inv.id, "100"))
+    let n = db.queryOne("SELECT count(*) AS n FROM payment").get.intv("n")
+    check n == 0
+
 suite "serialisasi JSON":
   test "amountIdr token angka mentah":
     resetSchema(db)
