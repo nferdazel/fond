@@ -8,7 +8,7 @@
   import { paymentApi } from '$lib/payments';
   import { i18n, t } from '$lib/i18n.svelte';
   import type { Client, Invoice, InvoiceInput, InvoiceItemInput, Project } from '$lib/types';
-  import { amount, money, dayMonth } from '$lib/format';
+  import { amount, currencyDigits, money, dayMonth } from '$lib/format';
   import FormField from '$components/FormField.svelte';
   import ErrorBanner from '$components/ErrorBanner.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
@@ -29,6 +29,10 @@
   let saving = $state(false);
   let pendingDelete = $state<Invoice | null>(null);
   let paymentsWarning = $state('');
+
+  /** What has arrived per invoice, in that invoice's own currency. */
+  let paidByInvoice = $state<Record<number, number>>({});
+  let paymentsKnown = $state(true);
 
   // Bottom-sheet modal untuk mobile
   let mobileFormOpen = $state(false);
@@ -103,6 +107,27 @@
     if (cls.status === 'fulfilled') clients = cls.value;
     invoicesFailed = invs.status === 'rejected';
     clientsFailed = cls.status === 'rejected';
+    // The payment list is the only source of what is still owed per invoice.
+    // Without it the remaining amount is unknown, so the dialog must not open
+    // with a guessed number.
+    paymentsKnown = pays.status === 'fulfilled';
+    const payments = pays.status === 'fulfilled' ? pays.value : [];
+    const invoiceById = new Map(invoices.map((inv) => [inv.id, inv]));
+    const byInvoice: Record<number, number> = {};
+    for (const p of payments) {
+      if (p.invoiceId === null) continue;
+      const inv = invoiceById.get(p.invoiceId);
+      if (!inv) continue;
+      // Same rule as the server (`summary/repository.nim`): a payment in the
+      // invoice currency counts its face amount; a payment in another currency
+      // is converted at the invoice rate.
+      const inInvoiceCurrency =
+        p.currency === inv.currency
+          ? Number(p.amount) || 0
+          : (Number(p.amountIdr) || 0) / (Number(inv.exchangeRate) || 1);
+      byInvoice[inv.id] = (byInvoice[inv.id] ?? 0) + inInvoiceCurrency;
+    }
+    paidByInvoice = byInvoice;
     // A list that failed names itself in its own panel. `error` stays for an
     // action that failed, so the two never print the same sentence twice.
     paymentsWarning = pays.status === 'rejected' ? t('invoices.paymentsFailed') : '';
@@ -288,9 +313,39 @@
   let payForm = $state({ paidAt: today(), amount: 0, method: '', note: '' });
   let payBusy = $state(false);
 
-  async function openPay(inv: Invoice) {
+  /**
+   * What is still owed on one invoice, in that invoice's currency.
+   *
+   * Never negative: an overpayment leaves nothing to collect.
+   */
+  function remainingOf(inv: Invoice): number {
+    const total = Number(inv.total) || 0;
+    const paid = paidByInvoice[inv.id] ?? 0;
+    const digits = currencyDigits(inv.currency);
+    const factor = 10 ** digits;
+    // Round to the currency's own decimals so the dialog never offers a
+    // fraction the currency cannot express.
+    return Math.max(0, Math.round((total - paid) * factor) / factor);
+  }
+
+  /** Paid to date, in the invoice's currency, for the dialog's second figure. */
+  function paidOf(inv: Invoice): number {
+    const digits = currencyDigits(inv.currency);
+    const factor = 10 ** digits;
+    return Math.round((paidByInvoice[inv.id] ?? 0) * factor) / factor;
+  }
+
+  function openPay(inv: Invoice) {
     payInvoice = inv;
-    payForm = { paidAt: today(), amount: inv.total, method: '', note: '' };
+    // Never offer more than is still owed. When the payment list could not be
+    // read, the remaining amount is unknown, so the field starts empty instead
+    // of carrying a guessed total.
+    payForm = {
+      paidAt: today(),
+      amount: paymentsKnown ? remainingOf(inv) : 0,
+      method: '',
+      note: ''
+    };
   }
 
   async function submitPay(e: SubmitEvent) {
@@ -329,17 +384,27 @@
   // same reason, so the page strip prints an em dash until an answer lands.
   const invoicesKnown = $derived(cachedInvoices !== undefined || (!loading && !invoicesFailed));
 
-  // A ledger total may only add invoices in one currency. Adding IDR and USD
-  // and printing the sum under an "IDR" label is a money bug, not a nicety.
-  const ledgerTotals = $derived.by(() => {
-    // A plain record, not a Map: this accumulator never leaves the derivation, and
-    // a mutable Map inside reactive code trips svelte/prefer-svelte-reactivity.
-    const byCurrency: Record<string, number> = {};
+  // Two figures per currency, never one sum: what is still owed, and what has
+  // already come in. Both are derived from payments, not from all invoice
+  // totals, because a paid invoice is neither owed nor outstanding.
+  type CurrencyBalance = { currency: string; outstanding: number; paid: number };
+
+  const ledgerBalances = $derived.by(() => {
+    const byCurrency: Record<string, CurrencyBalance> = {};
     for (const inv of invoices) {
-      const n = Number(inv.total) || 0;
-      byCurrency[inv.currency] = (byCurrency[inv.currency] ?? 0) + n;
+      const row = (byCurrency[inv.currency] ??= {
+        currency: inv.currency,
+        outstanding: 0,
+        paid: 0
+      });
+      // Money that arrived on a later-voided invoice still arrived, so the paid
+      // figure keeps it. Nothing is owed on a cancelled invoice, so outstanding
+      // skips it.
+      row.paid += paidOf(inv);
+      if (inv.status === 'void') continue;
+      row.outstanding += remainingOf(inv);
     }
-    return Object.entries(byCurrency).sort((a, b) => a[0].localeCompare(b[0]));
+    return Object.values(byCurrency).sort((a, b) => a.currency.localeCompare(b.currency));
   });
 </script>
 
@@ -444,12 +509,14 @@
               <span class="amt">
                 <span class="curr-tag">{inv.currency}</span>{amount(inv.total, inv.currency)}
               </span>
-              <span class="verbs">
+              <div class="verbs">
                 {#if inv.status === 'draft'}
                   <button type="button" class="act" onclick={() => setStatus(inv, 'sent')}>
                     {t('invoices.send')}
                   </button>
-                {:else if inv.status === 'sent' || inv.status === 'paid'}
+                {:else if inv.status === 'sent' && (!paymentsKnown || remainingOf(inv) > 0)}
+                  <!-- A paid invoice has nothing left to pay; offering the verb
+                       there recorded a second full payment in one click. -->
                   <button type="button" class="act" onclick={() => openPay(inv)}>
                     {t('invoices.pay')}
                   </button>
@@ -479,21 +546,38 @@
                     </button>
                   </div>
                 </details>
-              </span>
+              </div>
             </li>
           {/each}
         </ol>
 
-        <!-- The balance closes the ledger: one line per currency, never a sum. -->
-        <div class="ledger-total">
-          <span class="visually-hidden">{t('invoices.ledgerTotal')}</span>
-          {#each ledgerTotals as [currency, total] (currency)}
-            <div class="total-line">
-              <span class="total-currency">{currency}</span>
-              <span class="total-figure">{amount(total, currency)}</span>
-            </div>
-          {/each}
-        </div>
+        <!-- Two figures per currency, each labelled: what is still owed and what
+             has arrived. Never one sum, and never across currencies. Without the
+             payment list both figures are unknown, so the warning above stands in
+             for the table instead of printing a zero that is not true. -->
+        {#if paymentsKnown}
+          <table class="ledger-total">
+            <caption class="visually-hidden">{t('invoices.ledgerTotal')}</caption>
+            <thead>
+              <tr>
+                <th scope="col"><span class="visually-hidden">{t('invoices.currency')}</span></th>
+                <th scope="col">{t('invoices.outstanding')}</th>
+                <th scope="col">{t('invoices.paidToDate')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each ledgerBalances as row (row.currency)}
+                <tr>
+                  <th scope="row" class="total-currency">{row.currency}</th>
+                  <td class="total-figure outstanding-figure">
+                    {amount(row.outstanding, row.currency)}
+                  </td>
+                  <td class="total-figure">{amount(row.paid, row.currency)}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
       {/if}
     {/if}
   </section>
@@ -747,6 +831,23 @@
         <strong class="pay-big-amt">{money(payInvoice.total, payInvoice.currency)}</strong>
       </div>
     </div>
+
+    <!-- The amount is prefilled with what is still owed, and the two figures
+         that produced it are written out. Without this line the dialog asked for
+         the full total on an invoice that was already part paid. -->
+    <dl class="pay-breakdown">
+      <div>
+        <dt>{t('invoices.remainingDue')}</dt>
+        <dd class="mono">{money(remainingOf(payInvoice), payInvoice.currency)}</dd>
+      </div>
+      <div>
+        <dt>{t('invoices.paidSoFar')}</dt>
+        <dd class="mono">{money(paidOf(payInvoice), payInvoice.currency)}</dd>
+      </div>
+    </dl>
+    {#if !paymentsKnown}
+      <p class="state-line" role="status">{t('invoices.paymentsFailed')}</p>
+    {/if}
   {/if}
 
   <form onsubmit={submitPay} class="payment-form">
@@ -754,7 +855,9 @@
       <input type="date" bind:value={payForm.paidAt} required />
     </FormField>
     <FormField label={t('billing.amount')}>
-      <input type="number" min="0" step="100" bind:value={payForm.amount} required />
+      <!-- 0.01, not 100: an IDR amount such as 2220 and any USD amount with
+           cents is a valid payment, and the browser refused both. -->
+      <input type="number" min="0" step="0.01" bind:value={payForm.amount} required />
     </FormField>
     <FormField label={t('billing.method')} hint={t('common.optional')}>
       <input
@@ -874,36 +977,92 @@
     margin-right: 0.45em;
   }
 
-  /* The balance: label left of the figure, right-aligned under the money column. */
+  /* The balance: two labelled figures per currency, right-aligned under the
+     money column. A table, because the labels are column heads and each row is
+     one currency. */
   .ledger-total {
+    width: 100%;
     margin-top: var(--fr-s5);
-    padding-top: var(--fr-s2);
     border-top: 2px solid var(--fr-ink);
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: var(--fr-s1);
+    border-collapse: collapse;
+    table-layout: fixed;
   }
 
-  .total-line {
-    display: flex;
-    align-items: baseline;
-    gap: var(--fr-s4);
+  .ledger-total th,
+  .ledger-total td {
+    padding: var(--fr-s2) 0;
+    text-align: right;
+    white-space: nowrap;
   }
 
-  .total-currency {
+  .ledger-total thead th {
+    font-size: var(--fr-t-label);
+    font-weight: 500;
+    color: var(--fr-muted);
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  /* The frame rules every table header, but a row label is not a column head;
+     the row separator below is the only line a currency row needs. */
+  .ledger-total tbody th {
+    border-bottom: 0;
+  }
+
+  .ledger-total thead th:first-child {
+    width: 5rem;
+    text-align: left;
+  }
+
+  .ledger-total tbody tr + tr th,
+  .ledger-total tbody tr + tr td {
+    border-top: 1px solid var(--fr-grey);
+  }
+
+  .ledger-total .total-currency {
+    text-align: left;
     font-size: var(--fr-t-label);
     font-weight: 500;
     color: var(--fr-muted);
   }
 
-  .total-figure {
+  .ledger-total .total-figure {
     min-width: 9ch;
-    text-align: right;
     font-size: var(--fr-t-lede);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--fr-ink);
+  }
+
+  /* What is still owed is the one figure that moves the decision, so it keeps
+     full ink while the collected figure reads one step quieter. */
+  .ledger-total .outstanding-figure {
+    font-weight: 700;
+  }
+
+  /* The dialog repeats the two figures the prefilled amount came from. */
+  .pay-breakdown {
+    display: flex;
+    gap: var(--fr-s6);
+    margin: 0 0 var(--fr-s4);
+    padding-top: var(--fr-s2);
+    border-top: 1px solid var(--fr-grey);
+  }
+
+  .pay-breakdown div {
+    min-width: 0;
+  }
+
+  .pay-breakdown dt {
+    font-size: var(--fr-t-label);
+    color: var(--fr-muted);
+  }
+
+  .pay-breakdown dd {
+    margin: 0;
+    font-size: var(--fr-t-body);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 
   /* ── the form: the fields, ruled from the panel's own top line ── */
@@ -1200,8 +1359,14 @@
       right: auto;
     }
 
-    .ledger-total {
-      align-items: flex-start;
+    /* The balance is a table at every width. On a phone the currency label
+       takes only its own width, and the figures keep the tabular face. */
+    .ledger-total thead th:first-child {
+      width: 4rem;
+    }
+
+    .ledger-total .total-figure {
+      font-size: var(--fr-t-body);
     }
   }
 </style>
