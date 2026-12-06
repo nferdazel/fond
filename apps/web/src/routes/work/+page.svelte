@@ -6,7 +6,7 @@
   import { t, i18n } from '$lib/i18n.svelte';
   import { toast } from '$lib/toast.svelte';
   import type { Client, Project } from '$lib/types';
-  import DataTable from '$components/DataTable.svelte';
+  import { amount, dateTime } from '$lib/format';
   import ErrorBanner from '$components/ErrorBanner.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
   import Modal from '$components/Modal.svelte';
@@ -62,8 +62,10 @@
   );
 
   // A failed projects fetch without a cache leaves the count unknown, not zero.
-  // Printing "0 projects" there would state a fact the page does not have.
-  const projectsKnown = $derived(!(projectsFailed && cachedProjects === undefined));
+  // So does the first read while it is still in flight: "0 projects" would be a
+  // fact the page does not have yet.
+  const projectsKnown = $derived(cachedProjects !== undefined || (!loading && !projectsFailed));
+  const clientsKnown = $derived(cachedClients !== undefined || (!loading && !clientsFailed));
 
   function startCreateProject() {
     projectDialog = {
@@ -106,26 +108,28 @@
     return count === 1 ? t('work.clientProjectOne') : t('work.clientProjects', { count });
   }
 
-  // A <details> ignores Escape, so the row menu would stay open while every
-  // other floating object on the page closes. One window handler, no per-row code.
-  function closeRowMenuOnEscape(e: KeyboardEvent) {
-    if (e.key !== 'Escape') return;
-    const open = document.querySelector<HTMLDetailsElement>('.row-menu[open]');
-    if (open) open.open = false;
-  }
-
   function derivedRate(p: Project): string {
     const price = Number(p.price) || 0;
     const hours = Number(p.hours) || 0;
-    if (price <= 0 || hours <= 0) return '-';
-    return `${p.currency} ${(price / hours).toLocaleString(i18n.intlLocale(), { maximumFractionDigits: 0 })}/${t('projects.hourShort')}`;
+    if (price <= 0 || hours <= 0) return '';
+    return `${Math.round(price / hours).toLocaleString(i18n.intlLocale())}/${t('projects.hourShort')}`;
   }
 
+  /**
+   * The frame writes dates as a phrase, not as an interval: "since 2 Nov" while
+   * the work runs, "from 20 Nov" when the start is planned, and both ends once
+   * the project has finished. An arrow would make the reader decode the row.
+   */
   function dateRange(p: Project): string {
-    if (!p.startedAt && !p.endedAt) return '-';
-    const s = p.startedAt ?? '—';
-    const e = p.endedAt ?? '…';
-    return `${s} → ${e}`;
+    if (!p.startedAt && !p.endedAt) return '';
+    if (p.startedAt && p.endedAt) {
+      return t('work.dateTo', { from: dateTime(p.startedAt), to: dateTime(p.endedAt) });
+    }
+    if (p.startedAt) {
+      const verb = p.status === 'planned' ? 'work.dateFrom' : 'work.dateSince';
+      return t(verb, { date: dateTime(p.startedAt) });
+    }
+    return t('work.dateUntil', { date: dateTime(p.endedAt) });
   }
 </script>
 
@@ -133,21 +137,20 @@
   <title>{t('work.title')} · fond</title>
 </svelte:head>
 
-<svelte:window onkeydown={closeRowMenuOnEscape} />
-
 <h1 class="sr">{t('work.title')}</h1>
 
 <div class="page">
   <span><b>{t('work.title')}</b></span>
   <div class="page__end">
-    <span>
-      {clients.length}
-      {t('overview.clients')}
-      ·
-      {projectsKnown ? shown.length : '—'}
-      {t('overview.projects').toLowerCase()}
-    </span>
-    <button
+    {#if clientsKnown || projectsKnown}
+      <span>
+        {clientsKnown ? clients.length : '—'}
+        {t('overview.clients')}
+        ·
+        {projectsKnown ? shown.length : '—'}
+        {t('overview.projects').toLowerCase()}
+      </span>
+    {/if}<button
       type="button"
       class="act"
       onclick={() => (clientDialog = { open: true, editing: null })}
@@ -161,22 +164,27 @@
 </div>
 
 <ErrorBanner message={error} />
-
 {#if loading}
-  <div class="band">
-    <section class="panel c12" aria-busy="true">
-      <div class="ph"><span class="lab">{t('app.loading')}</span></div>
+  <!-- The skeleton has the shape of the answer: index and register, not one bar. -->
+  <div class="band work-band" aria-busy="true">
+    <section class="panel c4">
+      <div class="ph"><span class="lab">{t('clients.title')}</span></div>
+      <div class="skeleton tall" aria-hidden="true"></div>
+      <div class="skeleton short" aria-hidden="true"></div>
+    </section>
+    <section class="panel c8">
+      <div class="ph"><span class="lab">{t('projects.title')}</span></div>
       <div class="skeleton tall" aria-hidden="true"></div>
       <div class="skeleton short" aria-hidden="true"></div>
     </section>
   </div>
 {:else}
-  <!-- CLIENTS AS AN INDEX: one ruled row per client, the row is the filter -->
-  <div class="band">
-    <section class="panel c12" aria-labelledby="clients-heading">
+  <div class="band work-band">
+    <!-- CLIENTS AS AN INDEX: one ruled row per client, the row is the filter -->
+    <section class="panel c4 clients-panel" aria-labelledby="clients-heading">
       <div class="ph">
         <span class="lab" id="clients-heading">{t('clients.title')}</span>
-        <span class="meta">{clients.length}</span>
+        <span class="meta">{loading || !clientsKnown ? '—' : clients.length}</span>
       </div>
 
       {#if clientsFailed}
@@ -188,11 +196,7 @@
         <div class="state-line">
           <p><b>{t('clients.empty')}</b></p>
           <p>{t('clients.emptyHint')}</p>
-          <button
-            type="button"
-            class="act"
-            onclick={() => (clientDialog = { open: true, editing: null })}
-          >
+          <button type="button" onclick={() => (clientDialog = { open: true, editing: null })}>
             {t('clients.add')}
           </button>
         </div>
@@ -205,9 +209,7 @@
               aria-pressed={filterClientId === null}
               onclick={() => (filterClientId = null)}
             >
-              <span class="row-name-wrap">
-                <span class="row-name">{t('work.all')}</span>
-              </span>
+              <span class="row-name">{t('work.all')}</span>
               <span class="row-meta">
                 {projectsKnown ? clientProjects(projects.length) : '—'}
               </span>
@@ -222,9 +224,7 @@
                 aria-pressed={filterClientId === c.id}
                 onclick={() => (filterClientId = c.id)}
               >
-                <span class="row-name-wrap">
-                  <span class="row-name">{c.name}</span>
-                </span>
+                <span class="row-name">{c.name}</span>
                 <span class="row-meta">
                   {#if projectsKnown}
                     {clientProjects(pCount)} · {c.defaultCurrency}
@@ -245,12 +245,12 @@
                 >
                   {t('common.edit')}
                 </button>
-                <details class="row-menu">
+                <details class="rowmenu">
                   <summary aria-label="{t('common.more')} {c.name}">⋯</summary>
-                  <div class="row-menu-panel">
+                  <div class="rowmenu-panel">
                     <button
                       type="button"
-                      class="menu-item danger"
+                      class="rowmenu-item danger"
                       onclick={() => (pendingDelete = { kind: 'client', id: c.id, name: c.name })}
                     >
                       {t('common.delete')}
@@ -263,14 +263,17 @@
         </ul>
       {/if}
     </section>
-  </div>
 
-  <!-- PROJECTS TABLE: DataTable keeps the work, the panel loses its box -->
-  <div class="band">
-    <section class="panel c12 projects-panel" aria-labelledby="projects-heading">
+    <!-- PROJECTS AS A REGISTER: name and its dates, client, state word, money -->
+    <section class="panel c8 projects-panel" aria-labelledby="projects-heading">
       <div class="ph">
         <span class="lab" id="projects-heading">{t('projects.title')}</span>
-        <span class="meta">{projectsKnown ? shown.length : '—'}</span>
+        <span class="meta">
+          {#if filterClientId !== null}
+            {clients.find((c) => c.id === filterClientId)?.name ?? ''} ·
+          {/if}
+          {projectsKnown ? shown.length : '—'}
+        </span>
       </div>
 
       {#if projectsFailed}
@@ -282,76 +285,81 @@
 
       {#if projectsFailed && shown.length === 0}
         <!-- The error line above is the only message; the empty box would repeat it. -->
+      {:else if shown.length === 0}
+        <div class="state-line">
+          <p><b>{t('projects.empty')}</b></p>
+          <p>{t('projects.emptyHint')}</p>
+          <button type="button" onclick={startCreateProject} disabled={clients.length === 0}>
+            {t('projects.add')}
+          </button>
+        </div>
       {:else}
-        <DataTable
-          empty={shown.length === 0}
-          emptyText={t('projects.empty')}
-          emptyHint={t('projects.emptyHint')}
-          caption={t('projects.title')}
-        >
-          {#snippet emptyAction()}
-            <button
-              type="button"
-              class="act"
-              onclick={startCreateProject}
-              disabled={clients.length === 0}
-            >
-              {t('projects.add')}
-            </button>
-          {/snippet}
-          {#snippet head()}
-            <tr>
-              <th>{t('projects.name')}</th>
-              <th>{t('projects.client')}</th>
-              <th class="status-col">{t('projects.status')}</th>
-              <th class="th-right">{t('projects.price')}</th>
-              <th class="th-right rate-col">{t('work.effectiveRate')}</th>
-              <th>{t('work.timeline')}</th>
-              <th class="th-right"></th>
-            </tr>
-          {/snippet}
-          {#snippet body()}
-            {#each shown as p (p.id)}
+        <div class="table-wrap">
+          <table>
+            <caption class="sr">{t('projects.title')}</caption>
+            <thead>
               <tr>
-                <td class="project-cell">
-                  <span class="project-title cell-primary">{p.name}</span>
-                </td>
-                <td class="client-cell cell-secondary">{p.clientName}</td>
-                <td class="status-col">
-                  <StatusMark status={p.status} />
-                </td>
-                <td class="r-num td-right cell-amount price-cell">
-                  {#if p.price !== null}
-                    <span class="curr-prefix">{p.currency}</span>
-                    {p.price.toLocaleString(i18n.intlLocale())}
-                  {:else}
-                    <span class="muted">—</span>
-                  {/if}
-                </td>
-                <td class="r-num td-right rate-val rate-cell">{derivedRate(p)}</td>
-                <td class="r-sub dates-cell timeline-cell">{dateRange(p)}</td>
-                <td class="table-actions">
-                  <button
-                    type="button"
-                    class="act"
-                    onclick={() => (projectDialog = { open: true, editing: p })}
-                    aria-label="{t('common.edit')} {p.name}"
-                  >
-                    {t('common.edit')}
-                  </button>
-                  <button
-                    type="button"
-                    class="act danger"
-                    onclick={() => (pendingDelete = { kind: 'project', id: p.id, name: p.name })}
-                    aria-label="{t('common.delete')} {p.name}"
-                  >
-                    {t('common.delete')}
-                  </button>
-                </td>
+                <th scope="col">{t('projects.name')}</th>
+                <th scope="col">{t('projects.client')}</th>
+                <th scope="col" class="status-col">{t('projects.status')}</th>
+                <th scope="col" class="th-right">{t('projects.price')}</th>
+                <th scope="col" class="th-right"><span class="sr">{t('common.more')}</span></th>
               </tr>
-            {/each}
-          {/snippet}
-        </DataTable>
+            </thead>
+            <tbody>
+              {#each shown as p (p.id)}
+                <tr>
+                  <td class="project-cell">
+                    <span class="project-title">{p.name}</span>
+                    {#if dateRange(p)}
+                      <span class="cell-secondary-line">{dateRange(p)}</span>
+                    {/if}
+                  </td>
+                  <td class="cell-secondary">{p.clientName}</td>
+                  <td class="status-col"><StatusMark status={p.status} /></td>
+                  <td class="price-cell">
+                    {#if p.price !== null}
+                      <span class="amount-line">
+                        <span class="curr-prefix">{p.currency}</span>{amount(
+                          Number(p.price),
+                          p.currency
+                        )}
+                      </span>
+                    {:else}
+                      <span class="muted">—</span>
+                    {/if}
+                    {#if derivedRate(p)}
+                      <span class="cell-secondary-line right">{derivedRate(p)}</span>
+                    {/if}
+                  </td>
+                  <td class="table-actions">
+                    <button
+                      type="button"
+                      class="act"
+                      onclick={() => (projectDialog = { open: true, editing: p })}
+                      aria-label="{t('common.edit')} {p.name}"
+                    >
+                      {t('common.edit')}
+                    </button>
+                    <details class="rowmenu">
+                      <summary aria-label="{t('common.more')} {p.name}">⋯</summary>
+                      <div class="rowmenu-panel">
+                        <button
+                          type="button"
+                          class="rowmenu-item danger"
+                          onclick={() =>
+                            (pendingDelete = { kind: 'project', id: p.id, name: p.name })}
+                        >
+                          {t('common.delete')}
+                        </button>
+                      </div>
+                    </details>
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
       {/if}
     </section>
   </div>
@@ -406,6 +414,19 @@
 />
 
 <style>
+  /* Clients and projects share one band: the index on the left is the filter,
+     the register on the right is the answer. Below 1280 they stack, because an
+     eight-column panel can no longer hold a project name on one line. */
+  @media (max-width: 1280px) {
+    .panel.clients-panel,
+    .panel.projects-panel {
+      grid-column: span 12;
+    }
+    .work-band {
+      row-gap: var(--fr-s6);
+    }
+  }
+
   .muted {
     color: var(--fr-muted);
   }
@@ -427,57 +448,46 @@
     border-bottom: 0;
   }
 
-  /* The selected row is the screen's state, so it takes a light grey fill. No
-     edge rule: at the row's own left edge it would strike the first glyph. */
-  .index-row.active {
-    background: var(--fr-grey);
+  /* The selected row is the screen's state. It takes ink weight, not a second
+     filled surface: the frame keeps its one fill for an open incident. */
+  .index-row.active .row-name {
+    font-weight: 600;
+  }
+
+  .index-row.active .row-meta {
+    color: var(--fr-ink);
   }
 
   .row-hit {
     flex: 1 1 auto;
     min-width: 0;
-    min-height: 44px;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
-    align-content: center;
-    gap: 0 var(--fr-s4);
-    padding: var(--fr-s2) 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 1px;
+    padding-block: var(--fr-s3);
     text-align: left;
     font-weight: 400;
     color: var(--fr-ink);
   }
 
-  .row-name-wrap {
-    grid-column: 1;
-    justify-self: start;
-    position: relative;
-    display: inline-block;
-    max-width: 100%;
-  }
-
   .row-name {
     display: block;
     font-size: var(--fr-t-body);
-    font-weight: 600;
     line-height: 1.3;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .row-meta {
-    grid-column: 2;
+  .row-meta,
+  .row-contact {
+    display: block;
     font-size: var(--fr-t-label);
     font-variant-numeric: tabular-nums;
     color: var(--fr-muted);
-    white-space: nowrap;
-  }
-
-  .row-contact {
-    grid-column: 1 / -1;
-    font-size: var(--fr-t-label);
-    color: var(--fr-muted);
+    line-height: 1.35;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -487,236 +497,206 @@
     flex: 0 0 auto;
     display: flex;
     align-items: center;
-    gap: var(--fr-s4);
+    gap: var(--fr-s3);
   }
 
-  /* One destructive action per row does not earn a control: it lives behind a
-     menu, so the row reads as a name and a figure, not a toolbar. */
-  .row-menu {
-    position: relative;
+  /* Projects: a register with a money column, not a spreadsheet. The dates and
+     the derived rate ride under the name and under the price, so the sheet
+     carries five facts in three columns. */
+  .table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
-  .row-menu > summary {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 28px;
-    min-height: 28px;
-    padding: 0 var(--fr-s1);
+  .projects-panel table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .projects-panel th,
+  .projects-panel td {
+    text-align: left;
+    padding: 0 var(--fr-s4) 0 0;
+    vertical-align: baseline;
+  }
+
+  .projects-panel th:last-child,
+  .projects-panel td:last-child {
+    padding-right: 0;
+  }
+
+  .projects-panel th {
+    font-size: var(--fr-t-label);
+    font-weight: 500;
     color: var(--fr-muted);
+    padding-bottom: var(--fr-s2);
+    border-bottom: 1px solid var(--fr-ink);
+    white-space: nowrap;
+  }
+
+  /* The name is the longest string and the one the eye starts on, so it takes
+     the first third; the client takes the room that is left. */
+  .projects-panel th:first-child {
+    width: 34%;
+  }
+
+  .projects-panel th:nth-child(2) {
+    width: 26%;
+  }
+
+  .projects-panel td {
+    padding-block: var(--fr-s3);
+    border-bottom: 1px solid var(--fr-grey);
     font-size: var(--fr-t-body);
-    line-height: 1;
-    cursor: pointer;
-    list-style: none;
-  }
-
-  .row-menu > summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .row-menu[open] > summary,
-  .row-menu > summary:hover {
     color: var(--fr-ink);
   }
 
-  .row-menu-panel {
-    position: absolute;
-    top: calc(100% + 4px);
-    right: 0;
-    z-index: 20;
-    min-width: 9rem;
-    padding: var(--fr-s1);
-    background: var(--fr-white);
-    border: 1px solid var(--fr-ink);
-    box-shadow: var(--shadow-float);
-  }
-
-  .menu-item {
-    width: 100%;
-    justify-content: flex-start;
-    min-height: 32px;
-    padding: var(--fr-s1) var(--fr-s2);
-    font-size: var(--fr-t-label);
-    font-weight: 500;
-    text-align: left;
-  }
-
-  .menu-item:hover {
-    background: var(--fr-grey);
-  }
-
-  .menu-item.danger:hover {
-    color: var(--mark);
+  .projects-panel tbody tr:last-child td {
+    border-bottom: 0;
   }
 
   .project-title {
+    display: block;
     font-weight: 600;
+    line-height: 1.3;
   }
 
-  .r-sub {
-    color: var(--fr-muted);
+  .cell-secondary,
+  .cell-secondary-line {
     font-size: var(--fr-t-label);
+    color: var(--fr-muted);
+    line-height: 1.35;
+  }
+
+  /* The client is a secondary fact on the project row, not a second title. */
+  .projects-panel td.cell-secondary {
+    font-size: var(--fr-t-label);
+  }
+
+  .cell-secondary-line {
+    display: block;
+    margin-top: 1px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cell-secondary-line.right {
+    text-align: right;
+  }
+
+  .status-col {
+    width: 7.5rem;
+    white-space: nowrap;
+  }
+
+  .th-right {
+    text-align: right;
+  }
+
+  .price-cell {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .amount-line {
+    display: block;
+    font-variant-numeric: tabular-nums;
   }
 
   .curr-prefix {
     font-size: var(--fr-t-label);
     color: var(--fr-muted);
-    margin-right: 0.2rem;
-  }
-
-  .r-num {
-    font-variant-numeric: tabular-nums;
-  }
-
-  .rate-val {
-    color: var(--fr-ink);
-  }
-
-  .dates-cell {
-    white-space: nowrap;
-  }
-
-  .th-right,
-  .td-right {
-    text-align: right;
+    margin-right: 0.25em;
   }
 
   .table-actions {
-    white-space: nowrap;
     text-align: right;
+    white-space: nowrap;
   }
 
-  .table-actions .act + .act {
+  .table-actions .rowmenu {
+    display: inline-block;
+    vertical-align: middle;
+  }
+
+  .table-actions .act + .rowmenu {
     margin-left: var(--fr-s3);
   }
 
-  /* Ink at rest, mark on intent: 15 Delete controls painted red read as a
-     warning wall, not as a row action. */
-  .act.danger:hover:not(:disabled) {
-    color: var(--mark);
-  }
-
-  /* The columns hug their content instead of spreading over the full sheet:
-     a 1200px table with five short values put 300px between a name and its
-     client. The name keeps the loose space, because it is the longest string
-     and the one the eye starts on. */
-  @media (min-width: 900px) {
-    .projects-panel :global(table) {
-      table-layout: auto;
-    }
-    .project-cell {
-      width: 100%;
-    }
-    .client-cell,
-    .status-col,
-    .price-cell,
-    .rate-cell,
-    .timeline-cell {
-      width: 1%;
-      white-space: nowrap;
-    }
-  }
-
-  /* Between the phone layout and the wide sheet the derived rate is the one
-     column that can go: it is price divided by hours, and both numbers are
-     still on the row. The frame drops its measure first at the same width. */
-  @media (min-width: 720px) and (max-width: 1180px) {
-    .projects-panel :global(.rate-col),
-    .projects-panel :global(.rate-cell) {
-      display: none;
-    }
-  }
-
   @media (pointer: coarse) {
-    /* The only destructive control on a client row; 28px is a miss. */
-    .row-menu > summary {
-      min-width: 44px;
-      min-height: 44px;
-    }
+    /* The whole client row is the filter control. */
     .row-hit {
       min-height: 44px;
+      justify-content: center;
     }
   }
 
   @media (max-width: 719px) {
-    /* Narrow: the meta drops under the name so the name keeps its width. */
-    .row-hit {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .row-meta {
-      grid-column: 1;
-    }
-    /* The actions leave the name's line and sit under the hit area, so neither
-       the name nor the row menu can be squeezed off a 390 screen. */
-    .index-row {
-      flex-wrap: wrap;
-    }
-    .row-hit {
-      flex-basis: 100%;
-      padding-bottom: 0;
-    }
-    .row-actions {
-      justify-content: flex-start;
-      margin-bottom: var(--fr-s2);
-    }
-
-    /* Phone: the project row stacks into name, client + status, money, timeline,
-       actions. The same rule as the invoice ledger; a sideways-scrolling table
-       is the one thing a phone must not get. */
-    .projects-panel :global(.wrap) {
+    /* Phone: the project row stacks into name, client + status, money,
+       timeline, actions. A sideways-scrolling table is the one thing a phone
+       must not get. */
+    .table-wrap {
       overflow-x: visible;
     }
-    .projects-panel :global(table),
-    .projects-panel :global(table thead),
-    .projects-panel :global(table tbody) {
+
+    .projects-panel table,
+    .projects-panel thead,
+    .projects-panel tbody {
       display: block;
       width: 100%;
     }
-    .projects-panel :global(table thead) {
+
+    .projects-panel thead {
       display: none;
     }
-    .projects-panel :global(table tbody tr) {
+
+    .projects-panel tbody tr {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
       grid-template-areas:
-        'name name'
-        'client status'
-        'price rate'
-        'timeline timeline'
+        'name status'
+        'client client'
+        'price price'
         'actions actions';
       column-gap: var(--fr-s4);
       row-gap: var(--fr-s1);
       padding: var(--fr-s4) 0;
+      border-bottom: 1px solid var(--fr-grey);
     }
-    .projects-panel :global(table tbody td) {
+
+    .projects-panel tbody tr:last-child {
+      border-bottom: 0;
+    }
+
+    .projects-panel tbody td {
       display: block;
       padding: 0;
       border: 0;
     }
-    .projects-panel :global(td.project-cell) {
+
+    .projects-panel td.project-cell {
       grid-area: name;
     }
-    .projects-panel :global(td.client-cell) {
+
+    .projects-panel td.cell-secondary {
       grid-area: client;
     }
-    .projects-panel :global(td.status-col) {
+
+    .projects-panel td.status-col {
       grid-area: status;
       text-align: right;
     }
-    .projects-panel :global(td.price-cell) {
+
+    .projects-panel td.price-cell {
       grid-area: price;
       text-align: left;
-      padding-top: var(--fr-s2);
+      padding-top: var(--fr-s1);
     }
-    .projects-panel :global(td.rate-cell) {
-      grid-area: rate;
-      text-align: right;
-      padding-top: var(--fr-s2);
+
+    .projects-panel td.price-cell .cell-secondary-line.right {
+      text-align: left;
     }
-    .projects-panel :global(td.timeline-cell) {
-      grid-area: timeline;
-    }
-    .projects-panel :global(td.table-actions) {
+
+    .projects-panel td.table-actions {
       grid-area: actions;
       text-align: left;
       margin-top: var(--fr-s1);

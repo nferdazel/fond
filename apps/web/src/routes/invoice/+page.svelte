@@ -8,7 +8,7 @@
   import { paymentApi } from '$lib/payments';
   import { i18n, t } from '$lib/i18n.svelte';
   import type { Client, Invoice, InvoiceInput, InvoiceItemInput, Project } from '$lib/types';
-  import DataTable from '$components/DataTable.svelte';
+  import { amount, money, dayMonth } from '$lib/format';
   import FormField from '$components/FormField.svelte';
   import ErrorBanner from '$components/ErrorBanner.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
@@ -84,6 +84,9 @@
     };
   }
 
+  let invoicesFailed = $state(false);
+  let clientsFailed = $state(false);
+
   async function load(quiet = false) {
     if (!quiet && invoices.length === 0 && clients.length === 0) {
       loading = true;
@@ -98,11 +101,10 @@
     ]);
     if (invs.status === 'fulfilled') invoices = invs.value;
     if (cls.status === 'fulfilled') clients = cls.value;
-    const failed = [
-      invs.status === 'rejected' ? t('invoices.loadFailed') : null,
-      cls.status === 'rejected' ? t('work.clientsFailed') : null
-    ].filter(Boolean);
-    error = failed.join(' · ');
+    invoicesFailed = invs.status === 'rejected';
+    clientsFailed = cls.status === 'rejected';
+    // A list that failed names itself in its own panel. `error` stays for an
+    // action that failed, so the two never print the same sentence twice.
     paymentsWarning = pays.status === 'rejected' ? t('invoices.paymentsFailed') : '';
     loading = false;
   }
@@ -281,26 +283,6 @@
     }
   }
 
-  function money(n: number, currency: string): string {
-    const locale = i18n.intlLocale();
-    // No maximumFractionDigits: the currency decides. Forcing 0 showed
-    // USD 1000.50 as $1,001 while the API and the invoice PDF kept the cents.
-    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(n || 0);
-  }
-
-  /** Digits only: the ledger prints the currency as its own column/label. */
-  function amount(n: number, currency: string): string {
-    const locale = i18n.intlLocale();
-    // Same decimals as the currency itself, minimum and maximum, so a ledger
-    // column lines up ($2,220.00 above $1,000.50) instead of mixing 2220 and 1000.5.
-    const digits = new Intl.NumberFormat(locale, { style: 'currency', currency }).resolvedOptions()
-      .maximumFractionDigits;
-    return new Intl.NumberFormat(locale, {
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits
-    }).format(n || 0);
-  }
-
   // ── Dialog pembayaran ──
   let payInvoice = $state<Invoice | null>(null);
   let payForm = $state({ paidAt: today(), amount: 0, method: '', note: '' });
@@ -342,6 +324,11 @@
 
   const currencyCount = $derived(new Set(invoices.map((inv) => inv.currency)).size);
 
+  // A failed invoice read leaves the count unknown, not zero: "0 invoices" is a
+  // fact the page does not have. The first read in flight is unknown for the
+  // same reason, so the page strip prints an em dash until an answer lands.
+  const invoicesKnown = $derived(cachedInvoices !== undefined || (!loading && !invoicesFailed));
+
   // A ledger total may only add invoices in one currency. Adding IDR and USD
   // and printing the sum under an "IDR" label is a money bug, not a nicety.
   const ledgerTotals = $derived.by(() => {
@@ -365,12 +352,14 @@
 <div class="page">
   <span><b>{t('billing.title')}</b></span>
   <div class="page__end">
-    <span>
-      {invoices.length}
-      {t('invoices.title').toLowerCase()} ·
-      {currencyCount}
-      {t('invoices.currencies')}
-    </span>
+    {#if invoicesKnown}
+      <span>
+        {invoices.length}
+        {t('invoices.title').toLowerCase()} ·
+        {currencyCount}
+        {t('invoices.currencies')}
+      </span>
+    {/if}
     <button type="button" class="act" onclick={startCreate} disabled={clients.length === 0}>
       + {t('invoices.add')}
     </button>
@@ -379,123 +368,122 @@
 
 <ErrorBanner message={error} />
 
-{#if !loading && clients.length === 0}
+{#if !loading && !clientsFailed && clients.length === 0}
   <p class="state-line">
     <a class="link" href={resolve('/work')}>{t('invoices.needClient')}</a>
   </p>
 {/if}
 
-<div class="crud-layout">
-  <!-- INVOICE ACCOUNTING LEDGER TABLE -->
+<div class="band content-band">
+  <!-- THE LEDGER: one ruled invoice per row, money on its own currency -->
   <section class="panel ledger-section" aria-labelledby="inv-ledger">
+    <div class="ph">
+      <span class="lab" id="inv-ledger">{t('invoices.title')}</span>
+      <div class="ledger-controls">
+        <span class="meta">{loading || !invoicesKnown ? '—' : invoices.length}</span>
+        <button
+          type="button"
+          class="act"
+          aria-pressed={onlyLate}
+          onclick={() => (onlyLate = !onlyLate)}
+        >
+          {onlyLate ? t('invoices.showAll') : t('invoices.onlyLate')}
+        </button>
+      </div>
+    </div>
+
     {#if loading}
       <div aria-busy="true">
-        <div class="ph"><span class="lab" id="inv-ledger">{t('invoices.title')}</span></div>
         <div class="skeleton tall" aria-hidden="true"></div>
         <div class="skeleton short" aria-hidden="true"></div>
       </div>
     {:else}
-      <div class="ph">
-        <span class="lab" id="inv-ledger">{t('invoices.title')}</span>
-        <div class="ledger-controls">
-          <button
-            type="button"
-            class="act"
-            aria-pressed={onlyLate}
-            onclick={() => (onlyLate = !onlyLate)}
-          >
-            {onlyLate ? t('invoices.showAll') : t('invoices.onlyLate')}
-          </button>
-        </div>
-      </div>
+      {#if invoicesFailed}
+        <p class="state-line">
+          <b>{t('invoices.loadFailed')}</b>
+          <button type="button" onclick={() => load(true)}>{t('common.reload')}</button>
+        </p>
+      {/if}
+      {#if clientsFailed}
+        <p class="state-line">
+          <b>{t('work.clientsFailed')}</b>
+          <button type="button" onclick={() => load(true)}>{t('common.reload')}</button>
+        </p>
+      {/if}
 
       {#if paymentsWarning}
         <p class="state-line" role="status">{paymentsWarning}</p>
       {/if}
 
-      <div class="ledger-scroll">
-        <DataTable
-          empty={visibleInvoices.length === 0}
-          emptyText={onlyLate ? t('invoices.noLate') : t('invoices.empty')}
-          emptyHint={onlyLate ? t('invoices.noLateHint') : t('invoices.emptyHint')}
-          caption={t('invoices.title')}
-        >
-          {#snippet emptyAction()}
-            <button type="button" class="act" onclick={startCreate} disabled={clients.length === 0}>
+      {#if invoicesFailed && invoices.length === 0}
+        <!-- The line above already says what failed and offers the reload. -->
+      {:else if visibleInvoices.length === 0}
+        <div class="state-line">
+          <p><b>{onlyLate ? t('invoices.noLate') : t('invoices.empty')}</b></p>
+          <p>{onlyLate ? t('invoices.noLateHint') : t('invoices.emptyHint')}</p>
+          {#if !onlyLate}
+            <button type="button" onclick={startCreate} disabled={clients.length === 0}>
               {t('invoices.add')}
             </button>
-          {/snippet}
-          {#snippet head()}
-            <tr>
-              <th>{t('invoices.number')}</th>
-              <th>{t('invoices.client')}</th>
-              <th class="status-col">{t('invoices.status')}</th>
-              <th class="th-right">{t('invoices.total')}</th>
-              <th class="th-right"><span class="visually-hidden">{t('common.more')}</span></th>
-            </tr>
-          {/snippet}
-          {#snippet body()}
-            {#each visibleInvoices as inv (inv.id)}
-              <tr class:editing={editingId === inv.id}>
-                <td class="cell-number">
-                  <span class="inv-number">{inv.number}</span>
-                </td>
-                <td class="cell-client">
-                  <span class="client-name" title={inv.clientName}>{inv.clientName}</span>
-                  <span class="client-sub">
-                    {#if inv.projectName}
-                      {inv.projectName} ·
-                    {/if}
-                    {t('invoices.issued')}
-                    {inv.issuedAt}
-                  </span>
-                </td>
-                <td class="st-cell status-col">
-                  <StatusMark status={inv.status} />
-                  {#if inv.overdue}
-                    <span class="overdue-mark">{t('invoices.overdue')}</span>
-                  {/if}
-                </td>
-                <td class="td-right r-amt">
-                  <span class="curr-tag">{inv.currency}</span>
-                  <span class="amt-figure">{amount(inv.total, inv.currency)}</span>
-                </td>
-                <td class="table-actions">
-                  <!-- eslint-disable svelte/no-navigation-without-resolve -- API path, not a route -->
-                  <a
-                    class="act pdf-btn"
-                    href={invoiceApi.pdfUrl(inv.id)}
-                    target="_blank"
-                    rel="noopener"
-                    title="PDF"
-                  >
-                    {t('invoices.pdf')}
-                  </a>
-                  <!-- eslint-enable svelte/no-navigation-without-resolve -->
-
-                  {#if inv.status === 'draft'}
-                    <button class="act send-btn" onclick={() => setStatus(inv, 'sent')}>
-                      {t('invoices.send')}
-                    </button>
-                  {:else if inv.status === 'sent' || inv.status === 'paid'}
-                    <button class="act pay-btn" onclick={() => openPay(inv)}>
-                      {t('invoices.pay')}
-                    </button>
-                  {/if}
-
-                  <button class="act" onclick={() => startEdit(inv)}>
-                    {t('common.edit')}
+          {/if}
+        </div>
+      {:else}
+        <ol class="invoices">
+          {#each visibleInvoices as inv (inv.id)}
+            {@const when = dayMonth(inv.issuedAt)}
+            <li class="inv" class:editing={editingId === inv.id}>
+              <span class="when">{when.day}<em>{when.month}</em></span>
+              <span class="who">{inv.clientName}</span>
+              <span class="meta">
+                <span class="inv-number">{inv.number}</span>
+                {#if inv.projectName}
+                  · {inv.projectName}{/if}
+                {#if inv.overdue}<span class="late"> · {t('invoices.overdue')}</span>{/if}
+              </span>
+              <span class="state"><StatusMark status={inv.status} /></span>
+              <span class="amt">
+                <span class="curr-tag">{inv.currency}</span>{amount(inv.total, inv.currency)}
+              </span>
+              <span class="verbs">
+                {#if inv.status === 'draft'}
+                  <button type="button" class="act" onclick={() => setStatus(inv, 'sent')}>
+                    {t('invoices.send')}
                   </button>
-                  <button class="act danger" onclick={() => (pendingDelete = inv)}>
-                    {t('common.delete')}
+                {:else if inv.status === 'sent' || inv.status === 'paid'}
+                  <button type="button" class="act" onclick={() => openPay(inv)}>
+                    {t('invoices.pay')}
                   </button>
-                </td>
-              </tr>
-            {/each}
-          {/snippet}
-        </DataTable>
-      </div>
-      {#if visibleInvoices.length > 0}
+                {/if}
+                <details class="rowmenu">
+                  <summary aria-label="{t('common.more')} {inv.number}">⋯</summary>
+                  <div class="rowmenu-panel">
+                    <!-- eslint-disable svelte/no-navigation-without-resolve -- API path, not a route -->
+                    <a
+                      class="rowmenu-item"
+                      href={invoiceApi.pdfUrl(inv.id)}
+                      target="_blank"
+                      rel="noopener"
+                    >
+                      {t('invoices.pdf')}
+                    </a>
+                    <!-- eslint-enable svelte/no-navigation-without-resolve -->
+                    <button type="button" class="rowmenu-item" onclick={() => startEdit(inv)}>
+                      {t('common.edit')}
+                    </button>
+                    <button
+                      type="button"
+                      class="rowmenu-item danger"
+                      onclick={() => (pendingDelete = inv)}
+                    >
+                      {t('common.delete')}
+                    </button>
+                  </div>
+                </details>
+              </span>
+            </li>
+          {/each}
+        </ol>
+
         <!-- The balance closes the ledger: one line per currency, never a sum. -->
         <div class="ledger-total">
           <span class="visually-hidden">{t('invoices.ledgerTotal')}</span>
@@ -506,12 +494,11 @@
             </div>
           {/each}
         </div>
-        <p class="scroll-hint">{t('common.scrollHint')}</p>
       {/if}
     {/if}
   </section>
 
-  <!-- DESKTOP FORM PANEL: the same top rule as the ledger it sits beside -->
+  <!-- THE FORM: beside the ledger when the sheet has room, in the dialog when it does not -->
   <aside class="panel form-panel">
     {@render invoiceFormSnippet()}
   </aside>
@@ -791,16 +778,14 @@
 </Modal>
 
 <style>
-  /* Table on the left, the form on its own column when there is room. */
-  .crud-layout {
-    display: grid;
+  /* The ledger takes the sheet. The form stands beside it only where 22rem
+     costs the rows nothing; below that the same form opens in the dialog. */
+  .band.content-band {
     grid-template-columns: minmax(0, 1fr) 22rem;
-    gap: var(--fr-s6);
-    align-items: start;
   }
 
   @media (max-width: 1420px) {
-    .crud-layout {
+    .band.content-band {
       grid-template-columns: minmax(0, 1fr);
     }
 
@@ -817,93 +802,76 @@
   .ledger-controls {
     display: flex;
     align-items: baseline;
-    gap: var(--fr-s5);
+    gap: var(--fr-s4);
     flex-wrap: wrap;
   }
 
-  .ledger-scroll {
-    min-width: 0;
+  /* A ledger of invoices: the day, the client with its facts, the state word,
+     the money, and at the row's end the one verb the row offers. */
+  .invoices {
+    border-top: 1px solid var(--fr-grey);
+  }
+
+  .inv {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) 88px auto;
+    grid-template-areas:
+      'd n s a'
+      'd m s v';
+    column-gap: var(--fr-s4);
+    align-items: baseline;
+    padding-block: var(--fr-s2);
+    border-bottom: 1px solid var(--fr-grey);
+  }
+
+  .inv:last-child {
+    border-bottom: 0;
+  }
+
+  .inv:hover {
+    background: var(--fr-grey);
+  }
+
+  /* The row being edited stays marked after the pointer leaves it. */
+  .inv.editing .who {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+
+  .inv .state {
+    grid-area: s;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .inv .verbs {
+    grid-area: v;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--fr-s3);
+    font-size: var(--fr-t-label);
+  }
+
+  .inv .amt {
+    white-space: nowrap;
   }
 
   .inv-number {
-    font-family: var(--font-mono);
-    font-size: var(--fr-t-label);
-    color: var(--fr-ink);
-    white-space: nowrap;
-  }
-
-  .cell-client {
-    min-width: 0;
-  }
-
-  .client-name {
-    display: block;
-    max-width: 22rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: var(--fr-ink);
-  }
-
-  .client-sub {
-    display: block;
-    margin-top: 2px;
-    font-size: var(--fr-t-label);
-    color: var(--fr-muted);
-  }
-
-  .st-cell {
-    white-space: nowrap;
-  }
-
-  /* The one red string on the screen, and it says the word. No pill: on this
-     sheet a rounded fill is a second design language. */
-  .overdue-mark {
-    display: block;
-    width: fit-content;
-    margin-top: 2px;
-    font-size: var(--fr-t-label);
-    font-weight: 600;
-    color: var(--mark);
-  }
-
-  .r-amt {
-    white-space: nowrap;
     font-variant-numeric: tabular-nums;
+    color: var(--fr-ink);
+  }
+
+  .late {
+    color: var(--mark);
+    font-weight: 600;
   }
 
   .curr-tag {
     font-size: var(--fr-t-label);
     color: var(--fr-muted);
     margin-right: 0.45em;
-  }
-
-  .amt-figure {
-    font-variant-numeric: tabular-nums;
-  }
-
-  .th-right,
-  .td-right {
-    text-align: right;
-  }
-
-  .table-actions {
-    white-space: nowrap;
-    text-align: right;
-    font-size: var(--fr-t-label);
-  }
-
-  /* Row actions stay words: a wall of boxes inside a ledger is noise. */
-  .table-actions .act {
-    margin-left: var(--fr-s3);
-  }
-
-  .table-actions .act:first-child {
-    margin-left: 0;
-  }
-
-  .table-actions .act.danger:hover:not(:disabled) {
-    color: var(--mark);
   }
 
   /* The balance: label left of the figure, right-aligned under the money column. */
@@ -1159,7 +1127,6 @@
   }
 
   @media (pointer: coarse) {
-    .pdf-btn,
     .item-remove-btn,
     .add-item-btn {
       min-height: 44px;
@@ -1196,74 +1163,45 @@
       min-height: var(--control-touch);
     }
 
-    /* Phone: the row reflows into number + client + status left, total top
-       right, actions bottom right. No card, no rule. */
-    .ledger-scroll :global(table),
-    .ledger-scroll :global(table thead),
-    .ledger-scroll :global(table tbody) {
-      display: block;
-      width: 100%;
-    }
-
-    .ledger-scroll :global(table thead) {
-      display: none;
-    }
-
-    .ledger-scroll :global(table tbody tr) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
+    /* Phone: the row keeps the day on the left and stacks the rest beside it.
+       No card, no rule beyond the one under the row. */
+    .inv {
+      grid-template-columns: 48px minmax(0, 1fr) auto;
       grid-template-areas:
-        'number total'
-        'client status'
-        'actions actions';
-      column-gap: var(--fr-s4);
-      row-gap: var(--fr-s1);
-      padding: var(--fr-s4) 0;
+        'd n s'
+        'd m s'
+        'd a a'
+        'd v v';
+      column-gap: var(--fr-s3);
+      row-gap: 2px;
+      padding-block: var(--fr-s3);
     }
 
-    .ledger-scroll :global(table tbody td) {
-      display: block;
-      padding: 0;
-      border: 0;
+    .inv .meta {
+      white-space: normal;
     }
 
-    .ledger-scroll :global(td.cell-number) {
-      grid-area: number;
-    }
-
-    .ledger-scroll :global(td.cell-client) {
-      grid-area: client;
-    }
-
-    .ledger-scroll :global(td.st-cell) {
-      grid-area: status;
-      text-align: right;
-    }
-
-    .ledger-scroll :global(td.r-amt) {
-      grid-area: total;
-    }
-
-    .ledger-scroll :global(td.table-actions) {
-      grid-area: actions;
+    .inv .amt {
+      grid-area: a;
       text-align: left;
+      margin-top: var(--fr-s1);
+    }
+
+    .inv .verbs {
+      grid-area: v;
+      justify-content: flex-start;
       margin-top: var(--fr-s2);
     }
 
-    .ledger-scroll :global(td.table-actions .act) {
-      margin-left: 0;
-      margin-right: var(--fr-s4);
+    /* Here the verbs sit at the left edge, so the panel must open to the right
+       of the button. Anchored right, it would leave the viewport. */
+    .inv .rowmenu-panel {
+      left: 0;
+      right: auto;
     }
 
     .ledger-total {
       align-items: flex-start;
     }
-  }
-
-  .scroll-hint {
-    display: none;
-    margin: var(--fr-s2) 0 0;
-    font-size: var(--fr-t-label);
-    color: var(--fr-muted);
   }
 </style>

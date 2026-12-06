@@ -245,12 +245,11 @@ press. Entrance tidak pernah 140ms; umpan balik mikro tidak pernah 240ms.
 
 ## 8. Komponen
 
-- **PageHeader**: judul di `--fs-h2` + sub-line + slot aksi. Dasar 2px tinta.
 - **Figure**: satu angka per layar, `--fs-figure`, mono tabular, label kecil di atas.
-- **LedgerIndex** (di `/work`): baris bergaris (nama di `--fs-body` 600, meta mono
-  `--fs-data`, hairline antar baris), baris aktif ditandai rule aksen di kiri.
-- **DataTable**: header mono kecil, rule di atas header, garis struktur; `scope="col"`
-  dan `<caption>` opsional.
+- **LedgerIndex** (di `/work`): baris bergaris (nama di `--fs-body` 500, meta mono
+  `--fs-data`, hairline antar baris), baris aktif ditandai bobot tinta, bukan isian.
+- **Register table**: header sentence case di `--fr-t-label`, satu rule tebal di atas
+  dan hairline antar baris; angka rata kanan, tabular.
 - **FormField**: label kecil + kontrol + hint.
 - **Sheet** (mobile) / **Panel** (desktop): form. Panel bukan kotak berbingkai.
 - **Modal**: focus trap, Escape, `role=dialog`, satu-satunya tempat bayangan tegas.

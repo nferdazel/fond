@@ -52,7 +52,25 @@
     const path = page.url.pathname;
     return href === '/' ? path === '/' : path === href || path.startsWith(href + '/');
   }
+
+  /* A row menu is a <details>: it closes on its own summary, but not on Escape
+     or on a click elsewhere. Both behaviours belong to the shell, so every
+     page that uses `.rowmenu` gets them and no page repeats the code. */
+  function onShellKeydown(e: KeyboardEvent) {
+    if (e.key !== 'Escape') return;
+    const open = document.querySelector<HTMLDetailsElement>('.rowmenu[open]');
+    if (open) open.open = false;
+  }
+
+  function onShellClick(e: MouseEvent) {
+    const target = e.target as Element | null;
+    document.querySelectorAll<HTMLDetailsElement>('.rowmenu[open]').forEach((menu) => {
+      if (!target || !menu.contains(target)) menu.open = false;
+    });
+  }
 </script>
+
+<svelte:window onkeydown={onShellKeydown} onclick={onShellClick} />
 
 {#if !auth.ready}
   <div class="boot band-label">{t('app.loading')}</div>

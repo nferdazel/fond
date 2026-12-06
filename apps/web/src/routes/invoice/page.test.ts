@@ -165,3 +165,40 @@ describe('invoice ledger money', () => {
     expect(figures[1]).toMatch(/1,000\.50/);
   });
 });
+
+describe('invoice ledger states', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('names the failed read in the panel and keeps the count unknown', async () => {
+    cache.clear();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/api/invoices'))
+          return new Response(JSON.stringify({ error: 'db down' }), { status: 500 });
+        if (url.includes('/api/clients'))
+          return new Response(JSON.stringify(clients), { status: 200 });
+        if (url.includes('/api/payments')) return new Response('[]', { status: 200 });
+        return new Response('{}', { status: 200 });
+      })
+    );
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: false,
+      media: q,
+      addEventListener() {},
+      removeEventListener() {}
+    }));
+
+    const { container } = render(InvoicePage);
+
+    // A failed invoice read must not print "0 invoices": the page does not know.
+    await waitFor(() => expect(container.textContent).toContain('Invoices could not be loaded.'));
+    expect(container.textContent).not.toContain('0 invoices');
+    // The empty state would claim the ledger is empty, which is a second lie.
+    expect(container.textContent).not.toContain('No invoices yet');
+  });
+});

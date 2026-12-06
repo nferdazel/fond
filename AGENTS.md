@@ -35,7 +35,7 @@ apps/web/src/
 │   ├── types.ts        Tipe API (mencerminkan bentuk JSON backend)
 │   ├── <modul>.ts      Fungsi data per modul (listClients, createClient, ...)
 │   └── auth.svelte.ts  Store auth (runes)
-├── components/         Komponen UI generik (DataTable, FormField, ...)
+├── components/         Komponen UI generik (FormField, ConfirmDialog, ...)
 └── routes/             Halaman (SvelteKit)
 ```
 
@@ -46,10 +46,8 @@ apps/web/src/
 - **Jangan SSR**; aplikasi client-side (`ssr=false`).
 
 ### Komponen generik (kurangi duplikasi)
-- `DataTable` — tabel data (kolom, baris, aksi).
 - `FormField` — label + kontrol + pesan error.
 - `ErrorBanner` — pesan error seragam.
-- `PageHeader` — judul halaman + aksi.
 - `ConfirmDialog` — pengganti `confirm()` bawaan browser.
 - `Modal` — dialog generik.
 - `Stat` — kartu label+nilai (KPI), opsi link/accent/danger + slot.
@@ -60,7 +58,7 @@ apps/web/src/
 
 Halaman CRUD mengikuti pola seragam:
 1. Muat data (`onMount`).
-2. Daftar via `DataTable` + tombol aksi (Ubah/Hapus).
+2. Daftar dirender sebagai baris bergaris di dalam `.panel`, bukan tabel kartu.
 3. Form tambah/ubah di samping (`FormField`).
 4. Error via `ErrorBanner`; konfirmasi hapus via `ConfirmDialog`.
 5. Setelah mutasi → muat ulang.

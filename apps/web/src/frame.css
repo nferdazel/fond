@@ -747,6 +747,74 @@
   line-height: 1.4;
 }
 
+/* ── a table inside a panel reads as a register, not as a spreadsheet ──────── */
+/* The head labels sit under one ink rule and the rows keep the ledger's
+   hairline, so a table and a row list are the same object at different widths. */
+.shell table th {
+  border-bottom: 1px solid var(--fr-ink);
+}
+
+/* ── a row menu: the only control that hides its items ────────────────────── */
+/* A destructive action per row does not earn a visible box: it lives behind
+   one word, so the row reads as a record and not as a toolbar. The panel is a
+   floating object, so it is the one place inside the sheet that may fill. */
+.shell .rowmenu {
+  position: relative;
+}
+.shell .rowmenu > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 var(--fr-s1);
+  color: var(--fr-muted);
+  font-size: var(--fr-t-body);
+  line-height: 1;
+  cursor: pointer;
+  list-style: none;
+}
+.shell .rowmenu > summary::-webkit-details-marker {
+  display: none;
+}
+.shell .rowmenu[open] > summary,
+.shell .rowmenu > summary:hover {
+  color: var(--fr-ink);
+}
+.shell .rowmenu-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  min-width: 9rem;
+  padding: var(--fr-s1);
+  background: var(--fr-white);
+  border: 1px solid var(--fr-ink);
+  box-shadow: var(--shadow-float);
+}
+.shell .rowmenu-item {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 32px;
+  padding: var(--fr-s1) var(--fr-s2);
+  font-size: var(--fr-t-label);
+  font-weight: 500;
+  text-align: left;
+  color: var(--fr-ink);
+}
+.shell .rowmenu-item:hover {
+  background: var(--fr-grey);
+}
+.shell .rowmenu-item.danger:hover {
+  color: var(--mark);
+}
+@media (pointer: coarse) {
+  .shell .rowmenu > summary {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 /* ── states: loading, error, empty. No fill, no card; a rule and a sentence. ── */
 .shell .state-line {
   font-size: var(--fr-t-body);
@@ -1031,6 +1099,10 @@
 /* Touch: the frame's controls get a thumb-sized box. */
 @media (pointer: coarse) {
   .rail__action {
+    min-height: 44px;
+  }
+  /* A verb is still a tap target on a phone, even when it is only a word. */
+  .shell .act {
     min-height: 44px;
   }
   .shell .state-line button {
