@@ -8,10 +8,10 @@
 # Isi `(app_fond)` sama dengan blok handle di berkas ini; `(security)` sudah
 # memuat HSTS, nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy.
 #
-# BEDA YANG BELUM DITERAPKAN: `(app_fond)` di host masih mengirim
-# `Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; ..."`.
-# Blok di bawah adalah target (CSP ketat lewat <meta> + header hanya direktif
-# non-script). Menggantinya butuh edit manual di host.
+# Catatan: header CSP di `(app_fond)` host sudah diganti ke bentuk ini pada
+# 2026-12-06 (sebelumnya masih `script-src 'self' 'unsafe-inline'`). Script
+# policy dikirim SvelteKit sebagai <meta> (mode hash), jadi hash bootstrap yang
+# berubah tiap build tidak perlu ditulis mati di sini.
 #
 # API di-reverse-proxy; web dilayani container nginx di loopback 8094, image-nya
 # ditarik dan diverifikasi deploy script. Rollback flip: ganti blok `handle`
@@ -20,6 +20,12 @@
 
 fond.qouver.com {
 	encode zstd gzip
+
+	# Token heartbeat adalah capability di path: siapa pun yang bisa membaca
+	# access log bisa menandai monitor up atau down. Path ini saja yang tidak
+	# dicatat; permintaan lain tetap tercatat. Di host ia berada di `(app_fond)`.
+	@fond_heartbeat path /api/monitor-heartbeat/*
+	log_skip @fond_heartbeat
 
 	# Health publik: satu-satunya permukaan kesehatan yang boleh ditembak dari luar.
 	handle /healthz {
