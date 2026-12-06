@@ -12,6 +12,71 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+### Added
+
+- `FOND_TRUSTED_PROXY_CIDRS`: comma separated CIDR list of peers that may set
+  `CF-Connecting-IP` / `X-Forwarded-For`. The API runs in a container, so the
+  peer is the pasta gateway (`10.89.0.0/24`), not loopback: without this value
+  the Cloudflare header was ignored and the login throttle became one global
+  bucket, so one attacker could lock the owner out for a minute.
+- `checks.inactive` in `/api/summary`: the number of monitors the owner switched
+  off, reported apart from the active count instead of being counted as down.
+- `Cache-Control: no-store` on every API response that does not set its own, so
+  a logged-out browser cannot re-show a cached panel.
+- `X-Robots-Tag: noindex, nofollow` on every web response: the panel is private,
+  and a crawler that finds the login page keeps the URL in an index.
+- `ops/logrotate/fond.conf`: weekly rotation of `logs/deploy.log`, which the
+  deploy script appends to and never truncates.
+
+### Changed
+
+- The text face (`Public Sans`) loads with `font-display: swap` and both faces
+  are preloaded. `block` left every sentence invisible for about 1.7 s on a slow
+  link.
+- `Intl.NumberFormat` instances are cached per locale, currency and digits. The
+  ledger built one per call, about 30 us each, for every row and balance line.
+- The invoice ledger foot is a table of two labelled figures per currency,
+  Outstanding and Paid, derived from payments. It used to print one unlabelled
+  sum of every invoice total, including paid ones.
+- `incomeIdr` skips payments attached to a void invoice: a cancelled invoice is
+  not revenue. Cash payments with no invoice still count.
+
+### Fixed
+
+- Login throttle was global, not per client, because `isTrustedProxy` accepted
+  loopback only while the container peer is the pasta gateway.
+- The checks block counted inactive monitors in `monitors` and `up`, so a
+  retired host lowered the coverage figure with no outage behind it.
+- The checks query scanned every `check_result` row on each dashboard load
+  (production: 111 ms, 6 MB external merge) on a single-threaded process. It is
+  memoised for 60 seconds; retention bounds the table near 260k rows.
+- Pay was offered on a `paid` invoice and prefilled the full total, so one click
+  recorded a second full payment. It is hidden when nothing is owed, and the
+  dialog prefills what is still owed, computed from payments.
+- The payment amount input used `step="100"`, so the browser rejected 2220 and
+  any USD amount with cents. It is `step="0.01"`.
+- A payment to a void invoice was stored, changed no status and still raised the
+  income figure. It now answers `409 invoice is already voided`.
+- `project.status` accepted free text, so `completed` and `done` both existed and
+  `activeProjects` counted finished work as active. Only `active`, `paused` and
+  `done` are accepted now.
+- `Modal` captured the first `onClose` in its focus trap, so Escape ran a stale
+  handler after the parent re-rendered.
+- Pre-deploy dumps landed as `0644` in a `0755` directory, readable by every user
+  on the host: they hold client PII, invoices and payments. The script now sets
+  `umask 077` and tightens an existing directory.
+- The heartbeat token appeared in plaintext in the Caddy access log (578 lines),
+  and a log reader could mark a monitor up or down. The path is now skipped by
+  `log_skip`, and both leaked tokens were rotated.
+- The `(app_fond)` CSP header still carried `script-src 'unsafe-inline'` while
+  the page policy is hash-based from `<meta>`. The header now carries only the
+  directives `<meta>` cannot.
+- `fond_app` was the owner of the `fond` database and held `CREATE`, `TRUNCATE`,
+  `REFERENCES` and `TRIGGER` on all 17 tables. `fond_migrator` now owns the
+  database and runs migrations; the runtime role keeps DML only. A `CREATE
+  TABLE` from the runtime role answers `permission denied`.
+- Payment action markup nested `details` and `div` inside a `span`.
+
 ## [0.5.0] - 2026-11-26
 
 ### Added
