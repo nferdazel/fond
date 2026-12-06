@@ -8,13 +8,29 @@
 
 import { i18n } from './i18n.svelte';
 
+/**
+ * One formatter per (locale, currency, digits). Building an Intl.NumberFormat
+ * costs about 30 µs, and the ledger calls these helpers for every row and every
+ * balance line, so a whole page would rebuild the same formatters dozens of
+ * times per render. The key includes the locale because the app can change it.
+ */
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
+function numberFormat(key: string, make: () => Intl.NumberFormat): Intl.NumberFormat {
+  const cached = numberFormats.get(key);
+  if (cached) return cached;
+  const format = make();
+  numberFormats.set(key, format);
+  return format;
+}
+
 /** Decimal places the currency actually uses (2 for USD, 0 for IDR). */
 export function currencyDigits(currency: string): number {
+  const locale = i18n.intlLocale();
   try {
     return (
-      new Intl.NumberFormat(i18n.intlLocale(), {
-        style: 'currency',
-        currency
+      numberFormat(`digits|${locale}|${currency}`, () => {
+        return new Intl.NumberFormat(locale, { style: 'currency', currency });
       }).resolvedOptions().maximumFractionDigits ?? 2
     );
   } catch {
@@ -25,18 +41,22 @@ export function currencyDigits(currency: string): number {
 /** Digits only, in the currency's own decimals: `32,190,000`, `400.00`. */
 export function amount(value: number, currency: string): string {
   const digits = currencyDigits(currency);
-  return new Intl.NumberFormat(i18n.intlLocale(), {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits
+  const locale = i18n.intlLocale();
+  return numberFormat(`amount|${locale}|${currency}|${digits}`, () => {
+    return new Intl.NumberFormat(locale, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits
+    });
   }).format(Number.isFinite(value) ? value : 0);
 }
 
 /** Amount with its currency mark: `Rp32,190,000`, `$400.00`. */
 export function money(value: number, currency: string): string {
+  const locale = i18n.intlLocale();
   try {
-    return new Intl.NumberFormat(i18n.intlLocale(), { style: 'currency', currency }).format(
-      Number.isFinite(value) ? value : 0
-    );
+    return numberFormat(`money|${locale}|${currency}`, () => {
+      return new Intl.NumberFormat(locale, { style: 'currency', currency });
+    }).format(Number.isFinite(value) ? value : 0);
   } catch {
     return `${currency} ${amount(value, currency)}`;
   }
