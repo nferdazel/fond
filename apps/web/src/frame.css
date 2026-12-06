@@ -33,7 +33,10 @@
   font-family: 'Public Sans';
   font-style: normal;
   font-weight: 100 900;
-  font-display: block;
+  /* The text face must never hide a sentence: on a slow link, `block` kept the
+     whole page blank for about 1.7 s. The display face above stays `block`
+     because the wordmark is one short word and a swap would reflow it. */
+  font-display: swap;
   src: url('/fonts/public-sans-var.woff2') format('woff2');
 }
 

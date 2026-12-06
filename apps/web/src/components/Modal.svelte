@@ -13,7 +13,13 @@
 
   let panelEl: HTMLDivElement | undefined = $state();
 
-  const trap = createFocusTrap(() => panelEl, onClose);
+  // The trap keeps one handler for the life of the dialog, but `onClose` is a
+  // prop that the parent may replace on any render. Forward to the latest one
+  // instead of capturing the first, so Escape always runs the current close.
+  const trap = createFocusTrap(
+    () => panelEl,
+    () => onClose()
+  );
 
   $effect(() => {
     if (open) {

@@ -6,6 +6,17 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="description" content="fond: internal panel for freelance work and server operations." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- The two faces the frame needs before first paint. Both are self-hosted
+         and same-origin, so the preload needs no `crossorigin` beyond the font
+         CORS mode the browser already uses for a same-origin fetch. -->
+    <link
+      rel="preload"
+      href="/fonts/public-sans-var.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="preload" href="/fonts/anton-latin.woff2" as="font" type="font/woff2" crossorigin />
     <script>
       // Set the theme before render so a wrong theme never flashes.
       (function () {
