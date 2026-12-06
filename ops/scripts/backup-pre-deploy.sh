@@ -15,6 +15,11 @@
 # secara fail-closed.
 set -euo pipefail
 
+# Dump ini memuat PII klien, invoice dan pembayaran. Tanpa umask, `>` membuat
+# berkas 0644 dan direktori 0755: terbaca user lain di host. Ditemukan
+# 2026-12-06 pada empat dump lama di qouver1, lalu dirapatkan manual.
+umask 077
+
 REV="${1:-manual}"
 BACKUP_ROOT="${FOND_BACKUP_ROOT:-/srv/qouver/backups}"
 DEST_DIR="$BACKUP_ROOT/pre-deploy"
@@ -23,6 +28,9 @@ PG_SUPERUSER="${FOND_PG_SUPERUSER:-qouver}"
 DB_NAME="${FOND_DB_NAME:-fond}"
 
 mkdir -p "$DEST_DIR"
+# `umask` hanya mengatur berkas baru; direktori yang sudah ada tetap 0755.
+# Kencangkan juga supaya isi lama tidak terbaca user lain di host.
+chmod 700 "$DEST_DIR"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 out="$DEST_DIR/${REV}-${stamp}.dump"
 echo "==> pre-deploy dump $DB_NAME -> $out"
