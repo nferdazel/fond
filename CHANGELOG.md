@@ -12,6 +12,8 @@ not reconstructed here; the git history is the record for it.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-06
+
 ### Added
 
 - `FOND_TRUSTED_PROXY_CIDRS`: comma separated CIDR list of peers that may set
