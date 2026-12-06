@@ -42,6 +42,13 @@ type
   ChecksRow* = object
     ## Angka panel coverage dari tabel `check_result`.
     monitors*, up*: int64
+      ## Hanya monitor AKTIF. Monitor yang dimatikan pemilik tidak dicek lagi,
+      ## jadi hasil terakhirnya bisa berumur berhari-hari: menghitungnya membuat
+      ## rasio turun karena host yang sudah dipensiunkan, bukan karena ada yang
+      ## mati. Jumlahnya dipisah ke `inactive`.
+    inactive*: int64
+      ## Monitor dengan `active = false`, dilaporkan terpisah supaya panel bisa
+      ## jujur soal apa yang tidak dihitung.
     lastRunAt*: Option[string]
     observedHours*, windowHours*: string
       ## Teks numeric apa adanya, dua desimal: `7.58`, `192.39`. Dua desimal
@@ -60,8 +67,15 @@ proc countInvoicesByStatus*(db: Db, status: string): int64 =
 
 proc incomeIdr*(db: Db): string =
   ## `COALESCE(SUM(amount_idr),0)` dari pembayaran — teks numeric apa adanya.
-  db.queryOne("SELECT COALESCE(SUM(amount_idr),0) AS income FROM payment")
-    .get.str("income")
+  ##
+  ## Pembayaran pada invoice `void` tidak dihitung: invoice itu dibatalkan, jadi
+  ## uangnya bukan pendapatan. Tanpa filter ini, membatalkan invoice tidak
+  ## mengubah pendapatan sama sekali. Pembayaran tanpa invoice (kas bebas) tetap
+  ## dihitung — LEFT JOIN mempertahankan baris dengan `invoice_id` NULL.
+  db.queryOne(
+    "SELECT COALESCE(SUM(p.amount_idr),0) AS income FROM payment p " &
+    "LEFT JOIN invoice i ON i.id = p.invoice_id " &
+    "WHERE i.id IS NULL OR i.status <> 'void'").get.str("income")
 
 proc activeProjects*(db: Db): seq[ProjectRow] =
   ## Project yang belum selesai, urut nama, maksimum 8 (parity LIMIT 8).
@@ -112,8 +126,12 @@ proc openInvoiceRows*(db: Db): seq[InvoiceRow] =
       total: row.str("total"))
 
 proc checksRow*(db: Db): ChecksRow =
-  ## Register cek: jumlah monitor, monitor yang hasil terakhirnya up, cek
-  ## terakhir, dan cakupan waktu.
+  ## Register cek: jumlah monitor AKTIF, monitor aktif yang hasil terakhirnya
+  ## up, jumlah monitor nonaktif, cek terakhir, dan cakupan waktu.
+  ##
+  ## `monitors`/`up` hanya menghitung `active = true`. Monitor nonaktif berhenti
+  ## dicek, jadi hasil terakhirnya bisa berumur berhari-hari dan bukan bukti apa
+  ## pun; jumlahnya dilaporkan di `inactive` supaya selisihnya terlihat.
   ##
   ## `observedHours` = waktu yang benar-benar teramati: menit yang punya minimal
   ## satu `check_result` dibagi 60, **bukan** banyak baris. Satu bucket jam akan
@@ -124,11 +142,12 @@ proc checksRow*(db: Db): ChecksRow =
   ## produksi UTC). Keduanya numeric teks dua desimal.
   let row = db.queryOne(
     "SELECT " &
-    "(SELECT count(*) FROM monitor) AS monitors, " &
+    "(SELECT count(*) FROM monitor WHERE active) AS monitors, " &
     "(SELECT count(*) FROM monitor m LEFT JOIN LATERAL (" &
     "  SELECT up FROM check_result c WHERE c.monitor_id = m.id " &
     "  ORDER BY c.checked_at DESC, c.id DESC LIMIT 1) r ON true " &
-    " WHERE r.up) AS up, " &
+    " WHERE m.active AND r.up) AS up, " &
+    "(SELECT count(*) FROM monitor WHERE NOT active) AS inactive, " &
     tsSql("(SELECT max(checked_at) FROM check_result)") & " AS last_run_at, " &
     "COALESCE(round((SELECT count(DISTINCT date_trunc('minute', " &
     "  checked_at AT TIME ZONE 'UTC'))::numeric / 60 FROM check_result), 2), 0.0) " &
@@ -140,6 +159,7 @@ proc checksRow*(db: Db): ChecksRow =
   ChecksRow(
     monitors: int64(row.intv("monitors")),
     up: int64(row.intv("up")),
+    inactive: int64(row.intv("inactive")),
     lastRunAt: row.optStr("last_run_at").map(formatTimestamp),
     observedHours: row.str("observed_hours"),
     windowHours: row.str("window_hours"))

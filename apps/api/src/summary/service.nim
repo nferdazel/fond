@@ -6,7 +6,7 @@
 ##
 ## Uang tetap desimal (`money.nim`), tidak pernah float.
 
-import std/[algorithm, tables]
+import std/[algorithm, tables, times]
 
 import ../db
 import ../money
@@ -16,6 +16,37 @@ export repository
 const displayLimit* = 8
   ## Daftar `openInvoices` tetap delapan baris seperti sebelumnya; `outstanding`
   ## menjumlahkan SEMUA invoice draft/sent.
+
+const checksMemoTtlSec* = 60.0
+  ## Umur memo blok `checks`. Satu kueri `checksRow` memindai seluruh
+  ## `check_result` (produksi: 111 ms, external merge 6 MB). Proses ini
+  ## single-thread, jadi setiap muat Overview memblokir SSE dan scheduler.
+  ## Retensi (`FOND_MONITOR_RETENTION_DAYS`, default 14) membatasi tabel sekitar
+  ## 260 ribu baris, jadi memo ini soal muat berulang, bukan pertumbuhan.
+  ## Data monitor berubah paling cepat per menit, jadi 60 detik tidak menipu.
+
+var
+  checksMemoValid = false
+  checksMemoAt: float
+  checksMemoRow: ChecksRow
+
+proc resetChecksMemo*() =
+  ## Dipakai test: skema direset antar-test, jadi nilai memo lama harus dibuang.
+  {.cast(gcsafe).}:
+    checksMemoValid = false
+
+proc checksBlock*(db: Db, ttlSec = checksMemoTtlSec,
+    nowTs = epochTime()): ChecksRow =
+  ## `checksRow` dengan memo proses-lokal. `ttlSec` dan `nowTs` bisa diisi test.
+  ## Akses global ber-GC lewat `cast(gcsafe)` — pola yang sama dipakai
+  ## `http.nim` dan `monitor/stream.nim` untuk state proses.
+  {.cast(gcsafe).}:
+    if checksMemoValid and nowTs - checksMemoAt < ttlSec:
+      return checksMemoRow
+    result = db.checksRow()
+    checksMemoRow = result
+    checksMemoAt = nowTs
+    checksMemoValid = true
 
 type
   OpenInvoice* = object
@@ -119,4 +150,4 @@ proc loadSummary*(db: Db): Summary =
     activeProjects: db.activeProjects(),
     openInvoices: open[0 ..< min(open.len, displayLimit)],
     outstanding: outstandingOf(open),
-    checks: db.checksRow())
+    checks: db.checksBlock())

@@ -79,6 +79,9 @@ proc buatCek(monitorId: int64, menitLalu: int, up: bool) =
 suite "ringkasan (summary)":
   setup:
     resetSchema(db)
+    # Skema direset tiap test, jadi memo checks dari test sebelumnya harus
+    # dibuang. Tanpa ini test kedua membaca angka DB lama.
+    resetChecksMemo()
 
   test "hitung klien, project, status invoice, dan pendapatan IDR":
     let c1 = buatKlien("PT Alpha")
@@ -125,6 +128,22 @@ suite "ringkasan (summary)":
     check s.activeProjects.len == 8
     check s.activeProjects[0].name == "Proyek 01"
     check s.activeProjects[7].name == "Proyek 08"
+
+  test "incomeIdr tidak menghitung pembayaran pada invoice void":
+    let c = buatKlien("PT Batal")
+    let invVoid = buatInvoice(c, "INV-2026-0010", "void", "2026-01-01")
+    buatPembayaran(invVoid, "500000.00")
+    let invSent = buatInvoice(c, "INV-2026-0011", "sent", "2026-01-01")
+    buatPembayaran(invSent, "250000.00")
+    # Pembayaran kas tanpa invoice (invoice_id NULL) tetap pendapatan.
+    discard db.exec(
+      "INSERT INTO payment (invoice_id, paid_at, amount, currency, " &
+      "exchange_rate, amount_idr) VALUES (NULL, CURRENT_DATE, 100.00, " &
+      "'IDR', 1, 100.00)")
+
+    let s = loadSummary(db)
+    # 250000 + 100 kas; 500000 pada invoice void tidak dihitung.
+    check s.incomeIdr == "250100.00"
 
   test "invoice tanpa item dan tanpa pembayaran dihitung nol, bukan kosong":
     let c = buatKlien("PT Kosong")
@@ -253,7 +272,8 @@ suite "ringkasan (summary)":
         check inv.lateDays > 0
 
   test "checks: observedHours dihitung dari jam teramati, bukan count baris":
-    let dasar = db.queryOne("SELECT count(*) AS n FROM monitor").get.intv("n")
+    let dasar = db.queryOne(
+      "SELECT count(*) AS n FROM monitor WHERE active").get.intv("n")
     let m1 = buatMonitor("Monitor Satu")
     discard buatMonitor("Monitor Dua", active = false)
     # Tiga cek di menit yang sama = satu menit teramati, bukan tiga.
@@ -262,8 +282,11 @@ suite "ringkasan (summary)":
     # Menit lain: total dua menit teramati.
     buatCek(m1, 59, false)
 
+    resetChecksMemo()
     let s = loadSummary(db)
-    check s.checks.monitors == dasar + 2
+    # Hanya monitor AKTIF yang dihitung; yang dimatikan dilaporkan terpisah.
+    check s.checks.monitors == dasar + 1
+    check s.checks.inactive == 1
     # Terakhir dicek = monitor yang up terakhir; m1 cek terakhirnya down.
     check s.checks.up == 0
     check s.checks.lastRunAt.isSome
@@ -273,8 +296,46 @@ suite "ringkasan (summary)":
     # Jarak cek pertama..terakhir = 1 menit → 0.02 jam.
     check s.checks.windowHours == "0.02"
 
+  test "checks: monitor nonaktif tidak masuk monitors/up, tetap di inactive":
+    let dasarAktif = db.queryOne(
+      "SELECT count(*) AS n FROM monitor WHERE active").get.intv("n")
+    let m1 = buatMonitor("Monitor Aktif")
+    buatCek(m1, 1, true)
+    let m2 = buatMonitor("Monitor Mati", active = false)
+    # Hasil terakhir monitor nonaktif adalah UP, tapi ia tidak boleh menaikkan
+    # rasio: tidak ada yang mengeceknya lagi.
+    buatCek(m2, 1, true)
+
+    resetChecksMemo()
+    let s = loadSummary(db)
+    check s.checks.monitors == dasarAktif + 1
+    check s.checks.up == 1
+    check s.checks.inactive == 1
+
+  test "checks: memo 60 detik, panggilan kedua tidak menjalankan kueri lagi":
+    let dasar = db.queryOne(
+      "SELECT count(*) AS n FROM monitor WHERE active").get.intv("n")
+    let m1 = buatMonitor("Monitor Memo")
+    buatCek(m1, 1, true)
+
+    resetChecksMemo()
+    let a = checksBlock(db, 60.0, nowTs = 1000.0)
+    check a.monitors == dasar + 1
+    check a.inactive == 0
+
+    # Ubah data; dalam jendela memo, hasil lama harus dikembalikan. Kalau kueri
+    # jalan lagi, monitor ini akan terlihat dan test merah.
+    discard buatMonitor("Monitor Baru")
+    let b = checksBlock(db, 60.0, nowTs = 1030.0)
+    check b.monitors == dasar + 1
+
+    # Lewat jendela: kueri jalan lagi dan data baru terlihat.
+    let c = checksBlock(db, 60.0, nowTs = 1061.0)
+    check c.monitors == dasar + 2
+
   test "checks: satu monitor up terakhir dihitung, windowHours dari jarak cek":
-    let dasar = db.queryOne("SELECT count(*) AS n FROM monitor").get.intv("n")
+    let dasar = db.queryOne(
+      "SELECT count(*) AS n FROM monitor WHERE active").get.intv("n")
     let m1 = buatMonitor("Monitor Naik")
     let m2 = buatMonitor("Monitor Turun")
     var menit = 0
@@ -284,6 +345,7 @@ suite "ringkasan (summary)":
       menit += 1
     buatCek(m1, 60, true)
 
+    resetChecksMemo()
     let s = loadSummary(db)
     check s.checks.monitors == dasar + 2
     check s.checks.up == 1
@@ -323,9 +385,10 @@ suite "ringkasan (summary)":
     check node["outstanding"].len == 0
     check node["checks"].kind == JObject
     let jumlahMonitor =
-      db.queryOne("SELECT count(*) AS n FROM monitor").get.intv("n")
+      db.queryOne("SELECT count(*) AS n FROM monitor WHERE active").get.intv("n")
     check node["checks"]["monitors"].getInt == jumlahMonitor
     check node["checks"]["up"].getInt == 0
+    check node["checks"]["inactive"].getInt == 0
     check node["checks"]["lastRunAt"].kind == JNull
     check node["checks"]["observedHours"].getFloat == 0.0
     check node["checks"]["windowHours"].getFloat == 0.0

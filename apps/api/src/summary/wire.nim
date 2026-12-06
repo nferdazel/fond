@@ -74,6 +74,7 @@ proc summaryNode*(s: Summary): JsonNode =
   var cek = newJObject()
   cek["monitors"] = %s.checks.monitors
   cek["up"] = %s.checks.up
+  cek["inactive"] = %s.checks.inactive
   cek["lastRunAt"] = (if s.checks.lastRunAt.isSome:
       %s.checks.lastRunAt.get else: newJNull())
   cek["observedHours"] = jmoney(s.checks.observedHours)
