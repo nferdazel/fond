@@ -587,6 +587,10 @@ log "Deployment completed successfully for $REPO"
 # Catat revisi yang sudah di-build, untuk perbandingan deploy berikutnya.
 if [ -n "${NEW_REV:-}" ]; then
   echo "$NEW_REV" > "$STATE_FILE"
+  api_digest="$(podman image inspect -f '{{.Digest}}' localhost/fond-api:local 2>/dev/null || true)"
+  if [ -n "$api_digest" ]; then printf '%s %s\n' "$NEW_REV" "$api_digest" > "$APP_DIR/.deployed_image"; fi
+  web_digest="$(podman image inspect -f '{{.Digest}}' localhost/fond-web:local 2>/dev/null || true)"
+  if [ -n "$web_digest" ]; then printf '%s %s\n' "$NEW_REV" "$web_digest" > "$APP_DIR/.deployed_web_image"; fi
 fi
 
 # Build, health, web: semuanya lolos. Ini event terakhir sebelum exit 0.
