@@ -19,7 +19,7 @@
 # menentukan byte-nya. Jadi `bookworm-slim` yang di-retag di hulu (atau tag yang
 # diambil alih) tidak bisa mengubah build ini tanpa commit di sini. Kedua stage
 # memakai digest yang sama dan harus bergerak bersama.
-FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS build
+FROM docker.io/library/debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS build
 
 ARG NIM_VERSION=2.4.0
 ARG NIM_SHA256=23c1c83d9031c498a2b3ad0bce153b8905710d04eb5922cf8ebd8f9d12125743
@@ -52,7 +52,7 @@ COPY vendor/ vendor/
 RUN nim c -d:release --hints:off src/fond.nim
 
 # ── Stage 2: runtime ──
-FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
+FROM docker.io/library/debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS runtime
 
 # Upgrade dulu, baru pasang: digest mengunci byte image, bukan isi arsip Debian.
 # bookworm-slim yang di-pin tanggal 24 Nov 2026 masih membawa libpam, libzstd1
