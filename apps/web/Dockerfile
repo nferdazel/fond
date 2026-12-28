@@ -8,7 +8,7 @@
 
 # Tag + digest, both stages: the tag names the release, the digest pins the bytes,
 # so an upstream re-tag cannot change what this repo ships without a commit here.
-FROM docker.io/library/node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS builder
+FROM docker.io/library/node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS builder
 
 # pnpm comes from corepack at the version the root package.json pins, so an image
 # built here and an image built in CI resolve the lockfile the same way.
